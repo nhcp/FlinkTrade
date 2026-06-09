@@ -63,7 +63,7 @@ crypto-bot/
 ### 1. Clone the repo
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/crypto-bot.git
+git clone https://github.com/nhcp/crypto-bot.git
 cd crypto-bot
 ```
 
