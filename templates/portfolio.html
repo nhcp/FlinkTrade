@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white">Portfolio & Account</h1>
+  <p class="text-gray-500 text-sm mt-1">Your paper trading account overview</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+  <!-- Left: Account card -->
+  <div class="space-y-4">
+
+    <!-- Account summary -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <div class="flex items-center gap-4 mb-6">
+        <div class="w-14 h-14 rounded-full bg-green-500/20 border border-green-500/40 flex items-center justify-center text-2xl font-bold text-green-400">{{ current_user.username[0].upper() }}</div>
+        <div>
+          <p class="text-white font-semibold text-lg">{{ current_user.username }}</p>
+          <p class="text-gray-500 text-sm">Paper Trading Account</p>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">Testnet Mode</span>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div class="flex justify-between items-center py-2 border-b border-gray-800">
+          <span class="text-gray-400 text-sm">Starting Balance</span>
+          <span class="text-white font-semibold" id="p-starting">—</span>
+        </div>
+        <div class="flex justify-between items-center py-2 border-b border-gray-800">
+          <span class="text-gray-400 text-sm">Current Balance</span>
+          <span class="text-white font-bold text-lg" id="p-balance">—</span>
+        </div>
+        <div class="flex justify-between items-center py-2 border-b border-gray-800">
+          <span class="text-gray-400 text-sm">Total P&L</span>
+          <span class="font-bold" id="p-pnl">—</span>
+        </div>
+        <div class="flex justify-between items-center py-2 border-b border-gray-800">
+          <span class="text-gray-400 text-sm">Return %</span>
+          <span class="font-bold" id="p-pnl-pct">—</span>
+        </div>
+        <div class="flex justify-between items-center py-2">
+          <span class="text-gray-400 text-sm">Unrealised P&L</span>
+          <span class="font-semibold" id="p-upnl">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Open position -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Open Position</h3>
+      <div id="p-pos-none" class="text-center py-4 text-gray-600 text-sm">No open position</div>
+      <div id="p-pos-open" class="hidden space-y-3 text-sm">
+        <div class="flex justify-between">
+          <span class="text-gray-400">Coin</span>
+          <span class="font-semibold text-white" id="p-pos-symbol">—</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-400">Side</span>
+          <span class="font-bold" id="p-pos-side">—</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-400">Entry</span>
+          <span class="text-white" id="p-pos-entry">—</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-400">Stop Loss</span>
+          <span class="text-red-400" id="p-pos-sl">—</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-400">Take Profit</span>
+          <span class="text-green-400" id="p-pos-tp">—</span>
+        </div>
+        <div class="flex justify-between border-t border-gray-700 pt-3">
+          <span class="text-gray-400">Signal</span>
+          <span class="text-gray-300" id="p-pos-signal">—</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right: Stats + charts -->
+  <div class="lg:col-span-2 space-y-4">
+
+    <!-- Performance stats grid -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="stat-card">
+        <p class="stat-label">Total Trades</p>
+        <p class="stat-value text-white" id="p-total">—</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Win Rate</p>
+        <p class="stat-value text-blue-400" id="p-winrate">—</p>
+        <p class="stat-sub" id="p-wl">— W / — L</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Best Trade</p>
+        <p class="stat-value text-green-400" id="p-best">—</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-label">Worst Trade</p>
+        <p class="stat-value text-red-400" id="p-worst">—</p>
+      </div>
+    </div>
+
+    <!-- Equity curve chart -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Balance Over Time</h3>
+      <canvas id="equity-chart" height="140"></canvas>
+      <p id="equity-empty" class="text-center text-gray-600 text-sm py-8 hidden">Make some trades to see your equity curve</p>
+    </div>
+
+    <!-- Win/Loss pie chart -->
+    <div class="grid grid-cols-2 gap-4">
+      <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Win / Loss Ratio</h3>
+        <canvas id="pie-chart" height="160"></canvas>
+        <p id="pie-empty" class="text-center text-gray-600 text-sm py-8 hidden">No trades yet</p>
+      </div>
+      <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Close Reasons</h3>
+        <canvas id="reason-chart" height="160"></canvas>
+        <p id="reason-empty" class="text-center text-gray-600 text-sm py-8 hidden">No trades yet</p>
+      </div>
+    </div>
+
+    <!-- Last 5 trades -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-800 flex justify-between items-center">
+        <h3 class="font-semibold text-white">Recent Trades</h3>
+        <a href="/history" class="text-xs text-green-400 hover:text-green-300">View all →</a>
+      </div>
+      <div id="p-trades" class="divide-y divide-gray-800/50">
+        <p class="text-center text-gray-600 text-sm py-8">No trades yet</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let equityChart, pieChart, reasonChart;
+
+async function loadPortfolioPage() {
+  const [portfolio, trades] = await Promise.all([
+    fetch('/api/portfolio').then(r => r.json()),
+    fetch('/api/trades?limit=100').then(r => r.json()),
+  ]);
+
+  // Account card
+  document.getElementById('p-starting').textContent  = '$' + (10000).toLocaleString();
+  document.getElementById('p-balance').textContent   = '$' + portfolio.balance.toLocaleString();
+
+  const pnlEl = document.getElementById('p-pnl');
+  pnlEl.textContent = (portfolio.total_pnl >= 0 ? '+$' : '-$') + Math.abs(portfolio.total_pnl).toFixed(2);
+  pnlEl.className   = 'font-bold ' + (portfolio.total_pnl >= 0 ? 'text-green-400' : 'text-red-400');
+
+  const pctEl = document.getElementById('p-pnl-pct');
+  pctEl.textContent = (portfolio.total_pnl_pct >= 0 ? '+' : '') + portfolio.total_pnl_pct + '%';
+  pctEl.className   = 'font-bold ' + (portfolio.total_pnl_pct >= 0 ? 'text-green-400' : 'text-red-400');
+
+  const upnlEl = document.getElementById('p-upnl');
+  upnlEl.textContent = (portfolio.unrealised_pnl >= 0 ? '+$' : '-$') + Math.abs(portfolio.unrealised_pnl).toFixed(2);
+  upnlEl.className   = 'font-semibold ' + (portfolio.unrealised_pnl >= 0 ? 'text-green-400' : 'text-red-400');
+
+  // Open position
+  if (portfolio.open_position) {
+    const pos = portfolio.open_position;
+    document.getElementById('p-pos-none').classList.add('hidden');
+    document.getElementById('p-pos-open').classList.remove('hidden');
+    document.getElementById('p-pos-symbol').textContent = pos.symbol;
+    const sideEl = document.getElementById('p-pos-side');
+    sideEl.textContent = pos.side;
+    sideEl.className   = 'font-bold ' + (pos.side === 'BUY' ? 'text-green-400' : 'text-red-400');
+    document.getElementById('p-pos-entry').textContent  = '$' + pos.entry_price.toLocaleString();
+    document.getElementById('p-pos-sl').textContent     = '$' + pos.stop_loss.toLocaleString();
+    document.getElementById('p-pos-tp').textContent     = '$' + pos.take_profit.toLocaleString();
+    document.getElementById('p-pos-signal').textContent = pos.signal || '—';
+  }
+
+  // Stats
+  document.getElementById('p-total').textContent   = portfolio.total_trades;
+  document.getElementById('p-winrate').textContent = portfolio.win_rate + '%';
+  document.getElementById('p-wl').textContent      = portfolio.wins + ' W / ' + portfolio.losses + ' L';
+  document.getElementById('p-best').textContent    = '+$' + portfolio.best_trade.toFixed(2);
+  document.getElementById('p-worst').textContent   = '-$' + Math.abs(portfolio.worst_trade).toFixed(2);
+
+  // Equity curve
+  const ctx1 = document.getElementById('equity-chart').getContext('2d');
+  const balanceHistory = [10000];
+  let running = 10000;
+  const timeLabels = ['Start'];
+  trades.slice().reverse().forEach(t => {
+    running += t.pnl;
+    balanceHistory.push(parseFloat(running.toFixed(2)));
+    timeLabels.push(new Date(t.exit_time).toLocaleDateString());
+  });
+
+  if (trades.length === 0) {
+    document.getElementById('equity-chart').classList.add('hidden');
+    document.getElementById('equity-empty').classList.remove('hidden');
+  } else {
+    if (equityChart) equityChart.destroy();
+    equityChart = new Chart(ctx1, {
+      type: 'line',
+      data: {
+        labels: timeLabels,
+        datasets: [{
+          data: balanceHistory,
+          borderColor: portfolio.total_pnl >= 0 ? '#22c55e' : '#ef4444',
+          backgroundColor: portfolio.total_pnl >= 0 ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)',
+          fill: true, tension: 0.3, pointRadius: 3,
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#6b7280', maxTicksLimit: 6 }, grid: { color: '#1f2937' } },
+          y: { ticks: { color: '#6b7280', callback: v => '$' + v.toLocaleString() }, grid: { color: '#1f2937' } }
+        }
+      }
+    });
+  }
+
+  // Win/Loss pie
+  const ctx2 = document.getElementById('pie-chart').getContext('2d');
+  if (portfolio.total_trades === 0) {
+    document.getElementById('pie-chart').classList.add('hidden');
+    document.getElementById('pie-empty').classList.remove('hidden');
+  } else {
+    if (pieChart) pieChart.destroy();
+    pieChart = new Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: ['Wins', 'Losses'],
+        datasets: [{ data: [portfolio.wins, portfolio.losses], backgroundColor: ['#22c55e', '#ef4444'], borderWidth: 0 }]
+      },
+      options: { plugins: { legend: { labels: { color: '#9ca3af' } } }, cutout: '65%' }
+    });
+  }
+
+  // Close reasons chart
+  const ctx3 = document.getElementById('reason-chart').getContext('2d');
+  const reasons = {};
+  trades.forEach(t => { const r = t.close_reason || 'manual'; reasons[r] = (reasons[r] || 0) + 1; });
+  if (Object.keys(reasons).length === 0) {
+    document.getElementById('reason-chart').classList.add('hidden');
+    document.getElementById('reason-empty').classList.remove('hidden');
+  } else {
+    if (reasonChart) reasonChart.destroy();
+    reasonChart = new Chart(ctx3, {
+      type: 'doughnut',
+      data: {
+        labels: Object.keys(reasons).map(r => r.replace('_', ' ')),
+        datasets: [{ data: Object.values(reasons), backgroundColor: ['#3b82f6','#f59e0b','#8b5cf6','#ec4899'], borderWidth: 0 }]
+      },
+      options: { plugins: { legend: { labels: { color: '#9ca3af' } } }, cutout: '65%' }
+    });
+  }
+
+  // Recent trades
+  const tradesEl = document.getElementById('p-trades');
+  if (!trades.length) return;
+  tradesEl.innerHTML = trades.slice(0, 5).map(t => {
+    const c  = t.pnl >= 0 ? 'text-green-400' : 'text-red-400';
+    const sc = t.side === 'BUY' ? 'text-green-400' : 'text-red-400';
+    return `<div class="flex items-center justify-between px-5 py-3 hover:bg-gray-800/30 transition">
+      <div class="flex items-center gap-3">
+        <span class="font-bold text-sm ${sc}">${t.side}</span>
+        <span class="text-white text-sm">${t.symbol.replace('USDT','')}</span>
+        <span class="text-gray-500 text-xs">$${t.entry_price.toLocaleString()} → $${t.exit_price.toLocaleString()}</span>
+      </div>
+      <div class="text-right">
+        <p class="font-bold text-sm ${c}">${t.pnl >= 0 ? '+' : ''}$${t.pnl.toFixed(2)}</p>
+        <p class="text-gray-500 text-xs">${new Date(t.exit_time).toLocaleDateString()}</p>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+loadPortfolioPage();
+</script>
+{% endblock %}

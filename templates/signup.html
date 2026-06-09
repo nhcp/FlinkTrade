@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sign Up — CryptoBot Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body class="bg-gray-950 min-h-screen flex items-center justify-center p-4">
+
+  <div class="w-full max-w-sm">
+
+    <!-- Logo -->
+    <div class="flex items-center justify-center gap-3 mb-8">
+      <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-bold text-lg">CB</div>
+      <span class="text-2xl font-bold text-white">CryptoBot <span class="text-green-400">Pro</span></span>
+    </div>
+
+    <!-- Signup form -->
+    <div id="form-card" class="bg-gray-900 border border-gray-800 rounded-2xl p-8">
+      <h1 class="text-xl font-bold text-white mb-1">Create account</h1>
+      <p class="text-gray-500 text-sm mb-6">Start paper trading with $10,000 virtual funds</p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Username</label>
+          <input id="username" type="text" placeholder="satoshi" class="input-field w-full" autocomplete="username"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Email</label>
+          <input id="email" type="email" placeholder="you@example.com" class="input-field w-full" autocomplete="email"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Password</label>
+          <input id="password" type="password" placeholder="At least 6 characters" class="input-field w-full" autocomplete="new-password"/>
+        </div>
+
+        <div id="error-msg" class="hidden text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
+
+        <button onclick="doSignup()" id="signup-btn"
+          class="w-full py-2.5 bg-green-600 hover:bg-green-500 text-white font-semibold rounded-lg transition text-sm mt-2">
+          Create Account
+        </button>
+      </div>
+
+      <div class="mt-5 bg-green-500/10 border border-green-500/20 rounded-lg px-3 py-2.5 text-xs text-green-400 text-center">
+        You'll start with <strong>$10,000 virtual USDT</strong> — no real money needed
+      </div>
+
+      <p class="text-center text-gray-500 text-sm mt-5">
+        Already have an account?
+        <a href="/login" class="text-green-400 hover:text-green-300 font-medium">Sign in</a>
+      </p>
+    </div>
+
+    <!-- Check your email screen (shown after signup) -->
+    <div id="verify-card" class="hidden bg-gray-900 border border-gray-800 rounded-2xl p-8 text-center">
+      <div class="w-16 h-16 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+        <svg class="w-8 h-8 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+        </svg>
+      </div>
+      <h1 class="text-xl font-bold text-white mb-2">Check your email</h1>
+      <p class="text-gray-400 text-sm mb-1">We sent a verification link to</p>
+      <p class="text-green-400 font-semibold text-sm mb-5" id="sent-to-email"></p>
+      <p class="text-gray-500 text-xs mb-6">Click the link in the email to activate your account. Check your spam folder if you don't see it.</p>
+      <button onclick="resendEmail()" id="resend-btn"
+        class="w-full py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm rounded-lg transition mb-3">
+        Resend email
+      </button>
+      <a href="/login" class="block text-xs text-gray-600 hover:text-gray-400 transition">Back to login</a>
+      <div id="resend-msg" class="hidden mt-3 text-xs text-green-400 bg-green-500/10 border border-green-500/20 rounded-lg px-3 py-2"></div>
+    </div>
+
+    <p class="text-center text-gray-700 text-xs mt-6">Paper trading only — no real money involved</p>
+  </div>
+
+  <script>
+  let signedUpEmail = '';
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') doSignup(); });
+
+  async function doSignup() {
+    const username = document.getElementById('username').value.trim();
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const btn      = document.getElementById('signup-btn');
+
+    if (!username || !email || !password) { showError('Please fill in all fields'); return; }
+    if (password.length < 6) { showError('Password must be at least 6 characters'); return; }
+
+    btn.disabled    = true;
+    btn.textContent = 'Creating account...';
+
+    try {
+      const r = await fetch('/api/auth/signup', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ username, email, password }),
+      }).then(r => r.json());
+
+      if (r.ok && r.verify) {
+        signedUpEmail = r.email || email;
+        document.getElementById('sent-to-email').textContent = signedUpEmail;
+        document.getElementById('form-card').classList.add('hidden');
+        document.getElementById('verify-card').classList.remove('hidden');
+      } else if (r.ok) {
+        window.location.href = '/';
+      } else {
+        showError(r.error || 'Signup failed');
+        btn.disabled    = false;
+        btn.textContent = 'Create Account';
+      }
+    } catch {
+      showError('Connection error — is the server running?');
+      btn.disabled    = false;
+      btn.textContent = 'Create Account';
+    }
+  }
+
+  async function resendEmail() {
+    const btn = document.getElementById('resend-btn');
+    const msg = document.getElementById('resend-msg');
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+    await fetch('/api/auth/resend-verification', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email: signedUpEmail})
+    });
+    msg.textContent = 'Sent! Check your inbox and spam folder.';
+    msg.classList.remove('hidden');
+    btn.textContent = 'Sent';
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('error-msg');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+  </script>
+</body>
+</html>

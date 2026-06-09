@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Login — CryptoBot Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body class="bg-gray-950 min-h-screen flex items-center justify-center p-4">
+
+  <div class="w-full max-w-sm">
+
+    <!-- Logo -->
+    <div class="flex items-center justify-center gap-3 mb-8">
+      <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-bold text-lg">CB</div>
+      <span class="text-2xl font-bold text-white">CryptoBot <span class="text-green-400">Pro</span></span>
+    </div>
+
+    <!-- Card -->
+    <div class="bg-gray-900 border border-gray-800 rounded-2xl p-8">
+      <h1 class="text-xl font-bold text-white mb-1">Welcome back</h1>
+      <p class="text-gray-500 text-sm mb-6">Sign in to your trading account</p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Email</label>
+          <input id="email" type="email" placeholder="you@example.com" class="input-field w-full" autocomplete="email"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Password</label>
+          <input id="password" type="password" placeholder="••••••••" class="input-field w-full" autocomplete="current-password"/>
+        </div>
+
+        <div id="error-msg" class="hidden text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
+        <div id="unverified-msg" class="hidden text-yellow-400 text-sm bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-3 py-2">
+          Email not verified.
+          <button onclick="resendVerification()" class="underline hover:no-underline ml-1">Resend link</button>
+          <span id="resent-ok" class="hidden text-green-400 ml-1">Sent!</span>
+        </div>
+
+        <button onclick="doLogin()" id="login-btn"
+          class="w-full py-2.5 bg-green-600 hover:bg-green-500 text-white font-semibold rounded-lg transition text-sm mt-2">
+          Sign In
+        </button>
+      </div>
+
+      <p class="text-center text-gray-500 text-sm mt-6">
+        Don't have an account?
+        <a href="/signup" class="text-green-400 hover:text-green-300 font-medium">Sign up</a>
+      </p>
+    </div>
+
+    <p class="text-center text-gray-700 text-xs mt-6">Paper trading only — no real money involved</p>
+  </div>
+
+  <script>
+  let lastEmail = '';
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+  async function doLogin() {
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const btn      = document.getElementById('login-btn');
+
+    if (!email || !password) { showError('Please fill in all fields'); return; }
+
+    lastEmail       = email;
+    btn.disabled    = true;
+    btn.textContent = 'Signing in...';
+
+    try {
+      const r = await fetch('/api/auth/login', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ email, password }),
+      }).then(r => r.json());
+
+      if (r.ok) {
+        window.location.href = '/';
+      } else if (r.unverified) {
+        document.getElementById('error-msg').classList.add('hidden');
+        document.getElementById('unverified-msg').classList.remove('hidden');
+        btn.disabled    = false;
+        btn.textContent = 'Sign In';
+      } else {
+        document.getElementById('unverified-msg').classList.add('hidden');
+        showError(r.error || 'Login failed');
+        btn.disabled    = false;
+        btn.textContent = 'Sign In';
+      }
+    } catch {
+      showError('Connection error — is the server running?');
+      btn.disabled    = false;
+      btn.textContent = 'Sign In';
+    }
+  }
+
+  async function resendVerification() {
+    await fetch('/api/auth/resend-verification', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email: lastEmail})
+    });
+    document.getElementById('resent-ok').classList.remove('hidden');
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('error-msg');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+  </script>
+</body>
+</html>

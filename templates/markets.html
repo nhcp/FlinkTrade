@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Global stats bar -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+  <div class="stat-card">
+    <p class="stat-label">Total Market Cap</p>
+    <p class="stat-value text-white text-lg" id="g-mcap">$—</p>
+    <p class="stat-sub" id="g-mcap-chg">—</p>
+  </div>
+  <div class="stat-card">
+    <p class="stat-label">BTC Dominance</p>
+    <p class="stat-value text-orange-400 text-lg" id="g-btc-dom">—%</p>
+    <p class="stat-sub" id="g-eth-dom">ETH: —%</p>
+  </div>
+  <div class="stat-card">
+    <p class="stat-label">Active Coins</p>
+    <p class="stat-value text-blue-400 text-lg" id="g-coins">—</p>
+    <p class="stat-sub">tracked by CoinGecko</p>
+  </div>
+  <div class="stat-card">
+    <p class="stat-label">Fear & Greed</p>
+    <p class="stat-value text-yellow-400 text-lg" id="g-fg-val">—</p>
+    <p class="stat-sub" id="g-fg-label">—</p>
+  </div>
+</div>
+
+<!-- Search + table header -->
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b border-gray-800">
+    <h2 class="text-sm font-semibold text-white">Top 100 Cryptocurrencies</h2>
+    <div class="flex items-center gap-3">
+      <input id="search" type="text" placeholder="Search coin..." oninput="filterTable()"
+        class="input-field text-sm py-1.5 px-3 w-44"/>
+      <span class="text-xs text-gray-600" id="cache-note">Updates every 2 min</span>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-gray-500 text-xs uppercase tracking-wider border-b border-gray-800">
+          <th class="px-4 py-3 text-left w-10">#</th>
+          <th class="px-4 py-3 text-left">Coin</th>
+          <th class="px-4 py-3 text-right cursor-pointer hover:text-white" onclick="sortBy('current_price')">Price ↕</th>
+          <th class="px-4 py-3 text-right cursor-pointer hover:text-white hidden sm:table-cell" onclick="sortBy('price_change_percentage_1h_in_currency')">1h ↕</th>
+          <th class="px-4 py-3 text-right cursor-pointer hover:text-white" onclick="sortBy('price_change_percentage_24h')">24h ↕</th>
+          <th class="px-4 py-3 text-right cursor-pointer hover:text-white hidden md:table-cell" onclick="sortBy('price_change_percentage_7d_in_currency')">7d ↕</th>
+          <th class="px-4 py-3 text-right cursor-pointer hover:text-white hidden lg:table-cell" onclick="sortBy('market_cap')">Market Cap ↕</th>
+          <th class="px-4 py-3 text-right cursor-pointer hover:text-white hidden lg:table-cell" onclick="sortBy('total_volume')">Volume (24h) ↕</th>
+        </tr>
+      </thead>
+      <tbody id="market-table">
+        <tr><td colspan="8" class="text-center text-gray-600 py-12 text-sm">Loading market data...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="px-4 py-2.5 border-t border-gray-800 flex justify-between items-center">
+    <span class="text-xs text-gray-600">Data from CoinGecko · <span id="last-fetch">—</span></span>
+    <button onclick="loadMarkets()" class="text-xs text-green-400 hover:text-green-300">Refresh</button>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let allCoins  = [];
+let sortKey   = 'market_cap';
+let sortAsc   = false;
+
+function fmt(n, decimals = 2) {
+  if (n == null) return '—';
+  return parseFloat(n).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+function fmtLarge(n) {
+  if (!n) return '—';
+  if (n >= 1e12) return '$' + (n / 1e12).toFixed(2) + 'T';
+  if (n >= 1e9)  return '$' + (n / 1e9).toFixed(2)  + 'B';
+  if (n >= 1e6)  return '$' + (n / 1e6).toFixed(2)  + 'M';
+  return '$' + n.toLocaleString();
+}
+
+function fmtPrice(n) {
+  if (n == null) return '—';
+  if (n >= 1)    return '$' + fmt(n, 2);
+  if (n >= 0.01) return '$' + fmt(n, 4);
+  return '$' + parseFloat(n).toFixed(6);
+}
+
+function pctCell(v) {
+  if (v == null) return '<span class="text-gray-600">—</span>';
+  const cls = v >= 0 ? 'text-green-400' : 'text-red-400';
+  const arrow = v >= 0 ? '▲' : '▼';
+  return `<span class="${cls}">${arrow} ${Math.abs(v).toFixed(2)}%</span>`;
+}
+
+function goCoin(id) {
+  const coin = allCoins.find(c => c.id === id);
+  if (coin) {
+    try { localStorage.setItem('cg_coin_' + id, JSON.stringify({...coin, _ts: Date.now()})); } catch(e) {}
+  }
+  window.location.href = '/coin/' + id;
+}
+
+function renderTable(coins) {
+  const tbody = document.getElementById('market-table');
+  if (!coins.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-gray-600 py-8">No coins found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = coins.map(c => `
+    <tr class="border-b border-gray-800/50 hover:bg-gray-800/30 transition">
+      <td class="px-4 py-3 text-gray-500 text-xs">${c.market_cap_rank || '—'}</td>
+      <td class="px-4 py-3">
+        <a href="/coin/${c.id}" onclick="event.preventDefault(); goCoin('${c.id}')" class="flex items-center gap-2.5 group">
+          <img src="${c.image}" alt="${c.symbol}" class="w-6 h-6 rounded-full flex-shrink-0" onerror="this.style.display='none'"/>
+          <div>
+            <span class="text-white font-medium group-hover:text-green-400 transition">${c.name}</span>
+            <span class="text-gray-500 text-xs ml-1.5 uppercase">${c.symbol}</span>
+          </div>
+        </a>
+      </td>
+      <td class="px-4 py-3 text-right font-mono text-white">${fmtPrice(c.current_price)}</td>
+      <td class="px-4 py-3 text-right hidden sm:table-cell">${pctCell(c.price_change_percentage_1h_in_currency)}</td>
+      <td class="px-4 py-3 text-right">${pctCell(c.price_change_percentage_24h)}</td>
+      <td class="px-4 py-3 text-right hidden md:table-cell">${pctCell(c.price_change_percentage_7d_in_currency)}</td>
+      <td class="px-4 py-3 text-right text-gray-300 hidden lg:table-cell">${fmtLarge(c.market_cap)}</td>
+      <td class="px-4 py-3 text-right text-gray-400 hidden lg:table-cell">${fmtLarge(c.total_volume)}</td>
+    </tr>`).join('');
+}
+
+function filterTable() {
+  const q = document.getElementById('search').value.toLowerCase();
+  const filtered = allCoins.filter(c =>
+    c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q)
+  );
+  renderTable(sortCoins(filtered));
+}
+
+function sortBy(key) {
+  if (sortKey === key) sortAsc = !sortAsc;
+  else { sortKey = key; sortAsc = false; }
+  filterTable();
+}
+
+function sortCoins(coins) {
+  return [...coins].sort((a, b) => {
+    const av = a[sortKey] ?? -Infinity;
+    const bv = b[sortKey] ?? -Infinity;
+    return sortAsc ? av - bv : bv - av;
+  });
+}
+
+async function loadGlobal() {
+  try {
+    const [g, fg] = await Promise.all([
+      fetch('/api/markets/global').then(r => r.json()),
+      fetch('/api/fear-greed').then(r => r.json()),
+    ]);
+    document.getElementById('g-mcap').textContent    = fmtLarge(g.total_market_cap);
+    const chgEl = document.getElementById('g-mcap-chg');
+    const chg   = g.market_cap_change_24h;
+    chgEl.textContent = (chg >= 0 ? '+' : '') + (chg || 0).toFixed(2) + '% (24h)';
+    chgEl.className   = 'stat-sub ' + (chg >= 0 ? 'text-green-400' : 'text-red-400');
+    document.getElementById('g-btc-dom').textContent = g.btc_dominance + '%';
+    document.getElementById('g-eth-dom').textContent = 'ETH: ' + g.eth_dominance + '%';
+    document.getElementById('g-coins').textContent   = (g.active_coins || 0).toLocaleString();
+    document.getElementById('g-fg-val').textContent  = fg.value;
+    document.getElementById('g-fg-label').textContent = fg.label;
+  } catch (e) {}
+}
+
+async function loadMarkets() {
+  try {
+    const data = await fetch('/api/markets').then(r => r.json());
+    if (!Array.isArray(data) || !data.length) return;
+    allCoins = data;
+    filterTable();
+    document.getElementById('last-fetch').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    document.getElementById('market-table').innerHTML =
+      '<tr><td colspan="8" class="text-center text-red-400 py-8">Failed to load — CoinGecko may be rate-limiting. Try again in a moment.</td></tr>';
+  }
+}
+
+loadGlobal();
+loadMarkets();
+setInterval(loadMarkets, 120000);  // Refresh every 2 min
+setInterval(loadGlobal,  120000);
+</script>
+{% endblock %}

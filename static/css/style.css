@@ -1,0 +1,161 @@
+/* ── Base ─────────────────────────────────── */
+* { box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  background: #030712;
+  color: #f1f5f9;
+}
+
+/* ── Sidebar ─────────────────────────────── */
+.sidebar {
+  transform: translateX(0);
+  transition: transform 0.25s ease;
+}
+
+/* Mobile: sidebar hidden off-screen by default */
+@media (max-width: 1023px) {
+  .sidebar {
+    transform: translateX(-100%);
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+}
+
+/* ── Main content ────────────────────────── */
+.main-content {
+  margin-left: 0;
+  transition: margin-left 0.25s ease;
+}
+
+@media (min-width: 1024px) {
+  .main-content {
+    margin-left: 240px; /* 60 * 4 = 240px (w-60) */
+  }
+}
+
+/* ── Sidebar nav links ───────────────────── */
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #9ca3af;
+  transition: all 0.15s;
+  text-decoration: none;
+}
+.nav-link:hover {
+  background: rgba(255,255,255,0.05);
+  color: #f1f5f9;
+}
+.nav-link.active {
+  background: rgba(34, 197, 94, 0.12);
+  color: #4ade80;
+}
+
+/* ── Stat cards ──────────────────────────── */
+.stat-card {
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 12px;
+  padding: 20px;
+  transition: border-color 0.2s;
+}
+.stat-card:hover { border-color: #374151; }
+.stat-label  { font-size: 0.75rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+.stat-value  { font-size: 1.5rem; font-weight: 700; line-height: 1; }
+.stat-sub    { font-size: 0.75rem; color: #6b7280; margin-top: 4px; }
+
+/* ── Coin + timeframe selector buttons ───── */
+.coin-btn {
+  padding: 5px 14px;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #6b7280;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.coin-btn:hover  { color: #f1f5f9; border-color: #374151; }
+.coin-btn.active { color: #4ade80; border-color: #166534; background: rgba(34,197,94,0.08); }
+
+.tf-btn {
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6b7280;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tf-btn:hover  { color: #f1f5f9; border-color: #374151; }
+.tf-btn.active { color: #4ade80; border-color: #166534; background: rgba(34,197,94,0.08); }
+
+/* ── Signal badge ────────────────────────── */
+.buy-badge  { background: rgba(34,197,94,0.15); color: #4ade80; border: 1.5px solid #16a34a; }
+.sell-badge { background: rgba(239,68,68,0.15);  color: #f87171; border: 1.5px solid #dc2626; }
+.hold-badge { background: rgba(107,114,128,0.15); color: #9ca3af; border: 1.5px solid #374151; }
+
+/* ── Input field ─────────────────────────── */
+.input-field {
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  color: #f1f5f9;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.input-field:focus { border-color: #4ade80; }
+select.input-field option { background: #1f2937; }
+
+/* ── Log viewer ──────────────────────────── */
+.log-line {
+  display: block;
+  padding: 2px 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  font-family: 'Fira Mono', 'Consolas', 'Courier New', monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.log-line.error  { color: #f87171; }
+.log-line.warn   { color: #fbbf24; }
+.log-line.trade  { color: #4ade80; }
+.log-line.info   { color: #9ca3af; }
+
+/* ── Scrollbar ───────────────────────────── */
+::-webkit-scrollbar       { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
+/* ── Lightweight Charts override ────────── */
+#chart { border-radius: 8px; overflow: hidden; background: #111827 !important; }
+
+/* ── News cards ──────────────────────────── */
+.news-item {
+  padding: 10px 0;
+  border-bottom: 1px solid #1f2937;
+  transition: background 0.1s;
+}
+.news-item:last-child { border-bottom: none; }
+.news-item a { text-decoration: none; }
+.news-item a:hover .news-title { color: #4ade80; }
+.news-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #e5e7eb;
+  line-height: 1.4;
+  transition: color 0.15s;
+}
+.news-meta { font-size: 0.7rem; color: #4b5563; margin-top: 3px; }

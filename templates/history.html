@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white">Trade History</h1>
+  <p class="text-gray-500 text-sm mt-1">All closed paper trades</p>
+</div>
+
+<!-- Summary cards -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+  <div class="stat-card">
+    <p class="stat-label">Total Trades</p>
+    <p class="stat-value text-white" id="h-total">—</p>
+  </div>
+  <div class="stat-card">
+    <p class="stat-label">Total P&L</p>
+    <p class="stat-value" id="h-pnl">—</p>
+  </div>
+  <div class="stat-card">
+    <p class="stat-label">Win Rate</p>
+    <p class="stat-value text-blue-400" id="h-winrate">—</p>
+  </div>
+  <div class="stat-card">
+    <p class="stat-label">Best Trade</p>
+    <p class="stat-value text-green-400" id="h-best">—</p>
+  </div>
+</div>
+
+<!-- Trades table -->
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+  <div class="px-6 py-4 border-b border-gray-800 flex items-center justify-between">
+    <h3 class="font-semibold text-white">All Trades</h3>
+    <button onclick="exportCSV()" class="text-xs px-3 py-1.5 rounded-lg border border-gray-700 hover:border-gray-500 text-gray-400 hover:text-white transition">Export CSV</button>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-xs text-gray-500 uppercase border-b border-gray-800">
+          <th class="text-left px-6 py-3">#</th>
+          <th class="text-left px-6 py-3">Coin</th>
+          <th class="text-left px-6 py-3">Side</th>
+          <th class="text-right px-6 py-3">Entry</th>
+          <th class="text-right px-6 py-3">Exit</th>
+          <th class="text-right px-6 py-3">P&L</th>
+          <th class="text-right px-6 py-3">P&L %</th>
+          <th class="text-left px-6 py-3">Reason</th>
+          <th class="text-left px-6 py-3">Date</th>
+        </tr>
+      </thead>
+      <tbody id="trades-table" class="divide-y divide-gray-800/50">
+        <tr><td colspan="9" class="text-center py-12 text-gray-600">Loading trades...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let allTrades = [];
+
+async function loadHistory() {
+  const [portfolio, trades] = await Promise.all([
+    fetch('/api/portfolio').then(r => r.json()),
+    fetch('/api/trades?limit=200').then(r => r.json())
+  ]);
+
+  allTrades = trades;
+
+  document.getElementById('h-total').textContent   = portfolio.total_trades;
+  document.getElementById('h-winrate').textContent = portfolio.win_rate + '%';
+
+  const pnlEl = document.getElementById('h-pnl');
+  pnlEl.textContent   = formatMoney(portfolio.total_pnl);
+  pnlEl.className     = 'stat-value ' + (portfolio.total_pnl >= 0 ? 'text-green-400' : 'text-red-400');
+
+  const bestEl = document.getElementById('h-best');
+  bestEl.textContent = formatMoney(portfolio.best_trade);
+
+  renderTable(trades);
+}
+
+function renderTable(trades) {
+  const tbody = document.getElementById('trades-table');
+  if (!trades.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-12 text-gray-600">No trades yet</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = trades.map(t => {
+    const pnlColor = t.pnl >= 0 ? 'text-green-400' : 'text-red-400';
+    const sideColor = t.side === 'BUY' ? 'text-green-400' : 'text-red-400';
+    const date = new Date(t.exit_time).toLocaleDateString();
+    const reasonLabel = (t.close_reason || '').replace('_', ' ');
+
+    return `
+    <tr class="hover:bg-gray-800/30 transition">
+      <td class="px-6 py-4 text-gray-500">${t.id}</td>
+      <td class="px-6 py-4 font-semibold text-white">${t.symbol.replace('USDT','')}</td>
+      <td class="px-6 py-4 font-bold ${sideColor}">${t.side}</td>
+      <td class="px-6 py-4 text-right text-gray-300">$${t.entry_price.toLocaleString()}</td>
+      <td class="px-6 py-4 text-right text-gray-300">$${t.exit_price.toLocaleString()}</td>
+      <td class="px-6 py-4 text-right font-bold ${pnlColor}">$${t.pnl.toFixed(2)}</td>
+      <td class="px-6 py-4 text-right ${pnlColor}">${t.pnl_pct.toFixed(2)}%</td>
+      <td class="px-6 py-4 text-gray-400 text-xs capitalize">${reasonLabel}</td>
+      <td class="px-6 py-4 text-gray-500 text-xs">${date}</td>
+    </tr>`;
+  }).join('');
+}
+
+function exportCSV() {
+  if (!allTrades.length) return alert('No trades to export');
+  const headers = ['id','symbol','side','entry_price','exit_price','pnl','pnl_pct','close_reason','exit_time'];
+  const rows = allTrades.map(t => headers.map(h => t[h] || '').join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv,' + encodeURIComponent(csv);
+  a.download = 'trades.csv';
+  a.click();
+}
+
+function formatMoney(v) {
+  return (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(2);
+}
+
+loadHistory();
+</script>
+{% endblock %}
