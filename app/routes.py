@@ -361,6 +361,12 @@ def api_performance():
 
 # ── Pages ─────────────────────────────────────
 @bp.route('/')
+def home():
+    if session.get('user_id'):
+        return redirect('/dashboard')
+    return render_template('landing.html')
+
+@bp.route('/dashboard')
 @login_required
 def dashboard():
     return render_template('index.html')
@@ -396,9 +402,6 @@ def settings_page():
 def twofa_setup_page():
     return render_template('2fa_setup.html')
 
-@bp.route('/landing')
-def landing_page():
-    return render_template('landing.html')
 
 @bp.route('/how-it-works')
 def how_it_works():

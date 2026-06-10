@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Create dummy .env
+        run: |
+          cp .env.example .env
+          echo "SECRET_KEY=ci-test-key" >> .env
+
+      - name: Import check — all modules load
+        run: |
+          python -c "
+          import config
+          from app import create_app
+          from app.fetcher import get_candles
+          from app.rules_engine import get_signal as rules_signal
+          from app.ml_model import get_model_info
+          from app.signals import get_combined_signal
+          from app.trader import get_portfolio, get_version_stats
+          from app.risk_manager import can_trade, get_risk_status
+          from app.kraken_trader import btc_qty_to_contracts
+          from app.billing import get_user_plan, PLANS
+          from app.telegram import send
+          from app.backtester import run_backtest
+          import bot
+          print('All imports OK')
+          "
+
+      - name: Flask app factory creates without error
+        run: |
+          python -c "
+          from app import create_app
+          app = create_app()
+          assert app is not None
+          print('App factory OK')
+          "
+
+      - name: Config values are valid
+        run: |
+          python -c "
+          import config
+          assert config.TRADING_MODE in ('paper', 'live')
+          assert 0 < config.RISK_PER_TRADE <= 0.1
+          assert config.ATR_SL_MULT > 0
+          assert config.ATR_TP_MULT > config.ATR_SL_MULT
+          assert config.MAX_TRADE_HOURS > 0
+          print('Config validation OK')
+          "
