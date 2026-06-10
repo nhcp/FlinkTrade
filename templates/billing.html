@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white">Billing</h1>
+  <p class="text-gray-500 text-sm mt-1">25% profit-share — only pay when you profit</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+  <!-- Left: Summary card -->
+  <div class="space-y-4">
+
+    <!-- Status card -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-12 h-12 rounded-full bg-green-500/20 border border-green-500/40 flex items-center justify-center text-xl font-bold text-green-400">25%</div>
+        <div>
+          <p class="text-white font-semibold">Profit Share</p>
+          <p class="text-gray-500 text-xs">Only on net monthly profits</p>
+        </div>
+      </div>
+      <div class="space-y-3 text-sm">
+        <div class="flex justify-between py-2 border-b border-gray-800">
+          <span class="text-gray-400">High watermark</span>
+          <span class="text-white font-semibold" id="ps-hwm">—</span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-800">
+          <span class="text-gray-400">Current balance</span>
+          <span class="text-white font-semibold" id="ps-balance">—</span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-800">
+          <span class="text-gray-400">Unrealised gain</span>
+          <span class="font-semibold" id="ps-gain">—</span>
+        </div>
+        <div class="flex justify-between py-2 border-b border-gray-800">
+          <span class="text-gray-400">Projected fee</span>
+          <span class="text-yellow-400 font-semibold" id="ps-projected">—</span>
+        </div>
+        <div class="flex justify-between py-2">
+          <span class="text-gray-400">Total paid</span>
+          <span class="text-gray-300 font-semibold" id="ps-total-paid">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bot status card -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Bot Status</h3>
+      <div id="ps-paused-block" class="hidden mb-3 p-3 rounded-lg bg-red-500/10 border border-red-500/30">
+        <p class="text-red-400 text-sm font-semibold mb-1">Bot Paused</p>
+        <p class="text-red-300 text-xs">An invoice is overdue by more than 14 days. Pay the outstanding balance to resume trading.</p>
+      </div>
+      <div id="ps-ok-block" class="p-3 rounded-lg bg-green-500/10 border border-green-500/30">
+        <p class="text-green-400 text-sm font-semibold">Bot Active</p>
+        <p class="text-green-300 text-xs">No overdue invoices. Trading continues normally.</p>
+      </div>
+      <div class="mt-3 text-xs text-gray-600">
+        <p>Grace period: 14 days from invoice date.</p>
+        <p>Bot resumes automatically once payment is confirmed.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right: Invoice history -->
+  <div class="lg:col-span-2">
+    <div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-800">
+        <h3 class="font-semibold text-white">Invoice History</h3>
+        <p class="text-xs text-gray-500 mt-1">Monthly profit-share statements</p>
+      </div>
+      <div id="invoices-table">
+        <p class="text-center text-gray-600 text-sm py-10">Loading...</p>
+      </div>
+    </div>
+
+    <!-- How it works reminder -->
+    <div class="mt-4 bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">How It Works</h3>
+      <div class="text-xs text-gray-500 space-y-1.5">
+        <p>• Invoice generated on the 1st of each month for the previous month</p>
+        <p>• Only invoiced when your balance exceeds the high watermark (new all-time highs)</p>
+        <p>• Losses carry forward — no fee until you've recovered and surpassed previous peaks</p>
+        <p>• 14-day grace period to pay. Bot pauses automatically if unpaid after that</p>
+        <p>• Stripe invoice sent via email. Bot resumes immediately once payment is received</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadBillingPage() {
+  try {
+    const ps = await fetch('/api/profit-share/status').then(r => r.json());
+
+    document.getElementById('ps-hwm').textContent     = '$' + (ps.high_watermark || 0).toLocaleString(undefined, {minimumFractionDigits:2});
+    document.getElementById('ps-balance').textContent = '$' + (ps.current_balance || 0).toLocaleString(undefined, {minimumFractionDigits:2});
+
+    const gainEl = document.getElementById('ps-gain');
+    gainEl.textContent = (ps.unrealised_gain >= 0 ? '+$' : '-$') + Math.abs(ps.unrealised_gain || 0).toFixed(2);
+    gainEl.className   = 'font-semibold ' + (ps.unrealised_gain > 0 ? 'text-green-400' : 'text-gray-400');
+
+    document.getElementById('ps-projected').textContent  = '$' + (ps.projected_fee || 0).toFixed(2);
+    document.getElementById('ps-total-paid').textContent = '$' + (ps.total_paid || 0).toFixed(2);
+
+    if (ps.bot_paused) {
+      document.getElementById('ps-paused-block').classList.remove('hidden');
+      document.getElementById('ps-ok-block').classList.add('hidden');
+    }
+
+    // Invoices table
+    const invoices = ps.invoices || [];
+    const tableEl  = document.getElementById('invoices-table');
+    if (!invoices.length) {
+      tableEl.innerHTML = '<p class="text-center text-gray-600 text-sm py-10">No invoices yet — run for a full month to see your first statement</p>';
+      return;
+    }
+
+    const monthName = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1];
+
+    tableEl.innerHTML = `
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-xs text-gray-500 border-b border-gray-800">
+            <th class="px-5 py-3 text-left">Period</th>
+            <th class="px-5 py-3 text-right">HWM</th>
+            <th class="px-5 py-3 text-right">Net Profit</th>
+            <th class="px-5 py-3 text-right">Fee (25%)</th>
+            <th class="px-5 py-3 text-center">Status</th>
+          </tr>
+        </thead>
+        <tbody id="invoices-body" class="divide-y divide-gray-800/50"></tbody>
+      </table>
+    `;
+
+    const statusBadge = s => ({
+      paid:     '<span class="px-2 py-0.5 rounded-full text-xs bg-green-500/20 text-green-400 border border-green-500/30">Paid</span>',
+      invoiced: '<span class="px-2 py-0.5 rounded-full text-xs bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">Invoiced</span>',
+      pending:  '<span class="px-2 py-0.5 rounded-full text-xs bg-orange-500/20 text-orange-400 border border-orange-500/30">Due</span>',
+      zero:     '<span class="px-2 py-0.5 rounded-full text-xs bg-gray-700 text-gray-400">$0 — no fee</span>',
+      waived:   '<span class="px-2 py-0.5 rounded-full text-xs bg-blue-500/20 text-blue-400 border border-blue-500/30">Waived</span>',
+    }[s] || s);
+
+    document.getElementById('invoices-body').innerHTML = invoices.map(inv => {
+      const netColour = inv.net_above_hwm > 0 ? 'text-green-400' : 'text-gray-500';
+      return `<tr class="hover:bg-gray-800/30 transition">
+        <td class="px-5 py-3 text-white font-semibold">${monthName(inv.period_month)} ${inv.period_year}</td>
+        <td class="px-5 py-3 text-right text-gray-400">$${inv.high_watermark.toLocaleString(undefined,{minimumFractionDigits:0})}</td>
+        <td class="px-5 py-3 text-right ${netColour}">${inv.net_above_hwm > 0 ? '+' : ''}$${inv.net_above_hwm.toFixed(2)}</td>
+        <td class="px-5 py-3 text-right text-yellow-400 font-semibold">$${inv.amount_owed.toFixed(2)}</td>
+        <td class="px-5 py-3 text-center">${statusBadge(inv.status)}</td>
+      </tr>`;
+    }).join('');
+
+  } catch(e) {
+    document.getElementById('invoices-table').innerHTML = '<p class="text-center text-red-400 text-sm py-10">Failed to load billing data</p>';
+  }
+}
+
+loadBillingPage();
+</script>
+{% endblock %}

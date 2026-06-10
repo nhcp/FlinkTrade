@@ -104,6 +104,14 @@
       </div>
     </div>
 
+    <!-- Version A / B Comparison -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Signal Version Comparison</h3>
+      <div id="version-stats-container" class="grid grid-cols-3 gap-3">
+        <p class="text-gray-600 text-sm text-center py-4 col-span-3">No trades yet</p>
+      </div>
+    </div>
+
     <!-- Equity curve chart -->
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Balance Over Time</h3>
@@ -173,12 +181,13 @@ async function loadPortfolioPage() {
     document.getElementById('p-pos-open').classList.remove('hidden');
     document.getElementById('p-pos-symbol').textContent = pos.symbol;
     const sideEl = document.getElementById('p-pos-side');
-    sideEl.textContent = pos.side;
+    const dir = pos.side === 'BUY' ? 'LONG' : 'SHORT';
+    sideEl.textContent = dir;
     sideEl.className   = 'font-bold ' + (pos.side === 'BUY' ? 'text-green-400' : 'text-red-400');
     document.getElementById('p-pos-entry').textContent  = '$' + pos.entry_price.toLocaleString();
     document.getElementById('p-pos-sl').textContent     = '$' + pos.stop_loss.toLocaleString();
     document.getElementById('p-pos-tp').textContent     = '$' + pos.take_profit.toLocaleString();
-    document.getElementById('p-pos-signal').textContent = pos.signal || '—';
+    document.getElementById('p-pos-signal').textContent = pos.version ? ('Version ' + pos.version) : (pos.signal || '—');
   }
 
   // Stats
@@ -187,6 +196,29 @@ async function loadPortfolioPage() {
   document.getElementById('p-wl').textContent      = portfolio.wins + ' W / ' + portfolio.losses + ' L';
   document.getElementById('p-best').textContent    = '+$' + portfolio.best_trade.toFixed(2);
   document.getElementById('p-worst').textContent   = '-$' + Math.abs(portfolio.worst_trade).toFixed(2);
+
+  // Version A / B comparison
+  const vs = portfolio.version_stats || {};
+  const vsContainer = document.getElementById('version-stats-container');
+  const vsEntries = Object.entries(vs);
+  if (vsContainer) {
+    if (!vsEntries.length) {
+      vsContainer.innerHTML = '<p class="text-gray-600 text-sm text-center py-4 col-span-3">No trades yet</p>';
+    } else {
+      const colourMap = { A: 'purple', B: 'cyan', legacy: 'gray' };
+      vsContainer.innerHTML = vsEntries.map(([ver, st]) => {
+        const c = colourMap[ver] || 'gray';
+        const pnlColour = st.pnl >= 0 ? 'text-green-400' : 'text-red-400';
+        return `<div class="bg-gray-800/60 rounded-lg p-3 text-center">
+          <p class="text-xs font-semibold text-${c}-400 mb-2">Version ${ver}</p>
+          <p class="text-lg font-bold text-white">${st.trades}</p>
+          <p class="text-xs text-gray-500 mb-2">trades</p>
+          <p class="text-sm font-bold ${pnlColour}">${st.pnl >= 0 ? '+$' : '-$'}${Math.abs(st.pnl).toFixed(2)}</p>
+          <p class="text-xs text-gray-500">${st.win_rate}% win rate</p>
+        </div>`;
+      }).join('');
+    }
+  }
 
   // Equity curve
   const ctx1 = document.getElementById('equity-chart').getContext('2d');

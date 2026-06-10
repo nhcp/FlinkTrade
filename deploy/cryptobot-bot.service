@@ -1,0 +1,19 @@
+[Unit]
+Description=CryptoBot Pro — Auto-trading loop (bot.py)
+After=network.target cryptobot.service
+Wants=cryptobot.service
+
+[Service]
+Type=simple
+User=cryptobot
+WorkingDirectory=/opt/cryptobot
+Environment="PATH=/opt/cryptobot/venv/bin"
+EnvironmentFile=/opt/cryptobot/.env
+ExecStart=/opt/cryptobot/venv/bin/python bot.py
+Restart=always
+RestartSec=30
+StandardOutput=append:/opt/cryptobot/logs/bot.log
+StandardError=append:/opt/cryptobot/logs/bot.log
+
+[Install]
+WantedBy=multi-user.target

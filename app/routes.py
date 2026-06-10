@@ -2,10 +2,24 @@ from flask import Blueprint, jsonify, request, render_template, session, redirec
 from functools import wraps
 from app.fetcher import get_candles, get_24h_stats, get_fear_greed_index, get_multi_coin_prices, get_crypto_news, get_top_coins, get_global_market, get_coin_detail, get_coin_chart
 from app.indicators import run_all
-from app.signals import generate_signal
-from app.trader import get_portfolio, open_trade, close_trade, close_all_positions, get_trades, reset_paper_account
+from app.signals import generate_signal, get_combined_signal
+from app.rules_engine import get_signal as get_rules_signal
+from app.ml_model import get_signal as get_ml_signal, get_model_info
+from app.trader import get_portfolio, open_trade, close_trade, close_all_positions, get_trades, reset_paper_account, get_version_stats
+from app.risk_manager import get_risk_status
+from app.billing import get_user_plan, set_user_plan, create_checkout_session, PLANS
+from app.ib_tracker import record_click, get_click_stats, IB_REFERRAL_URL
+from app.profit_share import (
+    get_profit_share_status, get_invoices, is_bot_paused,
+    handle_stripe_webhook as ps_stripe_webhook
+)
 from app.backtester import run_backtest
-from app.auth import create_user, verify_user, verify_email_token, new_verification_token, send_verification_email
+from app.auth import (create_user, verify_user, verify_email_token, new_verification_token,
+                      send_verification_email, setup_2fa, enable_2fa, disable_2fa, verify_2fa,
+                      update_profile, change_password)
+from app.crypto_keys import save_api_keys, get_api_keys, has_api_keys, delete_api_keys
+from app.contact import save_message, send_contact_email, init_contact_table
+init_contact_table()
 import config, os, json, subprocess, signal as sig_module
 
 bp = Blueprint('main', __name__)
@@ -43,17 +57,20 @@ def signup_page():
 
 @bp.route('/api/auth/signup', methods=['POST'])
 def api_signup():
-    data     = request.json
-    username = (data.get('username') or '').strip()
-    email    = (data.get('email')    or '').strip()
-    password = (data.get('password') or '')
+    data      = request.json
+    username  = (data.get('username')  or '').strip()
+    email     = (data.get('email')     or '').strip()
+    password  = (data.get('password')  or '')
+    full_name = (data.get('full_name') or '').strip()
+    phone     = (data.get('phone')     or '').strip()
+    address   = (data.get('address')   or '').strip()
 
     if not all([username, email, password]):
-        return jsonify({'ok': False, 'error': 'All fields required'})
+        return jsonify({'ok': False, 'error': 'Username, email and password are required'})
     if len(password) < 6:
         return jsonify({'ok': False, 'error': 'Password must be at least 6 characters'})
 
-    result = create_user(username, email, password)
+    result = create_user(username, email, password, full_name, phone, address)
     if result['ok']:
         send_verification_email(result['email'], result['token'])
         return jsonify({'ok': True, 'verify': True, 'email': result['email']})
@@ -89,15 +106,257 @@ def api_login():
         return jsonify({'ok': False, 'unverified': True,
                         'error': 'Please verify your email before logging in.',
                         'email': user['email']})
+    if user.get('totp_enabled'):
+        session['pending_2fa_user'] = user['id']
+        return jsonify({'ok': True, 'needs_2fa': True})
     session['user_id']  = user['id']
     session['username'] = user['username']
     session['email']    = user['email']
-    return jsonify({'ok': True})
+    needs_onboarding = not user.get('onboarding_done')
+    return jsonify({'ok': True, 'needs_onboarding': needs_onboarding})
 
 @bp.route('/api/auth/logout', methods=['POST'])
 def api_logout():
     session.clear()
     return jsonify({'ok': True})
+
+
+# ── 2FA routes ────────────────────────────────
+@bp.route('/2fa-verify')
+def twofa_verify_page():
+    if not session.get('pending_2fa_user'):
+        return redirect('/login')
+    return render_template('2fa_verify.html')
+
+@bp.route('/api/auth/2fa/verify', methods=['POST'])
+def api_2fa_verify():
+    """Complete login for a user who has 2FA pending."""
+    pending_id = session.get('pending_2fa_user')
+    if not pending_id:
+        return jsonify({'ok': False, 'error': 'No pending 2FA session'})
+    code = (request.json or {}).get('code', '')
+    if not verify_2fa(pending_id, code):
+        return jsonify({'ok': False, 'error': 'Invalid code — try again'})
+    from app.auth import get_user
+    user = get_user(pending_id)
+    session.pop('pending_2fa_user', None)
+    session['user_id']  = user['id']
+    session['username'] = user['username']
+    session['email']    = user['email']
+    return jsonify({'ok': True, 'needs_onboarding': not user.get('onboarding_done')})
+
+@bp.route('/api/auth/2fa/setup', methods=['POST'])
+@login_required
+def api_2fa_setup():
+    """Generate a new TOTP secret and return QR code (not yet active)."""
+    return jsonify(setup_2fa(current_user_id()))
+
+@bp.route('/api/auth/2fa/enable', methods=['POST'])
+@login_required
+def api_2fa_enable():
+    """Activate 2FA after verifying the first code from the authenticator."""
+    code = (request.json or {}).get('code', '')
+    return jsonify(enable_2fa(current_user_id(), code))
+
+@bp.route('/api/auth/2fa/disable', methods=['POST'])
+@login_required
+def api_2fa_disable():
+    """Disable 2FA — requires current TOTP code to confirm."""
+    code = (request.json or {}).get('code', '')
+    return jsonify(disable_2fa(current_user_id(), code))
+
+@bp.route('/api/auth/2fa/status')
+@login_required
+def api_2fa_status():
+    from app.auth import get_user
+    user = get_user(current_user_id())
+    return jsonify({'enabled': bool(user and user.get('totp_enabled'))})
+
+
+# ── API key routes ────────────────────────────
+@bp.route('/api/user/api-keys', methods=['POST'])
+@login_required
+def api_save_keys():
+    """Encrypt and store the user's Kraken API keys."""
+    data       = request.json or {}
+    api_key    = (data.get('api_key')    or '').strip()
+    api_secret = (data.get('api_secret') or '').strip()
+    if not api_key or not api_secret:
+        return jsonify({'ok': False, 'error': 'Both api_key and api_secret are required'})
+    return jsonify(save_api_keys(current_user_id(), api_key, api_secret))
+
+@bp.route('/api/user/api-keys', methods=['DELETE'])
+@login_required
+def api_delete_keys():
+    delete_api_keys(current_user_id())
+    return jsonify({'ok': True})
+
+@bp.route('/api/user/api-keys/status')
+@login_required
+def api_keys_status():
+    return jsonify({'has_keys': has_api_keys(current_user_id())})
+
+
+# ── Profile ───────────────────────────────────
+@bp.route('/api/user/profile')
+@login_required
+def api_get_profile():
+    from app.auth import get_user
+    user = get_user(current_user_id())
+    if not user:
+        return jsonify({'ok': False, 'error': 'User not found'}), 404
+    return jsonify({
+        'ok':        True,
+        'username':  user.get('username', ''),
+        'email':     user.get('email', ''),
+        'full_name': user.get('full_name') or '',
+        'phone':     user.get('phone') or '',
+        'address':   user.get('address') or '',
+    })
+
+@bp.route('/api/user/profile', methods=['POST'])
+@login_required
+def api_update_profile():
+    data      = request.json or {}
+    full_name = (data.get('full_name') or '').strip()
+    phone     = (data.get('phone')     or '').strip()
+    address   = (data.get('address')   or '').strip()
+    email     = (data.get('email')     or '').strip()
+    if not email:
+        return jsonify({'ok': False, 'error': 'Email is required'})
+    result = update_profile(current_user_id(), full_name, phone, address, email)
+    if result['ok']:
+        session['email'] = email
+    return jsonify(result)
+
+@bp.route('/api/user/change-password', methods=['POST'])
+@login_required
+def api_change_password():
+    data             = request.json or {}
+    current_password = data.get('current_password', '')
+    new_password     = data.get('new_password', '')
+    if not current_password or not new_password:
+        return jsonify({'ok': False, 'error': 'Both current and new password are required'})
+    return jsonify(change_password(current_user_id(), current_password, new_password))
+
+
+# ── Onboarding ────────────────────────────────
+@bp.route('/onboarding')
+@login_required
+def onboarding_page():
+    from app.auth import get_user
+    user = get_user(current_user_id())
+    if user and user.get('onboarding_done'):
+        return redirect('/')
+    return render_template('onboarding.html')
+
+@bp.route('/api/onboarding/complete', methods=['POST'])
+@login_required
+def api_onboarding_complete():
+    import sqlite3 as _sq
+    conn = _sq.connect(os.path.join(BASE_DIR, 'data', 'users.db'))
+    conn.execute('UPDATE users SET onboarding_done=1 WHERE id=?', (current_user_id(),))
+    conn.commit()
+    conn.close()
+    return jsonify({'ok': True})
+
+
+# ── Public performance page ───────────────────
+@bp.route('/performance')
+def performance_page():
+    return render_template('performance.html')
+
+@bp.route('/api/performance')
+def api_performance():
+    """Public endpoint — aggregate stats from the platform demo account."""
+    import math
+    from collections import defaultdict
+
+    state  = get_portfolio()           # uses default user_id=None
+    trades = get_trades(limit=10000)   # all trades, newest first
+    trades_asc = list(reversed(trades))
+
+    if not trades_asc:
+        return jsonify({
+            'total_trades': 0, 'win_rate': 0, 'total_pnl': 0,
+            'total_pnl_pct': 0, 'max_drawdown': 0, 'max_drawdown_pct': 0,
+            'best_trade': 0, 'worst_trade': 0, 'avg_trade': 0,
+            'profit_factor': 0, 'version_a': {}, 'version_b': {},
+            'equity_curve': [], 'monthly_pnl': [], 'close_reasons': {},
+        })
+
+    # Equity curve + max drawdown
+    import config as cfg
+    balance  = cfg.STARTING_BALANCE
+    peak     = balance
+    max_dd   = 0.0
+    equity   = []
+
+    for t in trades_asc:
+        balance += t.get('pnl', 0)
+        peak     = max(peak, balance)
+        dd       = peak - balance
+        max_dd   = max(max_dd, dd)
+        try:
+            from datetime import datetime
+            dt  = datetime.fromisoformat(t.get('exit_time', ''))
+            ts  = int(dt.timestamp())
+        except Exception:
+            ts  = 0
+        equity.append({'time': ts, 'value': round(balance, 2)})
+
+    # Remove duplicate timestamps (keep last)
+    seen = {}
+    for pt in equity:
+        seen[pt['time']] = pt
+    equity_clean = sorted(seen.values(), key=lambda x: x['time'])
+
+    # Version stats
+    ver_stats = get_version_stats()
+
+    # Monthly P&L
+    monthly = defaultdict(float)
+    for t in trades_asc:
+        try:
+            month = t['exit_time'][:7]   # "2025-01"
+        except Exception:
+            continue
+        monthly[month] += t.get('pnl', 0)
+    monthly_list = [{'month': k, 'pnl': round(v, 2)}
+                    for k, v in sorted(monthly.items())]
+
+    # Close reasons
+    reasons = defaultdict(int)
+    for t in trades_asc:
+        reasons[t.get('close_reason', 'unknown')] += 1
+
+    # Profit factor
+    gross_win  = sum(t.get('pnl', 0) for t in trades_asc if t.get('pnl', 0) > 0)
+    gross_loss = abs(sum(t.get('pnl', 0) for t in trades_asc if t.get('pnl', 0) < 0))
+    pf = round(gross_win / gross_loss, 2) if gross_loss else 0
+
+    all_pnls = [t.get('pnl', 0) for t in trades_asc]
+    avg_trade = round(sum(all_pnls) / len(all_pnls), 2) if all_pnls else 0
+
+    return jsonify({
+        'total_trades':    state['total_trades'],
+        'win_rate':        state['win_rate'],
+        'total_pnl':       state['total_pnl'],
+        'total_pnl_pct':   state['total_pnl_pct'],
+        'max_drawdown':    round(max_dd, 2),
+        'max_drawdown_pct': round(max_dd / cfg.STARTING_BALANCE * 100, 2),
+        'best_trade':      state['best_trade'],
+        'worst_trade':     state['worst_trade'],
+        'avg_trade':       avg_trade,
+        'profit_factor':   pf,
+        'version_a':       ver_stats.get('A', {}),
+        'version_b':       ver_stats.get('B', {}),
+        'equity_curve':    equity_clean,
+        'monthly_pnl':     monthly_list,
+        'close_reasons':   dict(reasons),
+        'starting_balance': cfg.STARTING_BALANCE,
+        'current_balance':  state['balance'],
+    })
 
 
 # ── Pages ─────────────────────────────────────
@@ -121,10 +380,50 @@ def history():
 def backtest_page():
     return render_template('backtest.html')
 
+@bp.route('/account')
+@login_required
+def account_page():
+    from app.auth import get_user
+    return render_template('account.html', current_user=get_user(current_user_id()))
+
 @bp.route('/settings')
 @login_required
 def settings_page():
     return render_template('settings.html')
+
+@bp.route('/settings/2fa')
+@login_required
+def twofa_setup_page():
+    return render_template('2fa_setup.html')
+
+@bp.route('/landing')
+def landing_page():
+    return render_template('landing.html')
+
+@bp.route('/how-it-works')
+def how_it_works():
+    return render_template('how_it_works.html')
+
+@bp.route('/legal/terms')
+def legal_terms():
+    return render_template('legal/terms.html')
+
+@bp.route('/legal/privacy')
+def legal_privacy():
+    return render_template('legal/privacy.html')
+
+@bp.route('/legal/risk')
+def legal_risk():
+    return render_template('legal/risk.html')
+
+@bp.route('/pricing')
+def pricing_page():
+    return render_template('pricing.html', plans=PLANS)
+
+@bp.route('/billing')
+@login_required
+def billing_page():
+    return render_template('billing.html')
 
 @bp.route('/logs')
 @login_required
@@ -169,6 +468,225 @@ def api_signal():
         return jsonify({'error': 'Failed to fetch data'}), 500
     _, latest = run_all(df)
     return jsonify(generate_signal(latest))
+
+@bp.route('/api/rules-signal')
+@login_required
+def api_rules_signal():
+    symbol = request.args.get('symbol', config.DEFAULT_COIN)
+    return jsonify(get_rules_signal(symbol))
+
+
+@bp.route('/api/ml-signal')
+@login_required
+def api_ml_signal():
+    symbol = request.args.get('symbol', config.DEFAULT_COIN)
+    return jsonify(get_ml_signal(symbol))
+
+
+@bp.route('/api/ml-info')
+@login_required
+def api_ml_info():
+    return jsonify(get_model_info())
+
+
+@bp.route('/api/combined-signal')
+@login_required
+def api_combined_signal():
+    symbol = request.args.get('symbol', config.DEFAULT_COIN)
+    return jsonify(get_combined_signal(symbol))
+
+
+@bp.route('/api/version-stats')
+@login_required
+def api_version_stats():
+    return jsonify(get_version_stats(user_id=current_user_id()))
+
+
+@bp.route('/api/risk-status')
+@login_required
+def api_risk_status():
+    return jsonify(get_risk_status(user_id=current_user_id()))
+
+
+@bp.route('/api/account-balance')
+@login_required
+def api_account_balance():
+    if config.TRADING_MODE != 'live':
+        return jsonify({'status': 'paper', 'message': 'Set TRADING_MODE=live in .env to see Kraken balance'})
+    from app.kraken_trader import get_account_balance
+    return jsonify(get_account_balance())
+
+
+# ── Billing ───────────────────────────────────────────────────────────────────
+
+@bp.route('/api/billing/plan')
+@login_required
+def api_billing_plan():
+    return jsonify(get_user_plan(current_user_id()))
+
+@bp.route('/api/billing/checkout', methods=['POST'])
+@login_required
+def api_billing_checkout():
+    plan        = request.json.get('plan', 'pro')
+    base        = request.host_url.rstrip('/')
+    success_url = f"{base}/settings?upgraded=1"
+    cancel_url  = f"{base}/pricing"
+    result      = create_checkout_session(current_user_id(), plan, success_url, cancel_url)
+    return jsonify(result)
+
+@bp.route('/api/stripe/webhook', methods=['POST'])
+def api_stripe_webhook():
+    sig    = request.headers.get('Stripe-Signature', '')
+    result = ps_stripe_webhook(request.get_data(), sig)
+    return jsonify(result), (200 if result.get('status') == 'ok' else 400)
+
+
+# ── Profit-share API ──────────────────────────────────────────────────────────
+
+@bp.route('/api/profit-share/status')
+@login_required
+def api_profit_share_status():
+    return jsonify(get_profit_share_status(user_id=current_user_id()))
+
+@bp.route('/api/profit-share/invoices')
+@login_required
+def api_profit_share_invoices():
+    return jsonify(get_invoices(user_id=current_user_id(), limit=24))
+
+@bp.route('/api/profit-share/paused')
+@login_required
+def api_profit_share_paused():
+    paused = is_bot_paused(user_id=current_user_id())
+    return jsonify({'paused': paused})
+
+
+# ── IC Markets IB Referral ────────────────────────────────────────────────────
+
+@bp.route('/go/icmarkets')
+@login_required
+def ib_redirect():
+    """Track the click then redirect to IC Markets IB referral URL."""
+    record_click(
+        user_id    = current_user_id(),
+        ip_address = request.remote_addr,
+        referrer   = request.referrer,
+        user_agent = request.user_agent.string,
+    )
+    return redirect(IB_REFERRAL_URL)
+
+
+# ── Contact ───────────────────────────────────────────────────────────────────
+
+@bp.route('/contact')
+def contact_page():
+    return render_template('contact.html')
+
+@bp.route('/api/contact', methods=['POST'])
+def api_contact():
+    data    = request.get_json(silent=True) or {}
+    name    = (data.get('name')    or '').strip()
+    email   = (data.get('email')   or '').strip()
+    subject = (data.get('subject') or '').strip()
+    message = (data.get('message') or '').strip()
+
+    if not name or not email or not message:
+        return jsonify({'ok': False, 'error': 'Name, email and message are required.'})
+
+    save_message(name, email, subject, message)
+    send_contact_email(name, email, subject, message)
+    return jsonify({'ok': True})
+
+
+# ── Admin ─────────────────────────────────────────────────────────────────────
+
+def admin_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        uid = session.get('user_id')
+        if not uid:
+            return redirect('/login')
+        from app.auth import get_user
+        user = get_user(uid)
+        if not user or not user.get('is_admin'):
+            return jsonify({'error': 'Admin only'}), 403
+        return f(*args, **kwargs)
+    return decorated
+
+@bp.route('/admin')
+@admin_required
+def admin_dashboard():
+    return render_template('admin.html')
+
+@bp.route('/api/admin/users')
+@admin_required
+def api_admin_users():
+    import sqlite3
+    db = os.path.join(BASE_DIR, 'data', 'users.db')
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(
+        'SELECT id, username, email, email_verified, plan, plan_expires_at, '
+        'profit_share_pct, is_admin, created_at FROM users ORDER BY created_at DESC'
+    ).fetchall()
+    conn.close()
+    users = []
+    for r in rows:
+        u = dict(r)
+        # attach portfolio summary
+        from app.trader import get_portfolio
+        try:
+            p = get_portfolio(user_id=r['id'])
+            u['balance']     = p['balance']
+            u['total_pnl']   = p['total_pnl']
+            u['total_trades'] = p['total_trades']
+        except Exception:
+            u['balance'] = u['total_pnl'] = u['total_trades'] = 0
+        users.append(u)
+    return jsonify(users)
+
+@bp.route('/api/admin/ib-stats')
+@admin_required
+def api_ib_stats():
+    return jsonify(get_click_stats())
+
+@bp.route('/api/admin/set-plan', methods=['POST'])
+@admin_required
+def api_admin_set_plan():
+    data   = request.json
+    uid    = data.get('user_id')
+    plan   = data.get('plan', 'free')
+    months = data.get('months')
+    pshare = float(data.get('profit_share_pct', 0.20))
+    if not uid:
+        return jsonify({'ok': False, 'error': 'user_id required'})
+    ok = set_user_plan(int(uid), plan, months=months, profit_share_pct=pshare)
+    return jsonify({'ok': ok})
+
+@bp.route('/api/admin/stats')
+@admin_required
+def api_admin_stats():
+    import sqlite3
+    db   = os.path.join(BASE_DIR, 'data', 'users.db')
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    users     = conn.execute('SELECT id, plan FROM users WHERE email_verified=1').fetchall()
+    conn.close()
+    plan_counts = {'free': 0, 'pro': 0, 'managed': 0}
+    total_pnl  = 0.0
+    for u in users:
+        plan_counts[u['plan'] or 'free'] = plan_counts.get(u['plan'] or 'free', 0) + 1
+        try:
+            from app.trader import get_portfolio
+            p = get_portfolio(user_id=u['id'])
+            total_pnl += p['total_pnl']
+        except Exception:
+            pass
+    return jsonify({
+        'total_users': len(users),
+        'plan_counts': plan_counts,
+        'total_platform_pnl': round(total_pnl, 2),
+    })
+
 
 @bp.route('/api/fear-greed')
 @login_required
@@ -222,7 +740,12 @@ def api_coin_chart(coin_id):
 @bp.route('/api/portfolio')
 @login_required
 def api_portfolio():
-    return jsonify(get_portfolio(user_id=current_user_id()))
+    p = get_portfolio(user_id=current_user_id())
+    # Attach version stats + risk status inline for one-shot dashboard load
+    p['version_stats'] = get_version_stats(user_id=current_user_id())
+    from app.risk_manager import get_risk_status
+    p['risk'] = get_risk_status(user_id=current_user_id())
+    return jsonify(p)
 
 @bp.route('/api/trades')
 @login_required
@@ -270,6 +793,36 @@ def api_backtest():
 # ── API: Bot Control ──────────────────────────
 def _pid_file():
     return os.path.join(BASE_DIR, 'data', 'bot.pid')
+
+@bp.route('/api/health')
+def api_health():
+    """Public health-check endpoint — used by uptime monitors and nginx."""
+    from app.ml_model import get_model_info
+    from app.fetcher import get_current_price
+    import time as _t
+    bot_running = False
+    pid_file = _pid_file()
+    if os.path.exists(pid_file):
+        try:
+            with open(pid_file) as f:
+                pid = int(f.read().strip())
+            import signal as _sig
+            os.kill(pid, 0)
+            bot_running = True
+        except Exception:
+            pass
+    price = get_current_price()
+    model = get_model_info()
+    return jsonify({
+        'status':       'ok',
+        'bot_running':  bot_running,
+        'price':        price,
+        'model_loaded': model.get('loaded', False),
+        'model_acc':    model.get('accuracy'),
+        'trading_mode': config.TRADING_MODE,
+        'timestamp':    int(_t.time()),
+    })
+
 
 @bp.route('/api/bot/status')
 def api_bot_status():
@@ -370,12 +923,20 @@ def api_get_settings():
         'risk_per_trade':   o.get('risk_per_trade',   config.RISK_PER_TRADE),
         'stop_loss_pct':    o.get('stop_loss_pct',    config.STOP_LOSS_PCT),
         'take_profit_pct':  o.get('take_profit_pct',  config.TAKE_PROFIT_PCT),
-        'rsi_oversold':     o.get('rsi_oversold',     config.RSI_OVERSOLD),
-        'rsi_overbought':   o.get('rsi_overbought',   config.RSI_OVERBOUGHT),
-        'telegram_enabled': o.get('telegram_enabled', config.TELEGRAM_ENABLED),
-        'telegram_token':   o.get('telegram_token',   config.TELEGRAM_BOT_TOKEN),
-        'telegram_chat_id': o.get('telegram_chat_id', config.TELEGRAM_CHAT_ID),
-        'use_testnet':      o.get('use_testnet',      config.USE_TESTNET),
+        'rsi_oversold':              o.get('rsi_oversold',              config.RSI_OVERSOLD),
+        'rsi_overbought':            o.get('rsi_overbought',            config.RSI_OVERBOUGHT),
+        'atr_sl_mult':               o.get('atr_sl_mult',               config.ATR_SL_MULT),
+        'atr_tp_mult':               o.get('atr_tp_mult',               config.ATR_TP_MULT),
+        'trailing_start_mult':       o.get('trailing_start_mult',       config.TRAILING_START_MULT),
+        'trailing_sl_mult':          o.get('trailing_sl_mult',          config.TRAILING_SL_MULT),
+        'ml_confidence_threshold':   o.get('ml_confidence_threshold',   config.ML_CONFIDENCE_THRESHOLD),
+        'ml_confirm_threshold':      o.get('ml_confirm_threshold',      config.ML_CONFIRM_THRESHOLD),
+        'max_open_positions':        o.get('max_open_positions',        config.MAX_OPEN_POSITIONS),
+        'telegram_enabled':          o.get('telegram_enabled',          config.TELEGRAM_ENABLED),
+        'telegram_token':            o.get('telegram_token',            config.TELEGRAM_BOT_TOKEN),
+        'telegram_chat_id':          o.get('telegram_chat_id',          config.TELEGRAM_CHAT_ID),
+        'trading_mode':              config.TRADING_MODE,
+        'use_testnet':               o.get('use_testnet',               config.USE_TESTNET),
     })
 
 @bp.route('/api/settings', methods=['POST'])
@@ -383,8 +944,13 @@ def api_get_settings():
 def api_save_settings():
     data    = request.json
     uid     = current_user_id()
-    allowed = ['timeframe','risk_per_trade','stop_loss_pct','take_profit_pct',
-               'rsi_oversold','rsi_overbought','telegram_enabled','telegram_token','telegram_chat_id']
+    allowed = [
+        'timeframe', 'risk_per_trade', 'stop_loss_pct', 'take_profit_pct',
+        'rsi_oversold', 'rsi_overbought',
+        'atr_sl_mult', 'atr_tp_mult', 'trailing_start_mult', 'trailing_sl_mult',
+        'ml_confidence_threshold', 'ml_confirm_threshold', 'max_open_positions',
+        'telegram_enabled', 'telegram_token', 'telegram_chat_id',
+    ]
 
     # Save per-user settings
     user_path = _settings_file(uid)

@@ -1,0 +1,11 @@
+[Unit]
+Description=CryptoBot Pro — Monthly billing cron
+After=network.target
+
+[Service]
+Type=oneshot
+User=cryptobot
+WorkingDirectory=/opt/cryptobot
+ExecStart=/opt/cryptobot/venv/bin/python3 /opt/cryptobot/billing_cron.py
+StandardOutput=append:/opt/cryptobot/data/billing.log
+StandardError=append:/opt/cryptobot/data/billing.log

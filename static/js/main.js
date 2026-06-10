@@ -1,6 +1,6 @@
 // ── Shared state ──────────────────────────────
-let currentCoin      = 'BTCUSDT';
-let currentTimeframe = '15m';
+let currentCoin      = 'PI_XBTUSD';
+let currentTimeframe = '5m';
 
 // ── Coin & timeframe selectors ────────────────
 function setCoin(coin) {
@@ -105,9 +105,27 @@ async function updateBotStatus() {
   } catch {}
 }
 
+// Sync coin button active state with currentCoin on load
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.coin-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.coin === currentCoin)
+  );
+});
+
 // Poll bot status every 5 seconds
 setInterval(updateBotStatus, 5000);
 updateBotStatus();
+
+// ── Trading mode badge ────────────────────────
+fetch('/api/health').then(r => r.json()).then(d => {
+  const badge = document.getElementById('mode-badge');
+  if (!badge) return;
+  const mode = d.trading_mode || 'paper';
+  badge.textContent = mode.toUpperCase();
+  badge.className = mode === 'live'
+    ? 'text-xs px-2 py-0.5 rounded border border-red-500/60 text-red-400 font-bold'
+    : 'text-xs px-2 py-0.5 rounded border border-yellow-600/50 text-yellow-500 font-semibold';
+}).catch(() => {});
 
 // ── Timestamp ─────────────────────────────────
 function updateTimestamp() {

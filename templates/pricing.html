@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-4xl mx-auto">
+
+  <div class="text-center mb-8 sm:mb-12">
+    <h1 class="text-3xl sm:text-4xl font-bold text-white mb-3">Simple, Honest Pricing</h1>
+    <p class="text-gray-400 text-base sm:text-lg max-w-2xl mx-auto">
+      We only make money when <strong class="text-white">you</strong> make money.
+      No subscription. No monthly fee. Just 25% of your profits.
+    </p>
+  </div>
+
+  <!-- Single pricing card -->
+  <div class="max-w-lg mx-auto mb-10">
+    <div class="bg-gray-900 border-2 border-green-500 rounded-2xl p-5 sm:p-8 text-center">
+      <div class="inline-block bg-green-500 text-black text-xs font-bold px-3 py-1 rounded-full mb-4">ONLY PLAN</div>
+      <div class="text-4xl sm:text-5xl font-black text-white mb-1">25%</div>
+      <p class="text-green-400 font-semibold mb-2">of monthly net profit</p>
+      <p class="text-gray-500 text-sm mb-6">You keep 75%. We take nothing on losing months.</p>
+
+      <ul class="space-y-3 text-sm text-left text-gray-300 mb-8">
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Full live trading on Kraken Futures</li>
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> ML + Rules signal engine (Version A &amp; B)</li>
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Smart stop loss + take profit — adapts to market volatility automatically</li>
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Risk manager (3% daily / 8% weekly limits)</li>
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Telegram trade alerts</li>
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Full dashboard, backtesting, trade history</li>
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Paper trading (always free, no invoice)</li>
+        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> <strong class="text-white">Zero fee on losing months</strong></li>
+      </ul>
+
+      <a href="/signup" class="block w-full bg-green-500 hover:bg-green-400 text-black font-bold rounded-xl py-3 transition-colors text-center">
+        Get Started — It's Free
+      </a>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="bg-gray-900 border border-gray-800 rounded-2xl p-5 sm:p-8 mb-8">
+    <h2 class="text-xl font-bold text-white mb-6 text-center">How Profit-Share Works</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+      <div>
+        <div class="w-12 h-12 rounded-full bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-2xl font-bold text-blue-400 mx-auto mb-3">1</div>
+        <h3 class="font-semibold text-white mb-1">Trade for free</h3>
+        <p class="text-gray-500 text-sm">Bot trades using your Kraken API keys. No upfront cost. No subscription.</p>
+      </div>
+      <div>
+        <div class="w-12 h-12 rounded-full bg-green-500/20 border border-green-500/40 flex items-center justify-center text-2xl font-bold text-green-400 mx-auto mb-3">2</div>
+        <h3 class="font-semibold text-white mb-1">We invoice monthly</h3>
+        <p class="text-gray-500 text-sm">On the 1st of each month, we calculate your net profit above the high watermark and invoice 25%.</p>
+      </div>
+      <div>
+        <div class="w-12 h-12 rounded-full bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-2xl font-bold text-purple-400 mx-auto mb-3">3</div>
+        <h3 class="font-semibold text-white mb-1">You keep 75%</h3>
+        <p class="text-gray-500 text-sm">If you had a bad month, no invoice. Losses carry forward — we only bill on new all-time highs.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- High watermark explainer -->
+  <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 mb-8">
+    <h3 class="font-semibold text-white mb-3">High Watermark Protection</h3>
+    <div class="text-sm text-gray-400 space-y-2">
+      <p>Your account starts at $10,000. The <strong class="text-white">high watermark</strong> is the peak balance we've already applied profit-share to.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+        <div class="bg-gray-800 rounded-lg p-3 text-center">
+          <p class="text-xs text-gray-500 mb-1">Month 1</p>
+          <p class="text-white font-semibold">+$1,000 profit</p>
+          <p class="text-green-400 text-sm">Invoice: $250 (25%)</p>
+          <p class="text-gray-500 text-xs">HWM → $11,000</p>
+        </div>
+        <div class="bg-gray-800 rounded-lg p-3 text-center">
+          <p class="text-xs text-gray-500 mb-1">Month 2</p>
+          <p class="text-red-400 font-semibold">-$500 loss</p>
+          <p class="text-gray-400 text-sm">Invoice: $0</p>
+          <p class="text-gray-500 text-xs">HWM stays $11,000</p>
+        </div>
+        <div class="bg-gray-800 rounded-lg p-3 text-center">
+          <p class="text-xs text-gray-500 mb-1">Month 3</p>
+          <p class="text-white font-semibold">+$800 profit</p>
+          <p class="text-yellow-400 text-sm">Invoice: $75 (25% of $300*)</p>
+          <p class="text-gray-500 text-xs">*only the $300 above $11k HWM</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="text-center text-gray-600 text-sm">
+    Live trading requires your own Kraken Futures API keys. All trades run on your account — we never hold your funds.
+    <a href="/legal/risk" class="text-gray-500 hover:text-gray-400 underline">Risk disclaimer</a>
+  </p>
+
+</div>
+{% endblock %}

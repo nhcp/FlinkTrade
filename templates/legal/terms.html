@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Terms of Service — flinktrade.com</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
+  .prose h2 { color: #f9fafb; font-size: 1.125rem; font-weight: 700; margin: 2rem 0 0.75rem; }
+  .prose p, .prose li { color: #9ca3af; font-size: 0.9rem; line-height: 1.7; margin-bottom: 0.5rem; }
+  .prose ul { list-style: disc; padding-left: 1.5rem; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+<nav class="flex items-center gap-3 px-6 py-4 max-w-3xl mx-auto border-b border-gray-800">
+  <a href="/landing" class="flex items-center gap-2">
+    <div class="w-7 h-7 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-xs">FT</div>
+    <span class="font-bold text-white text-sm">flinktrade.com</span>
+  </a>
+  <span class="text-gray-700 text-sm ml-2">/ Terms of Service</span>
+</nav>
+
+<div class="max-w-3xl mx-auto px-6 py-14 prose">
+  <h1 class="text-3xl font-black text-white mb-2">Terms of Service</h1>
+  <p class="text-gray-500 text-sm mb-10">Last updated: June 2026</p>
+
+  <h2>1. Acceptance of Terms</h2>
+  <p>By creating an account or using flinktrade.com (the "Service"), you agree to be bound by these Terms of Service. If you do not agree, do not use the Service.</p>
+
+  <h2>2. Description of Service</h2>
+  <p>flinktrade.com provides an automated cryptocurrency trading bot that executes trades on Kraken Futures on your behalf. The Service includes paper trading (simulated) and live trading modes. We do not provide financial advice.</p>
+
+  <h2>3. Eligibility</h2>
+  <p>You must be at least 18 years old and legally permitted to trade financial instruments in your jurisdiction. Cryptocurrency trading is not available in all countries.</p>
+
+  <h2>4. Profit-Share Fee</h2>
+  <ul>
+    <li>The Service is free. We charge 25% of your net monthly profits above your high watermark only.</li>
+    <li>If you have a losing month, no fee is charged and the loss is carried forward.</li>
+    <li>You are invoiced via Stripe on the 1st of each month for the prior month's profits.</li>
+    <li>You have 14 days to pay. The bot pauses automatically if payment is not received and resumes when cleared.</li>
+  </ul>
+
+  <h2>5. Risk Disclosure</h2>
+  <p>Trading cryptocurrency futures involves substantial risk of loss. Past performance of the algorithm is not indicative of future results. You may lose all of your invested capital. Only trade with money you can afford to lose entirely.</p>
+
+  <h2>6. Your Responsibilities</h2>
+  <ul>
+    <li>You are responsible for maintaining the security of your account and API keys.</li>
+    <li>You are responsible for all taxes and legal obligations arising from trading profits in your jurisdiction.</li>
+    <li>You must not use the Service for any unlawful purpose.</li>
+  </ul>
+
+  <h2>7. API Keys and Data</h2>
+  <p>Your Kraken API keys are encrypted at rest using AES-256 (Fernet symmetric encryption). We store only encrypted ciphertext and never transmit your keys to any third party. You may delete your keys at any time from Settings.</p>
+
+  <h2>8. Limitation of Liability</h2>
+  <p>To the maximum extent permitted by law, flinktrade.com and its operators shall not be liable for any direct, indirect, incidental, or consequential damages arising from the use of the Service, including but not limited to trading losses.</p>
+
+  <h2>9. Termination</h2>
+  <p>We reserve the right to suspend or terminate accounts that violate these terms. You may delete your account at any time.</p>
+
+  <h2>10. Governing Law</h2>
+  <p>These terms are governed by the laws of England and Wales. Disputes shall be resolved through binding arbitration.</p>
+
+  <h2>11. Changes to Terms</h2>
+  <p>We may update these terms from time to time. Continued use of the Service after changes constitutes acceptance of the new terms.</p>
+
+  <h2>Contact</h2>
+  <p>For questions about these terms, <a href="/contact" class="text-green-400 hover:underline">contact us here</a>.</p>
+</div>
+
+<footer class="border-t border-gray-800 py-6 mt-8">
+  <div class="max-w-3xl mx-auto px-6 flex gap-6 text-xs text-gray-600">
+    <a href="/legal/terms"   class="hover:text-gray-400">Terms</a>
+    <a href="/legal/privacy" class="hover:text-gray-400">Privacy</a>
+    <a href="/legal/risk"    class="hover:text-gray-400">Risk Disclosure</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Sign Up — CryptoBot Pro</title>
+  <title>Sign Up — FlinkTrade</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/static/css/style.css"/>
 </head>
 <body class="bg-gray-950 min-h-screen flex items-center justify-center p-4">
 
-  <div class="w-full max-w-sm">
+  <div class="w-full max-w-md">
 
     <!-- Logo -->
     <div class="flex items-center justify-center gap-3 mb-8">
-      <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-bold text-lg">CB</div>
-      <span class="text-2xl font-bold text-white">CryptoBot <span class="text-green-400">Pro</span></span>
+      <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-bold text-lg">FT</div>
+      <span class="text-2xl font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
     </div>
 
     <!-- Signup form -->
@@ -23,18 +23,47 @@
       <p class="text-gray-500 text-sm mb-6">Start paper trading with $10,000 virtual funds</p>
 
       <div class="space-y-4">
+
+        <!-- Full Name -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Username</label>
+          <label class="block text-xs text-gray-400 mb-1.5">Full Name <span class="text-red-400">*</span></label>
+          <input id="full_name" type="text" placeholder="John Smith" class="input-field w-full" autocomplete="name"/>
+        </div>
+
+        <!-- Username -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Username <span class="text-red-400">*</span></label>
           <input id="username" type="text" placeholder="satoshi" class="input-field w-full" autocomplete="username"/>
         </div>
+
+        <!-- Email -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Email</label>
+          <label class="block text-xs text-gray-400 mb-1.5">Email <span class="text-red-400">*</span></label>
           <input id="email" type="email" placeholder="you@example.com" class="input-field w-full" autocomplete="email"/>
         </div>
+
+        <!-- Phone -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Password</label>
+          <label class="block text-xs text-gray-400 mb-1.5">Phone Number</label>
+          <input id="phone" type="tel" placeholder="+49 123 456 7890" class="input-field w-full" autocomplete="tel"/>
+        </div>
+
+        <!-- Address -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Address</label>
+          <input id="address" type="text" placeholder="Street, City, Country" class="input-field w-full" autocomplete="street-address"/>
+        </div>
+
+        <!-- Password -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Password <span class="text-red-400">*</span></label>
           <input id="password" type="password" placeholder="At least 6 characters" class="input-field w-full" autocomplete="new-password"/>
         </div>
+
+        <label class="flex items-start gap-2 cursor-pointer">
+          <input type="checkbox" id="tos-check" class="mt-0.5 w-4 h-4 accent-green-500 cursor-pointer shrink-0"/>
+          <span class="text-xs text-gray-500">I agree to the <a href="/legal/terms" target="_blank" class="text-green-400 underline hover:no-underline">Terms of Service</a>, <a href="/legal/privacy" target="_blank" class="text-green-400 underline hover:no-underline">Privacy Policy</a>, and <a href="/legal/risk" target="_blank" class="text-green-400 underline hover:no-underline">Risk Disclosure</a>.</span>
+        </label>
 
         <div id="error-msg" class="hidden text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
 
@@ -81,12 +110,19 @@
   document.addEventListener('keydown', e => { if (e.key === 'Enter') doSignup(); });
 
   async function doSignup() {
-    const username = document.getElementById('username').value.trim();
-    const email    = document.getElementById('email').value.trim();
-    const password = document.getElementById('password').value;
-    const btn      = document.getElementById('signup-btn');
+    const full_name = document.getElementById('full_name').value.trim();
+    const username  = document.getElementById('username').value.trim();
+    const email     = document.getElementById('email').value.trim();
+    const phone     = document.getElementById('phone').value.trim();
+    const address   = document.getElementById('address').value.trim();
+    const password  = document.getElementById('password').value;
+    const btn       = document.getElementById('signup-btn');
 
-    if (!username || !email || !password) { showError('Please fill in all fields'); return; }
+    if (!full_name) { showError('Please enter your full name'); return; }
+    if (!username)  { showError('Please enter a username'); return; }
+    if (!email)     { showError('Please enter your email'); return; }
+    if (!password)  { showError('Please enter a password'); return; }
+    if (!document.getElementById('tos-check').checked) { showError('Please accept the Terms of Service to continue'); return; }
     if (password.length < 6) { showError('Password must be at least 6 characters'); return; }
 
     btn.disabled    = true;
@@ -96,7 +132,7 @@
       const r = await fetch('/api/auth/signup', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ username, email, password }),
+        body:    JSON.stringify({ full_name, username, email, phone, address, password }),
       }).then(r => r.json());
 
       if (r.ok && r.verify) {

@@ -2,8 +2,8 @@
 {% block content %}
 
 <div class="mb-6">
-  <h1 class="text-2xl font-bold text-white">Settings</h1>
-  <p class="text-gray-500 text-sm mt-1">Configure trading parameters. Changes take effect after restarting the bot.</p>
+  <h1 class="text-2xl font-bold text-white">Trading Settings</h1>
+  <p class="text-gray-500 text-sm mt-1">Configure bot parameters. Changes take effect after restarting the bot.</p>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -51,7 +51,7 @@
       </div>
     </div>
 
-    <!-- RSI -->
+    <!-- RSI Levels -->
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
       <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">RSI Levels</h2>
       <p class="text-xs text-gray-600 mb-4">RSI confirms overbought / oversold conditions (default: 35 / 65)</p>
@@ -94,7 +94,7 @@
       </div>
     </div>
 
-    <!-- Save -->
+    <!-- Save / Reset -->
     <div class="flex items-center gap-4">
       <button onclick="saveSettings()" class="px-6 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg font-semibold text-sm transition">
         Save Settings
@@ -108,39 +108,19 @@
     <div class="bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-4 py-3 text-xs text-yellow-400">
       Saved to <code>data/settings.json</code>. Stop &amp; restart the bot for changes to take effect.
     </div>
+
   </div>
 
   <!-- Right: Info cards -->
   <div class="space-y-5">
 
-    <!-- Testnet guide -->
+    <!-- Active Configuration -->
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
-      <h3 class="font-semibold text-white mb-5">Binance Testnet Setup</h3>
-      <div class="space-y-4 text-sm text-gray-400">
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">1</div>
-          <div>Go to <span class="text-green-400">testnet.binance.vision</span> and log in with GitHub</div>
-        </div>
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">2</div>
-          <div>Click <span class="text-white">"Generate HMAC_SHA256 Key"</span> to get your API key and secret</div>
-        </div>
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">3</div>
-          <div>Open <span class="text-green-400">config.py</span> and paste them into <code>TESTNET_API_KEY</code> and <code>TESTNET_API_SECRET</code></div>
-        </div>
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">4</div>
-          <div>You get <span class="text-white">$10,000 fake USDT</span> to trade with — completely free</div>
-        </div>
-      </div>
-      <div class="mt-5 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-        <p class="text-yellow-400 text-xs font-semibold mb-1">Important</p>
-        <p class="text-yellow-300/70 text-xs">Never use real API keys until you've profitably tested for at least 2–4 weeks on testnet.</p>
-      </div>
+      <h3 class="font-semibold text-white mb-4">Active Configuration</h3>
+      <div id="settings-list" class="space-y-3 text-sm"></div>
     </div>
 
-    <!-- Strategy -->
+    <!-- Strategy Explained -->
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
       <h3 class="font-semibold text-white mb-5">Strategy Explained</h3>
       <div class="space-y-3 text-sm">
@@ -162,10 +142,25 @@
       </div>
     </div>
 
-    <!-- Current config display -->
+    <!-- Signal Versions -->
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
-      <h3 class="font-semibold text-white mb-4">Active Configuration</h3>
-      <div id="settings-list" class="space-y-3 text-sm"></div>
+      <h3 class="font-semibold text-white mb-4">Signal Versions</h3>
+      <div class="space-y-4 text-sm">
+        <div class="p-3 bg-purple-500/10 border border-purple-500/20 rounded-lg">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-xs font-bold text-purple-400 bg-purple-500/20 px-2 py-0.5 rounded-full">VERSION A</span>
+            <span class="text-gray-500 text-xs">ML-first</span>
+          </div>
+          <p class="text-gray-400 text-xs">XGBoost predicts direction ≥65% confidence → Rules engine confirms</p>
+        </div>
+        <div class="p-3 bg-cyan-500/10 border border-cyan-500/20 rounded-lg">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-xs font-bold text-cyan-400 bg-cyan-500/20 px-2 py-0.5 rounded-full">VERSION B</span>
+            <span class="text-gray-500 text-xs">Rules-first</span>
+          </div>
+          <p class="text-gray-400 text-xs">All 3 technical layers align → XGBoost confirms ≥55%</p>
+        </div>
+      </div>
     </div>
 
   </div>
@@ -177,18 +172,16 @@
 async function loadSettings() {
   const s = await fetch('/api/settings').then(r => r.json());
 
-  // Fill form inputs
-  document.getElementById('s-timeframe').value  = s.timeframe || '15m';
-  document.getElementById('s-risk').value       = s.risk_per_trade   != null ? (parseFloat(s.risk_per_trade)  * 100).toFixed(1) : '';
-  document.getElementById('s-sl').value         = s.stop_loss_pct    != null ? (parseFloat(s.stop_loss_pct)   * 100).toFixed(1) : '';
-  document.getElementById('s-tp').value         = s.take_profit_pct  != null ? (parseFloat(s.take_profit_pct) * 100).toFixed(1) : '';
-  document.getElementById('s-rsi-low').value    = s.rsi_oversold  != null ? s.rsi_oversold  : '';
-  document.getElementById('s-rsi-high').value   = s.rsi_overbought != null ? s.rsi_overbought : '';
+  document.getElementById('s-timeframe').value    = s.timeframe || '15m';
+  document.getElementById('s-risk').value         = s.risk_per_trade   != null ? (parseFloat(s.risk_per_trade)  * 100).toFixed(1) : '';
+  document.getElementById('s-sl').value           = s.stop_loss_pct    != null ? (parseFloat(s.stop_loss_pct)   * 100).toFixed(1) : '';
+  document.getElementById('s-tp').value           = s.take_profit_pct  != null ? (parseFloat(s.take_profit_pct) * 100).toFixed(1) : '';
+  document.getElementById('s-rsi-low').value      = s.rsi_oversold  != null ? s.rsi_oversold  : '';
+  document.getElementById('s-rsi-high').value     = s.rsi_overbought != null ? s.rsi_overbought : '';
   document.getElementById('s-tg-enabled').checked = !!s.telegram_enabled;
-  document.getElementById('s-tg-token').value   = s.telegram_token    || '';
-  document.getElementById('s-tg-chat').value    = s.telegram_chat_id  || '';
+  document.getElementById('s-tg-token').value     = s.telegram_token   || '';
+  document.getElementById('s-tg-chat').value      = s.telegram_chat_id || '';
 
-  // Show current config in the read-only table
   const el   = document.getElementById('settings-list');
   const rows = [
     ['Coins',          (s.coins || []).join(', ')],
@@ -233,14 +226,14 @@ async function saveSettings() {
   try {
     const r = await fetch('/api/settings', {
       method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {'Content-Type': 'application/json'},
       body:    JSON.stringify(payload),
     }).then(r => r.json());
 
     statusEl.textContent = r.message || 'Saved!';
     statusEl.className   = 'text-sm text-green-400';
     setTimeout(() => { statusEl.textContent = ''; }, 4000);
-    loadSettings(); // refresh active config table
+    loadSettings();
   } catch {
     statusEl.textContent = 'Save failed';
     statusEl.className   = 'text-sm text-red-400';

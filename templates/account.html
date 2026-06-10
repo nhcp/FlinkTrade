@@ -1,0 +1,369 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white">Account Settings</h1>
+  <p class="text-gray-500 text-sm mt-1">Manage your profile, password, security, and API keys.</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+  <!-- Left column -->
+  <div class="space-y-5">
+
+    <!-- Profile avatar + summary -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <div class="flex items-center gap-4 mb-5">
+        <div id="avatar-circle"
+             class="w-14 h-14 rounded-full bg-green-500/20 border-2 border-green-500/40 flex items-center justify-center text-green-400 font-bold text-xl flex-shrink-0">
+          ?
+        </div>
+        <div>
+          <p id="header-name"  class="text-white font-semibold text-base">—</p>
+          <p id="header-email" class="text-gray-400 text-sm">—</p>
+          <p id="header-user"  class="text-gray-600 text-xs mt-0.5">@—</p>
+        </div>
+      </div>
+
+      <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Profile Information</h2>
+      <div class="space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-gray-400 mb-1.5">Full Name</label>
+            <input id="p-fullname" type="text" class="input-field w-full" placeholder="John Smith"/>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-400 mb-1.5">Username</label>
+            <input id="p-username" type="text" class="input-field w-full opacity-50 cursor-not-allowed" disabled/>
+            <p class="text-xs text-gray-600 mt-1">Cannot be changed</p>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Email Address</label>
+          <input id="p-email" type="email" class="input-field w-full" placeholder="you@example.com"/>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-gray-400 mb-1.5">Phone Number</label>
+            <input id="p-phone" type="tel" class="input-field w-full" placeholder="+49 123 456 7890"/>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-400 mb-1.5">Address</label>
+            <input id="p-address" type="text" class="input-field w-full" placeholder="Street, City, Country"/>
+          </div>
+        </div>
+        <div id="profile-error"   class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
+        <div id="profile-success" class="hidden text-xs text-green-400 bg-green-500/10 border border-green-500/30 rounded-lg px-3 py-2"></div>
+        <button onclick="saveProfile()"
+                class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">
+          Save Profile
+        </button>
+      </div>
+    </div>
+
+    <!-- Change Password -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Change Password</h2>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Current Password</label>
+          <input id="pw-current" type="password" class="input-field w-full" placeholder="Your current password" autocomplete="current-password"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">New Password</label>
+          <input id="pw-new" type="password" class="input-field w-full" placeholder="At least 6 characters" autocomplete="new-password"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">Confirm New Password</label>
+          <input id="pw-confirm" type="password" class="input-field w-full" placeholder="Repeat new password" autocomplete="new-password"/>
+        </div>
+        <div id="pw-error"   class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
+        <div id="pw-success" class="hidden text-xs text-green-400 bg-green-500/10 border border-green-500/30 rounded-lg px-3 py-2"></div>
+        <button onclick="changePassword()"
+                class="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold transition">
+          Update Password
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right column -->
+  <div class="space-y-5">
+
+    <!-- 2FA -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Two-Factor Authentication</h2>
+        <span id="twofa-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold bg-gray-700 text-gray-400">Loading…</span>
+      </div>
+      <p class="text-xs text-gray-500 mb-4">Add a second layer of security with Google Authenticator or Authy.</p>
+
+      <div id="twofa-enabled-actions" class="hidden space-y-3">
+        <div class="flex items-center gap-2 text-xs text-green-400 mb-3">
+          <span class="w-2 h-2 rounded-full bg-green-400 inline-block"></span>
+          2FA is active on your account.
+        </div>
+        <p class="text-xs text-gray-500">Enter your current 6-digit code to disable it.</p>
+        <div class="flex gap-3">
+          <input id="disable-code" type="text" inputmode="numeric" maxlength="6"
+                 placeholder="000000"
+                 class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-center font-mono tracking-widest text-sm focus:outline-none focus:border-red-500"
+                 oninput="this.value=this.value.replace(/\D/g,'')"/>
+          <button onclick="disableTwoFA()"
+                  class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-sm font-semibold transition">
+            Disable 2FA
+          </button>
+        </div>
+        <div id="disable-error" class="hidden text-xs text-red-400"></div>
+      </div>
+
+      <div id="twofa-disabled-actions" class="hidden">
+        <div class="flex items-center gap-2 text-xs text-gray-500 mb-4">
+          <span class="w-2 h-2 rounded-full bg-gray-600 inline-block"></span>
+          Not enabled — your account has no second factor.
+        </div>
+        <a href="/settings/2fa"
+           class="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold transition">
+          🔐 Set Up 2FA
+        </a>
+      </div>
+    </div>
+
+    <!-- Kraken API Keys -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Kraken API Keys</h2>
+        <span id="keys-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold bg-gray-700 text-gray-400">Loading…</span>
+      </div>
+      <p class="text-xs text-gray-500 mb-4">Encrypted at rest with AES-256 (Fernet). Required for live trading.</p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">API Key</label>
+          <input id="kraken-key" type="password" class="input-field w-full font-mono text-xs" placeholder="Enter Kraken API Key"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">API Secret</label>
+          <input id="kraken-secret" type="password" class="input-field w-full font-mono text-xs" placeholder="Enter Kraken API Secret"/>
+        </div>
+        <div id="keys-error"   class="hidden text-xs text-red-400"></div>
+        <div id="keys-success" class="hidden text-xs text-green-400"></div>
+        <div class="flex gap-3">
+          <button onclick="saveKeys()"
+                  class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">
+            Save Keys
+          </button>
+          <button id="delete-keys-btn" onclick="deleteKeys()"
+                  class="hidden px-5 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold transition">
+            Delete Keys
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Kraken setup guide -->
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+      <h3 class="font-semibold text-white mb-4">Kraken Futures Setup</h3>
+      <div class="space-y-3 text-sm text-gray-400">
+        <div class="flex gap-3">
+          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">1</div>
+          <div>Log in to <span class="text-green-400">futures.kraken.com</span> and go to Settings → API</div>
+        </div>
+        <div class="flex gap-3">
+          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">2</div>
+          <div>Create a key with <span class="text-white">General + Trade</span> permissions (no withdraw)</div>
+        </div>
+        <div class="flex gap-3">
+          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">3</div>
+          <div>Paste the key and secret into the form above — they're encrypted before saving</div>
+        </div>
+        <div class="flex gap-3">
+          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">4</div>
+          <div>Switch the bot to <span class="text-white">LIVE mode</span> from the dashboard header</div>
+        </div>
+      </div>
+      <div class="mt-4 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+        <p class="text-yellow-400 text-xs font-semibold mb-1">Important</p>
+        <p class="text-yellow-300/70 text-xs">Run in paper mode for at least 2 weeks before switching to live.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+// ── Profile ───────────────────────────────────
+async function loadProfile() {
+  const data = await fetch('/api/user/profile').then(r => r.json());
+  if (!data.ok) return;
+  document.getElementById('p-fullname').value = data.full_name || '';
+  document.getElementById('p-username').value = data.username  || '';
+  document.getElementById('p-email').value    = data.email     || '';
+  document.getElementById('p-phone').value    = data.phone     || '';
+  document.getElementById('p-address').value  = data.address   || '';
+
+  const initials = (data.full_name || data.username || '?')[0].toUpperCase();
+  document.getElementById('avatar-circle').textContent  = initials;
+  document.getElementById('header-name').textContent    = data.full_name || data.username || '—';
+  document.getElementById('header-email').textContent   = data.email || '—';
+  document.getElementById('header-user').textContent    = '@' + (data.username || '—');
+}
+
+async function saveProfile() {
+  const errEl = document.getElementById('profile-error');
+  const okEl  = document.getElementById('profile-success');
+  errEl.classList.add('hidden');
+  okEl.classList.add('hidden');
+
+  const payload = {
+    full_name: document.getElementById('p-fullname').value.trim(),
+    email:     document.getElementById('p-email').value.trim(),
+    phone:     document.getElementById('p-phone').value.trim(),
+    address:   document.getElementById('p-address').value.trim(),
+  };
+  if (!payload.email) {
+    errEl.textContent = 'Email is required';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const res = await fetch('/api/user/profile', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  }).then(r => r.json());
+
+  if (res.ok) {
+    okEl.textContent = 'Profile saved successfully.';
+    okEl.classList.remove('hidden');
+    loadProfile();
+    setTimeout(() => okEl.classList.add('hidden'), 3000);
+  } else {
+    errEl.textContent = res.error || 'Failed to save';
+    errEl.classList.remove('hidden');
+  }
+}
+
+// ── Change Password ───────────────────────────
+async function changePassword() {
+  const errEl   = document.getElementById('pw-error');
+  const okEl    = document.getElementById('pw-success');
+  errEl.classList.add('hidden');
+  okEl.classList.add('hidden');
+
+  const current = document.getElementById('pw-current').value;
+  const newPw   = document.getElementById('pw-new').value;
+  const confirm = document.getElementById('pw-confirm').value;
+
+  if (!current || !newPw) { errEl.textContent = 'All fields are required'; errEl.classList.remove('hidden'); return; }
+  if (newPw !== confirm)  { errEl.textContent = 'New passwords do not match'; errEl.classList.remove('hidden'); return; }
+  if (newPw.length < 6)   { errEl.textContent = 'New password must be at least 6 characters'; errEl.classList.remove('hidden'); return; }
+
+  const res = await fetch('/api/user/change-password', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({current_password: current, new_password: newPw}),
+  }).then(r => r.json());
+
+  if (res.ok) {
+    okEl.textContent = 'Password updated successfully.';
+    okEl.classList.remove('hidden');
+    document.getElementById('pw-current').value = '';
+    document.getElementById('pw-new').value     = '';
+    document.getElementById('pw-confirm').value = '';
+    setTimeout(() => okEl.classList.add('hidden'), 4000);
+  } else {
+    errEl.textContent = res.error || 'Failed to update password';
+    errEl.classList.remove('hidden');
+  }
+}
+
+// ── 2FA ──────────────────────────────────────
+async function load2FAStatus() {
+  const res      = await fetch('/api/auth/2fa/status').then(r => r.json());
+  const badge    = document.getElementById('twofa-badge');
+  const enabled  = document.getElementById('twofa-enabled-actions');
+  const disabled = document.getElementById('twofa-disabled-actions');
+  if (res.enabled) {
+    badge.textContent = '● Enabled';
+    badge.className   = 'text-xs px-2 py-0.5 rounded-full font-semibold bg-green-500/20 text-green-400';
+    enabled.classList.remove('hidden');
+    disabled.classList.add('hidden');
+  } else {
+    badge.textContent = 'Disabled';
+    badge.className   = 'text-xs px-2 py-0.5 rounded-full font-semibold bg-gray-700 text-gray-400';
+    enabled.classList.add('hidden');
+    disabled.classList.remove('hidden');
+  }
+}
+
+async function disableTwoFA() {
+  const code  = document.getElementById('disable-code').value.trim();
+  const errEl = document.getElementById('disable-error');
+  errEl.classList.add('hidden');
+  const res = await fetch('/api/auth/2fa/disable', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code}),
+  }).then(r => r.json());
+  if (res.ok) {
+    load2FAStatus();
+  } else {
+    errEl.textContent = res.error || 'Invalid code';
+    errEl.classList.remove('hidden');
+    document.getElementById('disable-code').value = '';
+  }
+}
+
+// ── API Keys ──────────────────────────────────
+async function loadKeysStatus() {
+  const res    = await fetch('/api/user/api-keys/status').then(r => r.json());
+  const badge  = document.getElementById('keys-badge');
+  const delBtn = document.getElementById('delete-keys-btn');
+  if (res.has_keys) {
+    badge.textContent = '● Saved';
+    badge.className   = 'text-xs px-2 py-0.5 rounded-full font-semibold bg-green-500/20 text-green-400';
+    delBtn.classList.remove('hidden');
+  } else {
+    badge.textContent = 'Not set';
+    badge.className   = 'text-xs px-2 py-0.5 rounded-full font-semibold bg-gray-700 text-gray-400';
+    delBtn.classList.add('hidden');
+  }
+}
+
+async function saveKeys() {
+  const api_key    = document.getElementById('kraken-key').value.trim();
+  const api_secret = document.getElementById('kraken-secret').value.trim();
+  const errEl = document.getElementById('keys-error');
+  const okEl  = document.getElementById('keys-success');
+  errEl.classList.add('hidden');
+  okEl.classList.add('hidden');
+
+  const res = await fetch('/api/user/api-keys', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({api_key, api_secret}),
+  }).then(r => r.json());
+
+  if (res.ok) {
+    okEl.textContent = 'Keys saved and encrypted.';
+    okEl.classList.remove('hidden');
+    document.getElementById('kraken-key').value    = '';
+    document.getElementById('kraken-secret').value = '';
+    loadKeysStatus();
+  } else {
+    errEl.textContent = res.error || 'Failed to save keys';
+    errEl.classList.remove('hidden');
+  }
+}
+
+async function deleteKeys() {
+  if (!confirm('Delete your stored API keys? Live trading will stop working.')) return;
+  await fetch('/api/user/api-keys', {method: 'DELETE'});
+  document.getElementById('keys-success').classList.add('hidden');
+  loadKeysStatus();
+}
+
+loadProfile();
+load2FAStatus();
+loadKeysStatus();
+</script>
+{% endblock %}

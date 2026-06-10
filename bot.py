@@ -14,10 +14,12 @@ import sys
 from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app.fetcher import get_candles, get_current_price
-from app.indicators import run_all
-from app.signals import generate_signal
-from app.trader import open_trade, close_trade, close_all_positions, check_stop_loss_take_profit, get_portfolio, _log
+from app.fetcher import get_current_price, compute_atr
+from app.signals import get_combined_signal
+from app.trader import open_trade, close_trade, close_all_positions, check_stop_loss_take_profit, update_trailing_stop, get_portfolio, _log
+from app.risk_manager import can_trade
+from app.telegram import alert_bot_started, alert_bot_stopped, alert_risk_blocked, alert_daily_summary
+from app.risk_manager import get_daily_pnl
 import config
 import json
 
@@ -57,12 +59,14 @@ def is_eod_close_time():
 def run_bot():
     _load_saved_settings()   # apply settings saved from the UI
     _log("=" * 50)
-    _log("CryptoBot started  [INTRADAY MODE]" if getattr(config, 'INTRADAY_MODE', False) else "CryptoBot started")
+    _log("FlinkTrade bot started  [INTRADAY MODE]" if getattr(config, 'INTRADAY_MODE', False) else "FlinkTrade bot started")
     _log(f"Coins: {config.COINS} | Timeframe: {config.TIMEFRAME}")
-    _log(f"Risk: {config.RISK_PER_TRADE*100}%  SL: {config.STOP_LOSS_PCT*100}%  TP: {config.TAKE_PROFIT_PCT*100}%")
+    _log(f"Risk: {config.RISK_PER_TRADE*100}%  ATR SL: {config.ATR_SL_MULT}x  ATR TP: {config.ATR_TP_MULT}x  Max: {config.MAX_TRADE_HOURS}h")
     if getattr(config, 'INTRADAY_MODE', False):
         _log(f"EOD close time: {getattr(config, 'EOD_CLOSE_TIME', '23:30')} (all positions closed daily)")
     _log("=" * 50)
+    portfolio = get_portfolio()
+    alert_bot_started(portfolio['balance'])
 
     os.makedirs("data", exist_ok=True)
     with open("data/bot.pid", "w") as f:
@@ -70,6 +74,8 @@ def run_bot():
 
     def cleanup(signum, frame):
         _log("Bot stopping...")
+        p = get_portfolio()
+        alert_bot_stopped(p['balance'], p['total_pnl'])
         if os.path.exists("data/bot.pid"):
             os.remove("data/bot.pid")
         sys.exit(0)
@@ -77,15 +83,32 @@ def run_bot():
     signal.signal(signal.SIGTERM, cleanup)
     signal.signal(signal.SIGINT, cleanup)
 
-    eod_closed_today = False   # track if we already closed today
+    eod_closed_today   = False
+    daily_summary_sent = False
+    last_summary_day   = None
 
     while True:
         try:
             now = datetime.now()
 
-            # Reset EOD flag at midnight
-            if now.hour == 0 and now.minute < 2:
-                eod_closed_today = False
+            # Reset daily flags at midnight
+            if now.date() != last_summary_day:
+                eod_closed_today   = False
+                daily_summary_sent = False
+                last_summary_day   = now.date()
+
+            # Daily summary at 22:00 UTC
+            if now.hour == 22 and now.minute < 1 and not daily_summary_sent:
+                p = get_portfolio()
+                alert_daily_summary({
+                    'balance':    p['balance'],
+                    'total_pnl':  p['total_pnl'],
+                    'wins':       p['wins'],
+                    'losses':     p['losses'],
+                    'win_rate':   p['win_rate'],
+                    'daily_pnl':  get_daily_pnl(),
+                })
+                daily_summary_sent = True
 
             # ── End-of-day: close all open positions ──
             if is_eod_close_time() and not eod_closed_today:
@@ -116,7 +139,14 @@ def run_bot():
                     _log(f"  Could not fetch price for {coin}")
                     continue
 
-                # Check SL / TP on this coin's position
+                atr = compute_atr(coin)
+
+                # Advance trailing stop before SL/TP check
+                trail = update_trailing_stop(coin, current_price, atr)
+                if trail:
+                    _log(f"  Trail SL → ${trail['stop_loss']:.4f} (peak: ${trail.get('peak_price', 0):.4f})")
+
+                # Check SL / TP / max-duration on this coin's position
                 sl_tp = check_stop_loss_take_profit(coin, current_price)
                 if sl_tp and sl_tp.get('status') == 'ok':
                     t = sl_tp['trade']
@@ -133,30 +163,37 @@ def run_bot():
                     _log(f"  Near EOD — no new trades")
                     continue
 
-                # Fetch candles + generate signal
-                df = get_candles(coin, interval=config.TIMEFRAME)
-                if df is None:
+                # Risk gate 1: payment check — pause if invoice overdue > 14 days
+                try:
+                    from app.profit_share import is_bot_paused
+                    if is_bot_paused(user_id=None):
+                        _log(f"  🚫 Bot paused: unpaid profit-share invoice > {14} days")
+                        alert_risk_blocked("Bot paused: profit-share invoice overdue")
+                        continue
+                except Exception:
+                    pass
+
+                # Risk gate 2: loss limits and position count
+                risk = can_trade()
+                if not risk['allowed']:
+                    _log(f"  🚫 Risk gate: {risk['reason']}")
+                    alert_risk_blocked(risk['reason'])
                     continue
 
-                _, latest = run_all(df)
-                signal_data = generate_signal(latest)
+                # Generate combined signal (fetches its own candles internally)
+                signal_data = get_combined_signal(coin)
 
-                _log(f"  Signal: {signal_data['signal']} ({signal_data['strength']}) | RSI: {signal_data['rsi']} | Pattern: {signal_data['pattern']}")
-                for reason in signal_data['reasons']:
-                    _log(f"    → {reason}")
+                ver = signal_data.get('version') or '—'
+                _log(f"  Signal: {signal_data['signal']} (v{ver}) | {signal_data.get('reason', '')}")
 
-                if signal_data['signal'] == 'BUY':
-                    result = open_trade(coin, 'BUY', current_price, signal_data)
+                if signal_data['signal'] in ('BUY', 'SELL'):
+                    side   = signal_data['signal']
+                    result = open_trade(coin, side, current_price, signal_data, atr=atr)
                     if result['status'] == 'ok':
                         open_syms.add(coin)
-                        _log(f"  ✅ Opened BUY trade")
+                        _log(f"  ✅ Opened {side} trade (Version {ver}) | ATR: {atr}")
                     else:
                         _log(f"  {result['message']}")
-
-                elif signal_data['signal'] == 'SELL':
-                    # Only short if SELL signal and coin is in open BUY — covered by SL/TP above
-                    # For paper trading we skip short-selling
-                    _log(f"  SELL signal — no long position to close")
 
             _log(f"Sleeping {config.BOT_INTERVAL_SECONDS}s...")
             time.sleep(config.BOT_INTERVAL_SECONDS)

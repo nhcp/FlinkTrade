@@ -1,8 +1,10 @@
 # ─────────────────────────────────────────────
-#  signals.py  —  Combines all indicators into
-#  one clear BUY / SELL / HOLD decision
+#  signals.py  —  Signal engines
 #
-#  Rules:
+#  generate_signal()      old price-action engine (dashboard signal card)
+#  get_combined_signal()  NEW — Version A + Version B hybrid
+#
+#  Rules (old engine):
 #  BUY  → (Bullish breakout OR bullish candle pattern)
 #          AND RSI not overbought
 #          AND market not in downtrend
@@ -112,4 +114,133 @@ def generate_signal(latest: dict) -> dict:
         "price":     latest["current_price"],
         "support":   latest["nearest_support"],
         "resistance":latest["nearest_resistance"],
+    }
+
+
+# ── Version A + Version B hybrid ─────────────────────────────────────────────
+#
+#  Imported lazily to avoid circular imports at module load time.
+
+def _version_a(ml: dict, rules: dict) -> dict:
+    """
+    ML first, Rules confirm.
+    ML must predict BUY/SELL with >= ML_CONFIDENCE_THRESHOLD (65%).
+    Rules must output the SAME direction.
+    """
+    # ML must be confident and directional
+    if ml.get("error"):
+        return {"signal": "HOLD", "reason": f"ML error: {ml['error']}"}
+    if ml["raw_signal"] == "HOLD":
+        return {"signal": "HOLD", "reason": "ML predicts HOLD"}
+    if ml["confidence"] < config.ML_CONFIDENCE_THRESHOLD:
+        return {"signal": "HOLD", "reason": f"ML confidence {ml['confidence']:.0%} < {config.ML_CONFIDENCE_THRESHOLD:.0%}"}
+
+    ml_dir = ml["raw_signal"]   # "BUY" or "SELL"
+
+    # Rules must agree — same direction, no block
+    if rules.get("error"):
+        return {"signal": "HOLD", "reason": f"Rules error: {rules['error']}"}
+    if rules.get("blocked_reason"):
+        return {"signal": "HOLD", "reason": f"Rules blocked: {rules['blocked_reason']}"}
+    if rules["signal"] != ml_dir:
+        return {"signal": "HOLD",
+                "reason": f"ML says {ml_dir} but Rules say {rules['signal']}"}
+
+    return {
+        "signal": ml_dir,
+        "reason": f"ML {ml['confidence']:.0%} conf + Rules confirm {ml_dir}",
+    }
+
+
+def _version_b(rules: dict, ml: dict) -> dict:
+    """
+    Rules first, ML confirms.
+    Rules must output BUY/SELL (all 3 layers aligned).
+    ML must have P(same direction) >= ML_CONFIRM_THRESHOLD (55%).
+    """
+    # Rules must be directional and unblocked
+    if rules.get("error"):
+        return {"signal": "HOLD", "reason": f"Rules error: {rules['error']}"}
+    if rules.get("blocked_reason"):
+        return {"signal": "HOLD", "reason": f"Rules blocked: {rules['blocked_reason']}"}
+    if rules["signal"] == "HOLD":
+        return {"signal": "HOLD", "reason": "Rules say HOLD (layers not aligned)"}
+
+    rules_dir = rules["signal"]   # "BUY" or "SELL"
+
+    # ML must lean the same way
+    if ml.get("error"):
+        return {"signal": "HOLD", "reason": f"ML error: {ml['error']}"}
+
+    probs    = ml.get("probabilities", {})
+    ml_prob  = probs.get(rules_dir, 0.0)
+    threshold = config.ML_CONFIRM_THRESHOLD
+
+    if ml_prob < threshold:
+        return {"signal": "HOLD",
+                "reason": f"Rules say {rules_dir} but ML P({rules_dir})={ml_prob:.0%} < {threshold:.0%}"}
+
+    return {
+        "signal": rules_dir,
+        "reason": f"Rules signal {rules_dir}, ML confirms P={ml_prob:.0%}",
+    }
+
+
+def get_combined_signal(symbol: str = None) -> dict:
+    """
+    Run Version A and Version B simultaneously.
+    Version A: ML first → Rules confirm  (priority)
+    Version B: Rules first → ML confirm
+
+    Returns:
+      signal    "BUY" | "SELL" | "HOLD"
+      version   "A" | "B" | None
+      reason    str — why this signal was chosen
+      version_a dict — Version A internals
+      version_b dict — Version B internals
+      ml        dict — raw ML result
+      rules     dict — raw rules result
+    """
+    from app.ml_model    import get_signal as _ml
+    from app.rules_engine import get_signal as _rules
+
+    symbol = symbol or config.DEFAULT_COIN
+
+    ml    = _ml(symbol)
+    rules = _rules(symbol)
+
+    ver_a = _version_a(ml, rules)
+    ver_b = _version_b(rules, ml)
+
+    # Version A has priority; if both fire with same direction, A wins
+    if ver_a["signal"] != "HOLD":
+        return {
+            "signal":    ver_a["signal"],
+            "version":   "A",
+            "reason":    ver_a["reason"],
+            "version_a": ver_a,
+            "version_b": ver_b,
+            "ml":        ml,
+            "rules":     rules,
+        }
+
+    if ver_b["signal"] != "HOLD":
+        return {
+            "signal":    ver_b["signal"],
+            "version":   "B",
+            "reason":    ver_b["reason"],
+            "version_a": ver_a,
+            "version_b": ver_b,
+            "ml":        ml,
+            "rules":     rules,
+        }
+
+    return {
+        "signal":    "HOLD",
+        "version":   None,
+        "reason":    f"A: {ver_a['reason']} | B: {ver_b['reason']}",
+        "version_a": ver_a,
+        "version_b": ver_b,
+        "ml":        ml,
+        "rules":     rules,
     }

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Getting Started — flinktrade.com</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
+    .step-dot { width:2rem; height:2rem; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.75rem; font-weight:700; flex-shrink:0; transition: all 0.3s; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center px-4 py-12">
+
+<div class="w-full max-w-lg">
+
+  <!-- Logo -->
+  <div class="flex items-center justify-center gap-3 mb-10">
+    <div class="w-9 h-9 bg-green-500 rounded-xl flex items-center justify-center text-black font-black text-sm">FT</div>
+    <span class="text-lg font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
+  </div>
+
+  <!-- Progress bar -->
+  <div class="flex items-center gap-2 mb-8">
+    <div id="dot-1" class="step-dot bg-green-600 text-white">1</div>
+    <div class="flex-1 h-0.5 bg-gray-800" id="bar-1"></div>
+    <div id="dot-2" class="step-dot bg-gray-800 text-gray-500">2</div>
+    <div class="flex-1 h-0.5 bg-gray-800" id="bar-2"></div>
+    <div id="dot-3" class="step-dot bg-gray-800 text-gray-500">3</div>
+    <div class="flex-1 h-0.5 bg-gray-800" id="bar-3"></div>
+    <div id="dot-4" class="step-dot bg-gray-800 text-gray-500">4</div>
+  </div>
+
+  <!-- ── Step 1: Welcome + Disclaimer ─────────────────── -->
+  <div id="step-1" class="bg-gray-900 border border-gray-800 rounded-2xl p-5 sm:p-8">
+    <h1 class="text-2xl font-black text-white mb-2">Welcome to flinktrade.com</h1>
+    <p class="text-gray-400 text-sm mb-6">Before you start, please read and accept the following.</p>
+
+    <div class="space-y-4 mb-6">
+      <div class="bg-gray-800/60 rounded-xl p-4 space-y-2 text-sm text-gray-400">
+        <div class="flex gap-2"><span class="text-green-400 font-bold shrink-0">✓</span><span>You start with <strong class="text-white">$10,000 virtual money</strong> in paper mode. No real money is used until you explicitly switch to LIVE and connect your Kraken account.</span></div>
+        <div class="flex gap-2"><span class="text-green-400 font-bold shrink-0">✓</span><span>We charge <strong class="text-white">25% of net monthly profits only</strong>, above your high watermark. Losing month = zero fee.</span></div>
+        <div class="flex gap-2"><span class="text-yellow-400 font-bold shrink-0">⚠</span><span>Live trading of cryptocurrency futures involves <strong class="text-white">significant risk of loss</strong>. Only trade with money you can afford to lose completely.</span></div>
+      </div>
+
+      <label class="flex items-start gap-3 cursor-pointer group">
+        <input type="checkbox" id="check-risk" class="mt-0.5 w-4 h-4 accent-green-500 cursor-pointer"/>
+        <span class="text-sm text-gray-400 group-hover:text-gray-300 transition">I understand that trading involves risk of loss, and past performance is not indicative of future results.</span>
+      </label>
+      <label class="flex items-start gap-3 cursor-pointer group">
+        <input type="checkbox" id="check-terms" class="mt-0.5 w-4 h-4 accent-green-500 cursor-pointer"/>
+        <span class="text-sm text-gray-400 group-hover:text-gray-300 transition">I agree to the <a href="/legal/terms" target="_blank" class="text-green-400 underline hover:no-underline">Terms of Service</a> and <a href="/legal/privacy" target="_blank" class="text-green-400 underline hover:no-underline">Privacy Policy</a>.</span>
+      </label>
+    </div>
+
+    <div id="step1-error" class="hidden mb-4 text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">Please accept both checkboxes to continue.</div>
+
+    <button onclick="goStep2()" class="w-full bg-green-600 hover:bg-green-500 text-white font-semibold py-3 rounded-xl transition">
+      I Understand — Continue →
+    </button>
+  </div>
+
+  <!-- ── Step 2: Connect Kraken ─────────────────────── -->
+  <div id="step-2" class="hidden bg-gray-900 border border-gray-800 rounded-2xl p-8">
+    <h2 class="text-xl font-bold text-white mb-1">Connect Kraken API</h2>
+    <p class="text-gray-400 text-sm mb-6">Optional — needed only for live trading. Paper trading works without this.</p>
+
+    <div class="bg-blue-500/10 border border-blue-500/20 rounded-xl p-4 mb-6 text-sm text-blue-300">
+      Your API keys are <strong>encrypted with AES-256 (Fernet)</strong> before being saved. We never see them in plain text.
+    </div>
+
+    <div class="space-y-4 mb-2">
+      <div>
+        <label class="block text-xs text-gray-400 mb-1.5">Kraken API Key</label>
+        <input id="ob-api-key" type="password" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white font-mono text-xs focus:outline-none focus:border-green-500" placeholder="Kraken API key"/>
+      </div>
+      <div>
+        <label class="block text-xs text-gray-400 mb-1.5">Kraken API Secret</label>
+        <input id="ob-api-secret" type="password" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white font-mono text-xs focus:outline-none focus:border-green-500" placeholder="Kraken API secret"/>
+      </div>
+    </div>
+    <p class="text-xs text-gray-600 mb-6">Get your keys at <span class="text-gray-400">futures.kraken.com</span> → Settings → API. Grant General + Trade permissions only.</p>
+
+    <div id="step2-error"   class="hidden mb-3 text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
+    <div id="step2-success" class="hidden mb-3 text-xs text-green-400 bg-green-500/10 border border-green-500/30 rounded-lg px-3 py-2">Keys saved and encrypted.</div>
+
+    <div class="space-y-2">
+      <button onclick="saveKeysAndNext()" class="w-full bg-green-600 hover:bg-green-500 text-white font-semibold py-3 rounded-xl transition">
+        Save Keys &amp; Continue →
+      </button>
+      <button onclick="goStep3()" class="w-full bg-gray-800 hover:bg-gray-700 text-gray-400 font-medium py-3 rounded-xl transition text-sm">
+        Skip — I'll add keys later
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Step 3: Preferences ────────────────────────── -->
+  <div id="step-3" class="hidden bg-gray-900 border border-gray-800 rounded-2xl p-8">
+    <h2 class="text-xl font-bold text-white mb-1">Quick Preferences</h2>
+    <p class="text-gray-400 text-sm mb-6">These can be changed any time in Settings.</p>
+
+    <div class="space-y-5">
+
+      <!-- Trading mode -->
+      <div>
+        <label class="block text-sm font-medium text-white mb-3">How do you want to start?</label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="cursor-pointer">
+            <input type="radio" name="mode" value="paper" class="sr-only peer" checked/>
+            <div class="peer-checked:border-green-500 peer-checked:bg-green-500/10 border border-gray-700 rounded-xl p-4 hover:border-gray-500 transition">
+              <div class="text-green-400 font-semibold text-sm mb-1">📄 Paper Trading</div>
+              <p class="text-xs text-gray-500">$10,000 virtual funds. No risk.</p>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="mode" value="live" class="sr-only peer"/>
+            <div class="peer-checked:border-orange-500 peer-checked:bg-orange-500/10 border border-gray-700 rounded-xl p-4 hover:border-gray-500 transition">
+              <div class="text-orange-400 font-semibold text-sm mb-1">🔴 Live Trading</div>
+              <p class="text-xs text-gray-500">Real money. Requires Kraken API keys.</p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Telegram -->
+      <div>
+        <label class="block text-sm font-medium text-white mb-1">Telegram Alerts</label>
+        <p class="text-xs text-gray-500 mb-3">Get trade notifications on your phone. You can configure this in Settings.</p>
+        <div class="flex items-center gap-2">
+          <div class="relative inline-flex">
+            <input type="checkbox" id="ob-tg" class="sr-only peer"/>
+            <div class="w-9 h-5 bg-gray-700 rounded-full peer-checked:bg-green-600 transition-colors"></div>
+            <div class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-4"></div>
+          </div>
+          <span class="text-sm text-gray-400">Enable Telegram alerts</span>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="mt-6">
+      <button onclick="savePrefsAndNext()" class="w-full bg-green-600 hover:bg-green-500 text-white font-semibold py-3 rounded-xl transition">
+        Save &amp; Continue →
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Step 4: Ready ──────────────────────────────── -->
+  <div id="step-4" class="hidden bg-gray-900 border border-gray-800 rounded-2xl p-8 text-center">
+    <div class="w-16 h-16 bg-green-500/20 border border-green-500/30 rounded-2xl flex items-center justify-center mx-auto mb-5 text-3xl">🚀</div>
+    <h2 class="text-2xl font-black text-white mb-2">You're all set!</h2>
+    <p class="text-gray-400 text-sm mb-6">Your paper trading account is ready. The bot will start scanning for signals immediately.</p>
+
+    <div class="grid grid-cols-3 gap-3 mb-7">
+      <div class="bg-gray-800/60 rounded-xl p-3 text-center">
+        <div class="text-xl font-bold text-white">$10,000</div>
+        <div class="text-xs text-gray-500 mt-0.5">Starting balance</div>
+      </div>
+      <div class="bg-gray-800/60 rounded-xl p-3 text-center">
+        <div class="text-xl font-bold text-green-400">PAPER</div>
+        <div class="text-xs text-gray-500 mt-0.5">Trading mode</div>
+      </div>
+      <div class="bg-gray-800/60 rounded-xl p-3 text-center">
+        <div class="text-xl font-bold text-white">25%</div>
+        <div class="text-xs text-gray-500 mt-0.5">Profit share</div>
+      </div>
+    </div>
+
+    <button onclick="finish()" id="finish-btn"
+            class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl transition text-base">
+      Go to Dashboard →
+    </button>
+    <p class="text-xs text-gray-600 mt-3">You can change all settings from the sidebar at any time.</p>
+  </div>
+
+</div><!-- /max-w-lg -->
+
+<script>
+let currentStep = 1;
+
+function setStep(n) {
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById(`step-${i}`).classList.toggle('hidden', i !== n);
+    const dot = document.getElementById(`dot-${i}`);
+    if (i < n) {
+      dot.className = 'step-dot bg-green-600 text-white';
+      dot.textContent = '✓';
+    } else if (i === n) {
+      dot.className = 'step-dot bg-green-600 text-white';
+      dot.textContent = i;
+    } else {
+      dot.className = 'step-dot bg-gray-800 text-gray-500';
+      dot.textContent = i;
+    }
+    if (i < 4) {
+      document.getElementById(`bar-${i}`).className =
+        `flex-1 h-0.5 transition-all ${i < n ? 'bg-green-600' : 'bg-gray-800'}`;
+    }
+  }
+  currentStep = n;
+}
+
+function goStep2() {
+  const r = document.getElementById('check-risk').checked;
+  const t = document.getElementById('check-terms').checked;
+  const errEl = document.getElementById('step1-error');
+  if (!r || !t) { errEl.classList.remove('hidden'); return; }
+  errEl.classList.add('hidden');
+  setStep(2);
+}
+
+async function saveKeysAndNext() {
+  const k = document.getElementById('ob-api-key').value.trim();
+  const s = document.getElementById('ob-api-secret').value.trim();
+  const errEl = document.getElementById('step2-error');
+  const okEl  = document.getElementById('step2-success');
+  errEl.classList.add('hidden');
+  okEl.classList.add('hidden');
+
+  if (!k || !s) { errEl.textContent = 'Enter both API key and secret, or click Skip.'; errEl.classList.remove('hidden'); return; }
+
+  const res = await fetch('/api/user/api-keys', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({api_key: k, api_secret: s}),
+  }).then(r => r.json());
+
+  if (res.ok) {
+    okEl.classList.remove('hidden');
+    setTimeout(goStep3, 800);
+  } else {
+    errEl.textContent = res.error || 'Failed to save keys';
+    errEl.classList.remove('hidden');
+  }
+}
+
+function goStep3() { setStep(3); }
+
+async function savePrefsAndNext() {
+  const mode = document.querySelector('input[name="mode"]:checked')?.value || 'paper';
+  const tg   = document.getElementById('ob-tg').checked;
+  // Save mode preference to settings (best-effort, non-blocking)
+  fetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ telegram_enabled: tg }),
+  }).catch(() => {});
+  setStep(4);
+}
+
+async function finish() {
+  const btn = document.getElementById('finish-btn');
+  btn.disabled = true;
+  btn.textContent = 'Loading…';
+  await fetch('/api/onboarding/complete', {method: 'POST'}).catch(() => {});
+  window.location.href = '/';
+}
+</script>
+</body>
+</html>

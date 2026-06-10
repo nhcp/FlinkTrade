@@ -1,25 +1,60 @@
-# Virtual environment
+# ── Python ────────────────────────────────────────────────────────────────────
 venv/
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
+*.egg-info/
+dist/
+build/
+.Python
 
-# Data & secrets — never commit these
-data/
-*.db
-*.log
-.secret_key
-
-# Environment files
+# ── Environment & secrets — NEVER commit these ────────────────────────────────
 .env
-.env.*
+.env.local
+.env.production
+.env.staging
+*.key
+*.pem
+*.p12
+*.pfx
 
-# IDE
+# ── Runtime data ──────────────────────────────────────────────────────────────
+data/
+logs/
+
+# ── Database files ────────────────────────────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── ML model artifacts (proprietary) ─────────────────────────────────────────
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.onnx
+
+# ── Log files ─────────────────────────────────────────────────────────────────
+*.log
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 *.swp
+*.swo
+*~
 
-# OS
+# ── OS ────────────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# ── Flask ─────────────────────────────────────────────────────────────────────
+instance/
+.flask_session/
+
+# ── Uploads / temp ────────────────────────────────────────────────────────────
+uploads/
+tmp/
+temp/

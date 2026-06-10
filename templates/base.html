@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
-  <title>CryptoBot Pro</title>
+  <title>FlinkTrade</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lightweight-charts@3.8.0/dist/lightweight-charts.standalone.production.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -19,8 +19,8 @@
     <!-- Logo -->
     <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">CB</div>
-        <span class="text-base font-bold text-white">CryptoBot <span class="text-green-400">Pro</span></span>
+        <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
+        <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
       </div>
       <button onclick="closeSidebar()" class="lg:hidden text-gray-500 hover:text-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -53,9 +53,17 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h7"/></svg>
         Bot Logs
       </a>
+      <a href="/billing" class="nav-link {% if request.path == '/billing' %}active{% endif %}">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+        Billing
+      </a>
       <a href="/settings" class="nav-link {% if request.path == '/settings' %}active{% endif %}">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-        Settings
+        Trading
+      </a>
+      <a href="/account" class="nav-link {% if request.path == '/account' %}active{% endif %}">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Account
       </a>
     </nav>
 
@@ -104,11 +112,12 @@
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <div class="flex items-center gap-1 sm:gap-3 overflow-x-auto" id="coin-selector">
-        <button onclick="setCoin('BTCUSDT')" class="coin-btn active" data-coin="BTCUSDT">BTC</button>
-        <button onclick="setCoin('ETHUSDT')" class="coin-btn" data-coin="ETHUSDT">ETH</button>
-        <button onclick="setCoin('SOLUSDT')" class="coin-btn" data-coin="SOLUSDT">SOL</button>
+        <button onclick="setCoin('PI_XBTUSD')" class="coin-btn active" data-coin="PI_XBTUSD">BTC</button>
+        <button onclick="setCoin('PI_ETHUSD')" class="coin-btn" data-coin="PI_ETHUSD">ETH</button>
+        <button onclick="setCoin('PF_SOLUSD')" class="coin-btn" data-coin="PF_SOLUSD">SOL</button>
       </div>
       <div class="flex items-center gap-3 ml-auto">
+        <span id="mode-badge" class="text-xs px-2 py-0.5 rounded border border-yellow-600/50 text-yellow-500 font-semibold">PAPER</span>
         <span class="text-xs text-gray-500 hidden sm:inline" id="last-updated">Updating...</span>
         <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse flex-shrink-0"></div>
       </div>
@@ -119,6 +128,16 @@
       {% block content %}{% endblock %}
     </div>
   </main>
+
+  <!-- Risk disclaimer footer -->
+  <footer class="border-t border-gray-800/50 py-3 px-6 mt-2">
+    <p class="text-xs text-gray-700 text-center">
+      Trading involves risk of loss. Past performance is not indicative of future results. &nbsp;·&nbsp;
+      <a href="/legal/terms"   class="hover:text-gray-500 transition">Terms</a> &nbsp;·&nbsp;
+      <a href="/legal/privacy" class="hover:text-gray-500 transition">Privacy</a> &nbsp;·&nbsp;
+      <a href="/legal/risk"    class="hover:text-gray-500 transition">Risk Disclosure</a>
+    </p>
+  </footer>
 
   <script src="/static/js/main.js"></script>
   {% block scripts %}{% endblock %}

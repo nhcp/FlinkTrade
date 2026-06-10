@@ -88,55 +88,249 @@ async function loadPortfolio() {
       const pos = p.open_position;
       document.getElementById('position-none').classList.add('hidden');
       document.getElementById('position-open').classList.remove('hidden');
-      document.getElementById('pos-symbol').textContent = pos.symbol;
+      document.getElementById('pos-symbol').textContent = pos.symbol.replace('PI_', '').replace('USD', '/USD');
+
+      // LONG / SHORT labels instead of BUY / SELL
       const sideEl = document.getElementById('pos-side');
-      sideEl.textContent  = pos.side;
-      sideEl.className    = 'font-bold ' + (pos.side === 'BUY' ? 'text-green-400' : 'text-red-400');
+      const dir    = pos.side === 'BUY' ? 'LONG' : 'SHORT';
+      sideEl.textContent = dir;
+      sideEl.className   = 'font-black text-base tracking-wide ' +
+        (pos.side === 'BUY' ? 'text-green-400' : 'text-red-400');
+
+      // Version A / B label
+      const verEl = document.getElementById('pos-version');
+      if (verEl) verEl.textContent = pos.version ? 'Version ' + pos.version : 'Legacy';
+
       document.getElementById('pos-entry').textContent = fmtPrice(pos.entry_price);
       document.getElementById('pos-sl').textContent    = fmtPrice(pos.stop_loss);
       document.getElementById('pos-tp').textContent    = fmtPrice(pos.take_profit);
+
       const upnlEl = document.getElementById('pos-upnl');
-      upnlEl.textContent = fmtPrice(p.unrealised_pnl);
+      upnlEl.textContent = (p.unrealised_pnl >= 0 ? '+' : '') + fmtPrice(p.unrealised_pnl);
       upnlEl.className   = 'font-bold ' + (p.unrealised_pnl >= 0 ? 'text-green-400' : 'text-red-400');
+
+      // Trailing stop badge
+      const trailBadge = document.getElementById('pos-trail-badge');
+      if (trailBadge) {
+        if (pos.trail_active) trailBadge.classList.remove('hidden');
+        else trailBadge.classList.add('hidden');
+      }
+
+      // Start countdown timer
+      startCountdown(pos.entry_time);
     } else {
       document.getElementById('position-none').classList.remove('hidden');
       document.getElementById('position-open').classList.add('hidden');
+      const trailBadge = document.getElementById('pos-trail-badge');
+      if (trailBadge) trailBadge.classList.add('hidden');
+      stopCountdown();
     }
+
+    // Risk status (inline in portfolio response)
+    if (p.risk) renderRiskStatus(p.risk);
+
   } catch (e) {}
 }
 
-// ── Signal ────────────────────────────────────
+// ── Trade countdown timer ─────────────────────
+let _countdownInterval = null;
+
+function startCountdown(entryTimeStr) {
+  stopCountdown();
+  const maxHours  = 6;
+  const entryMs   = new Date(entryTimeStr).getTime();
+  const expiresMs = entryMs + maxHours * 3600 * 1000;
+
+  function tick() {
+    const remaining = expiresMs - Date.now();
+    const el = document.getElementById('pos-countdown');
+    if (!el) return;
+    if (remaining <= 0) {
+      el.textContent  = 'Closing soon';
+      el.className    = 'font-semibold text-red-400 font-mono text-xs';
+      return;
+    }
+    const totalSec = Math.floor(remaining / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    el.textContent = `${h}h ${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`;
+    // Colour: yellow when < 2h, red when < 30 min
+    if (remaining < 30 * 60 * 1000) {
+      el.className = 'font-semibold text-red-400 font-mono text-xs';
+    } else if (remaining < 2 * 3600 * 1000) {
+      el.className = 'font-semibold text-orange-400 font-mono text-xs';
+    } else {
+      el.className = 'font-semibold text-yellow-400 font-mono text-xs';
+    }
+  }
+
+  tick();
+  _countdownInterval = setInterval(tick, 1000);
+}
+
+function stopCountdown() {
+  if (_countdownInterval) { clearInterval(_countdownInterval); _countdownInterval = null; }
+  const el = document.getElementById('pos-countdown');
+  if (el) { el.textContent = '—'; el.className = 'font-semibold text-yellow-400 font-mono text-xs'; }
+}
+
+// ── Risk status renderer ──────────────────────
+function renderRiskStatus(risk) {
+  const allowed = risk.allowed;
+  const badge   = document.getElementById('risk-allowed-badge');
+  if (badge) {
+    badge.textContent = allowed ? 'OK' : 'BLOCKED';
+    badge.className   = 'text-xs px-2 py-0.5 rounded-full font-semibold ' +
+      (allowed
+        ? 'bg-green-500/20 border border-green-500/40 text-green-400'
+        : 'bg-red-500/20  border border-red-500/40  text-red-400');
+  }
+
+  // Daily bar
+  const dp = risk.daily_pnl || 0;
+  const dl = Math.abs(risk.daily_limit || 1);
+  const dailyUsed = Math.min(Math.abs(dp) / dl * 100, 100);
+  const dpEl = document.getElementById('risk-daily-pnl');
+  if (dpEl) {
+    dpEl.textContent = (dp >= 0 ? '+$' : '-$') + Math.abs(dp).toFixed(2);
+    dpEl.className   = 'font-semibold ' + (dp >= 0 ? 'text-green-400' : 'text-red-400');
+  }
+  const dBar = document.getElementById('risk-daily-bar');
+  if (dBar) {
+    dBar.style.width = dailyUsed + '%';
+    dBar.className   = 'h-full rounded-full transition-all duration-500 ' +
+      (dailyUsed > 80 ? 'bg-red-500' : dailyUsed > 50 ? 'bg-yellow-500' : 'bg-green-500');
+  }
+  const dlEl = document.getElementById('risk-daily-limit');
+  if (dlEl) dlEl.textContent = 'Limit: $' + Math.abs(risk.daily_limit || 0).toFixed(0);
+
+  // Weekly bar
+  const wp = risk.weekly_pnl || 0;
+  const wl = Math.abs(risk.weekly_limit || 1);
+  const weeklyUsed = Math.min(Math.abs(wp) / wl * 100, 100);
+  const wpEl = document.getElementById('risk-weekly-pnl');
+  if (wpEl) {
+    wpEl.textContent = (wp >= 0 ? '+$' : '-$') + Math.abs(wp).toFixed(2);
+    wpEl.className   = 'font-semibold ' + (wp >= 0 ? 'text-green-400' : 'text-red-400');
+  }
+  const wBar = document.getElementById('risk-weekly-bar');
+  if (wBar) {
+    wBar.style.width = weeklyUsed + '%';
+    wBar.className   = 'h-full rounded-full transition-all duration-500 ' +
+      (weeklyUsed > 80 ? 'bg-red-500' : weeklyUsed > 50 ? 'bg-yellow-500' : 'bg-blue-500');
+  }
+  const wlEl = document.getElementById('risk-weekly-limit');
+  if (wlEl) wlEl.textContent = 'Limit: $' + Math.abs(risk.weekly_limit || 0).toFixed(0);
+
+  // Positions & drawdown
+  const posEl = document.getElementById('risk-positions');
+  if (posEl) posEl.textContent = (risk.open_positions || 0) + ' / ' + (risk.max_positions || 3);
+  const ddEl = document.getElementById('risk-drawdown');
+  if (ddEl) {
+    ddEl.textContent = (risk.drawdown_pct || 0).toFixed(1) + '%';
+    ddEl.className   = 'font-semibold ' + ((risk.drawdown_pct || 0) > 10 ? 'text-red-400' : 'text-white');
+  }
+
+  // Block message
+  const blockEl = document.getElementById('risk-block-msg');
+  if (blockEl) {
+    if (!allowed && risk.block_reason) {
+      blockEl.textContent = risk.block_reason;
+      blockEl.classList.remove('hidden');
+    } else {
+      blockEl.classList.add('hidden');
+    }
+  }
+}
+
+// ── Combined Signal (Version A/B) ─────────────
 async function loadSignal() {
   try {
-    const s = await fetch(`/api/signal?symbol=${currentCoin}&interval=${currentTimeframe}`).then(r => r.json());
+    const s = await fetch(`/api/combined-signal?symbol=${currentCoin}`).then(r => r.json());
 
+    // Main badge
     const badge = document.getElementById('signal-badge');
-    badge.textContent  = s.signal;
-    badge.className    = 'text-xl font-black px-5 py-2.5 rounded-xl ' +
+    badge.textContent = s.signal;
+    badge.className   = 'text-xl font-black px-5 py-2.5 rounded-xl ' +
       (s.signal === 'BUY' ? 'buy-badge' : s.signal === 'SELL' ? 'sell-badge' : 'hold-badge');
 
-    document.getElementById('signal-strength').textContent  = s.strength;
-    document.getElementById('signal-rsi').textContent       = s.rsi;
-    document.getElementById('signal-pattern').textContent   = (s.pattern || 'none').replace(/_/g, ' ');
+    // Version badge (A / B / none)
+    const verBadge = document.getElementById('signal-version-badge');
+    if (s.version) {
+      verBadge.textContent = 'Version ' + s.version;
+      verBadge.classList.remove('hidden');
+      verBadge.className = 'text-xs px-2 py-0.5 rounded-full font-semibold ' +
+        (s.version === 'A'
+          ? 'bg-purple-500/20 border border-purple-500/40 text-purple-300'
+          : 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300');
+    } else {
+      verBadge.classList.add('hidden');
+    }
 
+    // Signal reason
+    const reasonEl = document.getElementById('signal-reason');
+    if (reasonEl) reasonEl.textContent = s.reason || '—';
+
+    // Rules reasons list (from rules engine)
+    const rules = s.rules || {};
     const reasonsList = document.getElementById('signal-reasons');
-    reasonsList.innerHTML = (s.reasons || []).map(r =>
-      `<li class="flex items-center gap-2"><span class="text-green-400">→</span>${r}</li>`
+    const reasons = rules.reasons || s.reasons || [];
+    reasonsList.innerHTML = reasons.map(r =>
+      `<li class="flex items-start gap-2 text-xs"><span class="text-green-400 flex-shrink-0 mt-0.5">→</span>${r}</li>`
     ).join('');
 
-    document.getElementById('signal-support').textContent    = s.support    ? fmtPrice(s.support)    : '—';
-    document.getElementById('signal-resistance').textContent = s.resistance ? fmtPrice(s.resistance) : '—';
-
-    const structEl = document.getElementById('signal-structure');
-    structEl.textContent = s.structure || 'sideways';
-    structEl.className   = 'font-semibold ' +
-      (s.structure === 'uptrend' ? 'text-green-400' : s.structure === 'downtrend' ? 'text-red-400' : 'text-yellow-400');
-
-    // Auto-fill price in manual trade input
-    const priceInput = document.getElementById('trade-price');
-    if (priceInput && !priceInput.dataset.userEdited && s.price) {
-      priceInput.value = parseFloat(s.price).toFixed(2);
+    // Version A row
+    const verA    = s.version_a || {};
+    const aBadge  = document.getElementById('ver-a-badge');
+    const aReason = document.getElementById('ver-a-reason');
+    if (aBadge) {
+      const aSignal = verA.signal || 'HOLD';
+      aBadge.textContent = aSignal;
+      aBadge.className   = 'text-xs px-1.5 py-0.5 rounded font-semibold ' +
+        (aSignal === 'BUY' ? 'bg-green-600/40 text-green-300' :
+         aSignal === 'SELL' ? 'bg-red-600/40 text-red-300' : 'bg-gray-700 text-gray-400');
     }
+    if (aReason) aReason.textContent = verA.reason || '—';
+
+    // Version B row
+    const verB    = s.version_b || {};
+    const bBadge  = document.getElementById('ver-b-badge');
+    const bReason = document.getElementById('ver-b-reason');
+    if (bBadge) {
+      const bSignal = verB.signal || 'HOLD';
+      bBadge.textContent = bSignal;
+      bBadge.className   = 'text-xs px-1.5 py-0.5 rounded font-semibold ' +
+        (bSignal === 'BUY' ? 'bg-green-600/40 text-green-300' :
+         bSignal === 'SELL' ? 'bg-red-600/40 text-red-300' : 'bg-gray-700 text-gray-400');
+    }
+    if (bReason) bReason.textContent = verB.reason || '—';
+
+    // ML quick status
+    const ml = s.ml || {};
+    const mlLabel = document.getElementById('ml-signal-label');
+    const mlConf  = document.getElementById('ml-conf-label');
+    if (mlLabel) {
+      mlLabel.textContent = ml.signal || '—';
+      mlLabel.className   = 'font-semibold ' +
+        (ml.signal === 'BUY' ? 'text-green-400' : ml.signal === 'SELL' ? 'text-red-400' : 'text-gray-400');
+    }
+    if (mlConf && ml.confidence != null) {
+      mlConf.textContent = '(' + (ml.confidence * 100).toFixed(0) + '%)';
+    }
+
+    // Rules quick status
+    const rulesLabel = document.getElementById('rules-signal-label');
+    if (rulesLabel) {
+      rulesLabel.textContent = rules.signal || '—';
+      rulesLabel.className   = 'font-semibold ' +
+        (rules.signal === 'BUY' ? 'text-green-400' : rules.signal === 'SELL' ? 'text-red-400' : 'text-gray-400');
+    }
+
+    // RSI from rules
+    const rsiEl = document.getElementById('signal-rsi');
+    if (rsiEl && rules.rsi != null) rsiEl.textContent = parseFloat(rules.rsi).toFixed(1);
+
   } catch (e) {}
 }
 
@@ -262,6 +456,25 @@ async function resetAccount() {
   loadRecentTrades();
 }
 
+// ── ML Model Info ─────────────────────────────
+async function loadMLInfo() {
+  try {
+    const info = await fetch('/api/ml-info').then(r => r.json());
+    const nameEl    = document.getElementById('ml-model-name');
+    const accEl     = document.getElementById('ml-model-acc');
+    const samplesEl = document.getElementById('ml-model-samples');
+    const statusEl  = document.getElementById('ml-model-status');
+
+    if (nameEl)    nameEl.textContent    = info.model_name || 'Not trained';
+    if (accEl)     accEl.textContent     = info.accuracy   ? (info.accuracy * 100).toFixed(1) + '%' : '—';
+    if (samplesEl) samplesEl.textContent = info.n_samples   ? info.n_samples.toLocaleString() + ' candles' : '—';
+    if (statusEl) {
+      statusEl.textContent = info.loaded ? 'Loaded' : 'Not loaded';
+      statusEl.className   = 'font-semibold ' + (info.loaded ? 'text-green-400' : 'text-red-400');
+    }
+  } catch (e) {}
+}
+
 // ── Coin / TF change hooks ────────────────────
 function onCoinChange() { refreshAll(); }
 function onTfChange()   { loadChart(); loadSignal(); }
@@ -280,13 +493,13 @@ async function refreshAll() {
 
 // ── Init ──────────────────────────────────────
 initChart();
-// Load all data immediately — chart loads inside requestAnimationFrame separately
 loadStats();
 loadSignal();
 loadPortfolio();
 loadRecentTrades();
 loadFearGreed();
 loadNews();
+loadMLInfo();  // load once at init — model doesn't change unless bot is restarted
 
 // Auto-refresh every 30 seconds
 setInterval(() => {

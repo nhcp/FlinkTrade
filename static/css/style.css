@@ -21,6 +21,14 @@ body {
   .sidebar.open {
     transform: translateX(0);
   }
+
+  /* Larger touch targets on mobile */
+  .coin-btn { padding: 8px 14px; min-height: 36px; }
+  .tf-btn   { padding: 6px 10px; min-height: 32px; }
+
+  /* Tighter stat cards on small screens */
+  .stat-card  { padding: 12px 14px; }
+  .stat-value { font-size: 1.25rem; }
 }
 
 /* ── Main content ────────────────────────── */

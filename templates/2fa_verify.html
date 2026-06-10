@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Two-Factor Authentication — FlinkTrade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body { background: #030712; }</style>
+</head>
+<body class="min-h-screen flex items-center justify-center px-4">
+
+<div class="w-full max-w-sm">
+
+  <!-- Logo -->
+  <div class="flex items-center justify-center gap-3 mb-8">
+    <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-black text-base">FT</div>
+    <span class="text-xl font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
+  </div>
+
+  <div class="bg-gray-900 border border-gray-800 rounded-2xl p-8">
+    <div class="text-center mb-6">
+      <div class="w-14 h-14 bg-blue-500/15 border border-blue-500/30 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl">🔐</div>
+      <h1 class="text-xl font-bold text-white">Two-Factor Authentication</h1>
+      <p class="text-gray-400 text-sm mt-2">Enter the 6-digit code from your authenticator app</p>
+    </div>
+
+    <div id="error-msg" class="hidden mb-4 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-sm text-red-400"></div>
+
+    <div class="space-y-4">
+      <div>
+        <input id="totp-code" type="text" inputmode="numeric" pattern="[0-9]*"
+               maxlength="6" autocomplete="one-time-code"
+               placeholder="000000"
+               class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white text-center text-2xl tracking-[0.5em] font-mono focus:outline-none focus:border-green-500"
+               oninput="this.value=this.value.replace(/\D/g,'')"/>
+      </div>
+      <button onclick="verifyCode()"
+              class="w-full bg-green-600 hover:bg-green-500 text-white font-semibold py-3 rounded-xl transition">
+        Verify &amp; Sign In
+      </button>
+    </div>
+
+    <p class="text-center text-sm text-gray-500 mt-5">
+      <a href="/login" class="text-gray-400 hover:text-white transition">← Back to login</a>
+    </p>
+  </div>
+
+</div>
+
+<script>
+document.getElementById('totp-code').addEventListener('keydown', e => {
+  if (e.key === 'Enter') verifyCode();
+});
+document.getElementById('totp-code').focus();
+
+async function verifyCode() {
+  const code    = document.getElementById('totp-code').value.trim();
+  const errEl   = document.getElementById('error-msg');
+  errEl.classList.add('hidden');
+
+  if (code.length !== 6) {
+    errEl.textContent = 'Please enter all 6 digits.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const res = await fetch('/api/auth/2fa/verify', {
+    method:  'POST',
+    headers: {'Content-Type': 'application/json'},
+    body:    JSON.stringify({code}),
+  }).then(r => r.json());
+
+  if (res.ok && res.needs_onboarding) {
+    window.location.href = '/onboarding';
+  } else if (res.ok) {
+    window.location.href = '/';
+  } else {
+    errEl.textContent = res.error || 'Invalid code';
+    errEl.classList.remove('hidden');
+    document.getElementById('totp-code').value = '';
+    document.getElementById('totp-code').focus();
+  }
+}
+</script>
+</body>
+</html>

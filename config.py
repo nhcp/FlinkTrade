@@ -1,68 +1,90 @@
 # ─────────────────────────────────────────────
 #  config.py  —  All settings in one place
-#  Change values here, never touch other files
+#  Secrets loaded from .env — never hardcode keys
 # ─────────────────────────────────────────────
 
-# Coins to trade (Binance symbol format)
-COINS = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+import os
+from dotenv import load_dotenv
+load_dotenv()
 
-# Default coin for the dashboard
-DEFAULT_COIN = "BTCUSDT"
+# ── Kraken Futures (BTC only) ─────────────────
+KRAKEN_SYMBOL  = "PI_XBTUSD"    # BTC/USD perpetual futures
+DEFAULT_COIN   = "PI_XBTUSD"
+COINS          = ["PI_XBTUSD"]  # active trading coins
 
-# Timeframe for candles: 1m 5m 15m 1h 4h 1d
-TIMEFRAME = "15m"
+# Trading mode: "paper" (safe default) or "live"
+TRADING_MODE   = os.getenv("TRADING_MODE", "paper")
 
-# How many candles to fetch for analysis
-CANDLE_LIMIT = 200
+# Kraken API credentials (only needed for live trading — Step 7)
+KRAKEN_API_KEY    = os.getenv("KRAKEN_API_KEY", "")
+KRAKEN_API_SECRET = os.getenv("KRAKEN_API_SECRET", "")
 
-# ── Risk Management ──────────────────────────
-STARTING_BALANCE   = 10000   # Paper trading starting balance (USDT)
-RISK_PER_TRADE     = 0.02    # Risk 2% of balance per trade
-STOP_LOSS_PCT      = 0.015   # 1.5% stop loss
-TAKE_PROFIT_PCT    = 0.03    # 3% take profit (2:1 reward/risk)
+# ── Timeframes ────────────────────────────────
+TIMEFRAME    = "5m"   # signal timeframe (5 min candles)
+TIMEFRAME_1H = "1h"   # trend filter timeframe
+CANDLE_LIMIT = 200    # how many candles to fetch
 
-# ── Price Action Settings ────────────────────
-SR_LOOKBACK        = 50      # Candles to look back for support/resistance
-SR_TOLERANCE       = 0.003   # 0.3% tolerance when price "touches" S/R level
-BREAKOUT_CONFIRM   = 2       # Candles price must close above/below level
+# ── Risk Management ───────────────────────────
+STARTING_BALANCE    = 10000
+RISK_PER_TRADE      = float(os.getenv("RISK_PER_TRADE", "0.01"))   # 1% per trade
+MAX_DAILY_LOSS      = float(os.getenv("MAX_DAILY_LOSS", "0.03"))    # 3% daily max loss
+MAX_WEEKLY_LOSS     = float(os.getenv("MAX_WEEKLY_LOSS", "0.08"))   # 8% weekly max loss
+MAX_OPEN_POSITIONS  = int(os.getenv("MAX_OPEN_POSITIONS", "3"))     # max concurrent trades
+STOP_LOSS_PCT       = 0.015   # fallback only — used when ATR unavailable
+TAKE_PROFIT_PCT     = 0.03    # fallback only — used when ATR unavailable
 
-# ── RSI Confirmation ─────────────────────────
-RSI_PERIOD         = 14
-RSI_OVERSOLD       = 35      # Below this = oversold (ok to buy)
-RSI_OVERBOUGHT     = 65      # Above this = overbought (ok to sell)
+# ── ATR-based SL/TP + Trailing Stop ───────────
+ATR_PERIOD              = int(os.getenv("ATR_PERIOD", "14"))
+ATR_SL_MULT             = float(os.getenv("ATR_SL_MULT", "2.0"))             # SL = entry ± 2×ATR
+ATR_TP_MULT             = float(os.getenv("ATR_TP_MULT", "4.0"))             # TP = entry ± 4×ATR  (1:2 RR)
+TRAILING_BREAKEVEN_MULT = float(os.getenv("TRAILING_BREAKEVEN_MULT", "2.0")) # move SL to entry after 2×ATR profit
+TRAILING_START_MULT     = float(os.getenv("TRAILING_START_MULT", "3.0"))     # start trailing after 3×ATR profit
+TRAILING_SL_MULT        = float(os.getenv("TRAILING_SL_MULT", "1.0"))        # trail at 1×ATR behind current price
 
-# ── Volume Confirmation ──────────────────────
-VOLUME_MA_PERIOD   = 20      # Volume moving average period
-VOLUME_SPIKE_MULT  = 1.5     # Volume must be 1.5x average to confirm signal
+# ── Trading Hours (UTC) ───────────────────────
+TRADING_START_HOUR  = int(os.getenv("TRADING_START_HOUR", "8"))
+TRADING_END_HOUR    = int(os.getenv("TRADING_END_HOUR", "22"))
+MAX_TRADE_HOURS     = int(os.getenv("MAX_TRADE_HOURS", "6"))
+CHECK_TRADE_HOURS   = int(os.getenv("CHECK_TRADE_HOURS", "4"))
 
-# ── Binance Testnet ──────────────────────────
-# Get free API keys at: https://testnet.binance.vision
-TESTNET_API_KEY    = "your_testnet_api_key_here"
-TESTNET_API_SECRET = "your_testnet_secret_here"
-USE_TESTNET        = True    # True = paper trade, False = real money
+# ── Price Action Settings ─────────────────────
+SR_LOOKBACK       = 50
+SR_TOLERANCE      = 0.003
+BREAKOUT_CONFIRM  = 2
 
-# ── Telegram Alerts (optional) ───────────────
-TELEGRAM_ENABLED   = False
-TELEGRAM_BOT_TOKEN = "your_telegram_bot_token"
-TELEGRAM_CHAT_ID   = "your_chat_id"
+# ── RSI ───────────────────────────────────────
+RSI_PERIOD    = 14
+RSI_OVERSOLD  = 40
+RSI_OVERBOUGHT = 60
 
-# ── App Settings ─────────────────────────────
-BOT_INTERVAL_SECONDS = 30    # How often the bot checks for signals (seconds)
+# ── Volume Confirmation ───────────────────────
+VOLUME_MA_PERIOD  = 20
+VOLUME_SPIKE_MULT = float(os.getenv("VOLUME_SPIKE_MULT", "1.5"))
+
+# ── ML Settings ───────────────────────────────
+ML_CONFIDENCE_THRESHOLD = float(os.getenv("ML_CONFIDENCE_THRESHOLD", "0.65"))
+ML_CONFIRM_THRESHOLD    = float(os.getenv("ML_CONFIRM_THRESHOLD", "0.55"))
+
+# ── Telegram Alerts ───────────────────────────
+TELEGRAM_ENABLED   = os.getenv("TELEGRAM_ENABLED", "false").lower() == "true"
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID   = os.getenv("TELEGRAM_CHAT_ID", "")
+
+# ── App Settings ──────────────────────────────
+BOT_INTERVAL_SECONDS = 30
 DATA_FILE            = "data/trades.json"
 LOG_FILE             = "data/bot.log"
 
-# ── Intraday / Day-trading Mode ───────────────
-# When True: bot closes ALL open positions at EOD_CLOSE_TIME every day
-# Good for scalping — never hold positions overnight
-INTRADAY_MODE   = True
-EOD_CLOSE_TIME  = "23:30"    # HH:MM  (your local time) — all positions force-closed here
+# ── Email ─────────────────────────────────────
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USER = os.getenv("EMAIL_USER", "")
+EMAIL_PASS = os.getenv("EMAIL_PASS", "")
+APP_URL    = os.getenv("APP_URL", "http://localhost:5000")
 
-# ── Email (for account verification) ─────────
-# Gmail: enable 2FA → Google Account → Security → App Passwords → generate one
-# Leave EMAIL_USER empty to use console/terminal mode (prints link instead of sending)
-import os
-EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
-EMAIL_USER = os.getenv('EMAIL_USER', '')   # your Gmail address
-EMAIL_PASS = os.getenv('EMAIL_PASS', '')   # Gmail App Password (not your login password)
-APP_URL    = os.getenv('APP_URL',    'http://localhost:5000')
+# ── Backward-compat stubs (UI settings form still reads these) ────────────────
+USE_TESTNET    = True   # replaced by TRADING_MODE
+INTRADAY_MODE  = False  # replaced by MAX_TRADE_HOURS
+EOD_CLOSE_TIME = "23:30"
+TESTNET_API_KEY    = ""
+TESTNET_API_SECRET = ""

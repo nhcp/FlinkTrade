@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Privacy Policy — flinktrade.com</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
+  .prose h2 { color: #f9fafb; font-size: 1.125rem; font-weight: 700; margin: 2rem 0 0.75rem; }
+  .prose p, .prose li { color: #9ca3af; font-size: 0.9rem; line-height: 1.7; margin-bottom: 0.5rem; }
+  .prose ul { list-style: disc; padding-left: 1.5rem; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+<nav class="flex items-center gap-3 px-6 py-4 max-w-3xl mx-auto border-b border-gray-800">
+  <a href="/landing" class="flex items-center gap-2">
+    <div class="w-7 h-7 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-xs">FT</div>
+    <span class="font-bold text-white text-sm">flinktrade.com</span>
+  </a>
+  <span class="text-gray-700 text-sm ml-2">/ Privacy Policy</span>
+</nav>
+
+<div class="max-w-3xl mx-auto px-6 py-14 prose">
+  <h1 class="text-3xl font-black text-white mb-2">Privacy Policy</h1>
+  <p class="text-gray-500 text-sm mb-10">Last updated: June 2026</p>
+
+  <h2>1. Information We Collect</h2>
+  <ul>
+    <li><strong class="text-white">Account data:</strong> username, email address, hashed password (bcrypt)</li>
+    <li><strong class="text-white">Trading data:</strong> trade history, balance, P&amp;L — stored in an encrypted SQLite database on our server</li>
+    <li><strong class="text-white">API keys:</strong> stored as AES-256 Fernet ciphertext only — we cannot read your keys</li>
+    <li><strong class="text-white">Usage data:</strong> server access logs, IP addresses (retained for 30 days)</li>
+    <li><strong class="text-white">Payment data:</strong> handled entirely by Stripe — we store only invoice IDs and payment status, never card details</li>
+  </ul>
+
+  <h2>2. How We Use Your Information</h2>
+  <ul>
+    <li>Execute trades on your behalf via the Kraken Futures API</li>
+    <li>Send account verification and invoice emails</li>
+    <li>Send Telegram trade alerts (if you enable them)</li>
+    <li>Calculate profit-share invoices</li>
+    <li>Detect and prevent fraud or abuse</li>
+  </ul>
+
+  <h2>3. Data Sharing</h2>
+  <p>We do not sell, rent, or share your personal data with third parties for marketing purposes. We share data only with:</p>
+  <ul>
+    <li><strong class="text-white">Stripe</strong> — for invoice and payment processing</li>
+    <li><strong class="text-white">Kraken</strong> — your encrypted API keys are decrypted in memory only to sign API requests, which are sent directly to Kraken's servers</li>
+    <li>Law enforcement, if required by valid legal process</li>
+  </ul>
+
+  <h2>4. Data Security</h2>
+  <ul>
+    <li>All data is transmitted over HTTPS (TLS 1.2+)</li>
+    <li>Passwords are hashed with bcrypt (never stored in plain text)</li>
+    <li>API keys are encrypted with AES-256 at rest</li>
+    <li>The server runs fail2ban and UFW firewall</li>
+  </ul>
+
+  <h2>5. Data Retention</h2>
+  <p>We retain your account and trade data for as long as your account is active. You may request deletion of your account and all associated data by contacting us. Trade history may be retained for up to 7 years for legal and tax compliance purposes.</p>
+
+  <h2>6. Cookies</h2>
+  <p>We use a single session cookie (Flask session) to keep you logged in. We do not use tracking cookies or third-party analytics.</p>
+
+  <h2>7. Your Rights</h2>
+  <p>Depending on your jurisdiction, you may have rights to access, correct, or delete your personal data. To exercise these rights, <a href="/contact" class="text-green-400 hover:underline">contact us here</a>.</p>
+
+  <h2>8. Changes</h2>
+  <p>We will notify you via email of any material changes to this policy.</p>
+
+  <h2>Contact</h2>
+  <p><a href="/contact" class="text-green-400 hover:underline">Contact us via our contact form</a>.</p>
+</div>
+
+<footer class="border-t border-gray-800 py-6 mt-8">
+  <div class="max-w-3xl mx-auto px-6 flex gap-6 text-xs text-gray-600">
+    <a href="/legal/terms"   class="hover:text-gray-400">Terms</a>
+    <a href="/legal/privacy" class="hover:text-gray-400">Privacy</a>
+    <a href="/legal/risk"    class="hover:text-gray-400">Risk Disclosure</a>
+  </div>
+</footer>
+</body>
+</html>
