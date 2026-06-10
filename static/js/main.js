@@ -42,6 +42,15 @@ function closeSidebar() {
   document.body.style.overflow = '';
 }
 
+// Close sidebar when any nav link is tapped (mobile)
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.nav-link').forEach(function (link) {
+    link.addEventListener('click', function () {
+      if (window.innerWidth < 1024) closeSidebar();
+    });
+  });
+});
+
 // ── Bot control ───────────────────────────────
 async function startBot() {
   const btn = document.getElementById('btn-start-bot');
