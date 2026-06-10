@@ -81,7 +81,7 @@ def create_user(username, email, password, full_name='', phone='', address=''):
             '''INSERT INTO users
                (username, email, password_hash, email_verified, verification_token, token_expires_at,
                 full_name, phone, address)
-               VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)''',
+               VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)''',
             (username.strip(), email.strip().lower(),
              generate_password_hash(password), token, expires,
              full_name.strip() if full_name else '',
