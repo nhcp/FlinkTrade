@@ -169,5 +169,3 @@ A score of **≥ 3** is required to open a trade. Risk:Reward ratio is 1:2 (stop
 MIT — free to use and modify.
 
 ---
-
-Built as a learning project for the [Ironhack](https://www.ironhack.com) DevOps bootcamp prep.
