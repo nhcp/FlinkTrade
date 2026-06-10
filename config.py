@@ -76,7 +76,7 @@ DATA_FILE            = "data/trades.json"
 LOG_FILE             = "data/bot.log"
 
 # ── Email ─────────────────────────────────────
-EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.office365.com")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_USER = os.getenv("EMAIL_USER", "")
 EMAIL_PASS = os.getenv("EMAIL_PASS", "")

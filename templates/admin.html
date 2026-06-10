@@ -156,6 +156,9 @@ function renderUsers(users) {
       <td class="px-4 py-3">
         <div class="font-medium text-white">${u.username}</div>
         <div class="text-xs text-gray-500">${u.email}</div>
+        ${u.email_verified
+          ? '<span class="text-xs text-green-400">✓ verified</span>'
+          : '<span class="text-xs text-yellow-400">⚠ unverified</span>'}
       </td>
       <td class="px-4 py-3">
         <span class="font-semibold ${planColor[u.plan]||'text-gray-400'}">${(u.plan||'free').toUpperCase()}</span>
@@ -167,10 +170,17 @@ function renderUsers(users) {
       <td class="px-4 py-3 text-right text-gray-300">${u.total_trades||0}</td>
       <td class="px-4 py-3 text-gray-500 text-xs">${(u.created_at||'').slice(0,10)}</td>
       <td class="px-4 py-3 text-right">
-        <button onclick="openModal(${u.id},'${u.plan||'free'}')"
-                class="text-xs bg-gray-800 hover:bg-gray-700 text-white px-3 py-1.5 rounded-lg">
-          Change Plan
-        </button>
+        <div class="flex items-center justify-end gap-2">
+          ${!u.email_verified ? `
+            <button onclick="verifyUser(${u.id}, this)"
+                    class="text-xs bg-yellow-600 hover:bg-yellow-500 text-white px-3 py-1.5 rounded-lg">
+              Verify
+            </button>` : ''}
+          <button onclick="openModal(${u.id},'${u.plan||'free'}')"
+                  class="text-xs bg-gray-800 hover:bg-gray-700 text-white px-3 py-1.5 rounded-lg">
+            Change Plan
+          </button>
+        </div>
       </td>
     </tr>
   `).join('');
@@ -205,6 +215,18 @@ async function savePlan() {
   }).then(r => r.json());
   if (res.ok) { document.getElementById('upgrade-modal').classList.add('hidden'); loadAdmin(); }
   else alert('Error: ' + res.error);
+}
+
+async function verifyUser(uid, btn) {
+  if (!confirm('Manually verify this user\'s email?')) return;
+  btn.disabled = true;
+  btn.textContent = '...';
+  const res = await fetch('/api/admin/verify-user', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({user_id: uid})
+  }).then(r => r.json());
+  if (res.ok) loadAdmin();
+  else { alert('Error: ' + res.error); btn.disabled = false; btn.textContent = 'Verify'; }
 }
 
 loadAdmin();

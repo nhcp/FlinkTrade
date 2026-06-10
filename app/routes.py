@@ -690,6 +690,23 @@ def api_admin_stats():
         'total_platform_pnl': round(total_pnl, 2),
     })
 
+@bp.route('/api/admin/verify-user', methods=['POST'])
+@admin_required
+def api_admin_verify_user():
+    import sqlite3
+    uid = (request.json or {}).get('user_id')
+    if not uid:
+        return jsonify({'ok': False, 'error': 'user_id required'})
+    db = os.path.join(BASE_DIR, 'data', 'users.db')
+    conn = sqlite3.connect(db)
+    conn.execute(
+        'UPDATE users SET email_verified=1, verification_token=NULL, token_expires_at=NULL WHERE id=?',
+        (uid,)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({'ok': True})
+
 
 @bp.route('/api/fear-greed')
 @login_required
