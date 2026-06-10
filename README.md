@@ -1,171 +1,344 @@
-# CryptoBot Pro
+# FlinkTrade — AI-Powered Bitcoin Trading Bot
 
-A full-stack crypto trading bot with a web dashboard — built with Python & Flask.
+![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python)
+![Flask](https://img.shields.io/badge/Flask-3.0-black?logo=flask)
+![XGBoost](https://img.shields.io/badge/ML-XGBoost-orange)
+![Nginx](https://img.shields.io/badge/Nginx-reverse_proxy-green?logo=nginx)
+![License](https://img.shields.io/badge/License-Private-red)
 
-Paper trades automatically using real Binance price data. Supports intraday scalping, multi-coin positions, and end-of-day auto-close. No real money involved.
+Full-stack automated trading platform built with Python and Flask. Trades BTC/USD perpetual futures on Kraken Futures 24/7 using a proprietary dual-version AI signal engine. Monetised via a 25% profit-share model — no subscription, no flat fee.
 
----
-
-## Features
-
-- **Auto-trading bot** — checks BTC, ETH, SOL every 30 seconds, opens/closes trades on signals
-- **Intraday mode** — all positions force-closed at 23:30 daily (configurable)
-- **Multi-position** — one trade per coin simultaneously (up to 3 at once)
-- **Live dashboard** — price chart with 9 timeframes (1m → 1D), signal card, Fear & Greed index, crypto news
-- **Portfolio tracker** — balance, P&L, win rate, open positions per user
-- **Top 100 markets** — sortable/searchable CoinGecko table with live data
-- **Coin detail pages** — chart, ATH/ATL, supply, community stats, developer activity, description
-- **Bot logs viewer** — live log output with auto-scroll
-- **Editable settings** — timeframe, risk %, stop loss, take profit, RSI levels, Telegram alerts
-- **User accounts** — signup, login, email verification, per-user portfolio isolation
-- **Mobile responsive** — hamburger sidebar, works on phones
+Live at **[flinktrade.com](https://flinktrade.com)**
 
 ---
 
 ## Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| Backend | Python 3, Flask |
-| Database | SQLite (via `sqlite3`) |
-| Price data | Binance public API |
-| Market data | CoinGecko free API |
-| Charts | LightweightCharts v3.8.0 |
-| Frontend | Tailwind CSS, vanilla JS |
-| Auth | bcrypt (werkzeug), Flask sessions |
+|---|---|
+| Backend | Python 3.12, Flask 3.0, Gunicorn |
+| Database | SQLite (per-user, encrypted API keys at rest) |
+| ML Engine | XGBoost, scikit-learn, pandas, numpy |
+| Exchange | Kraken Futures REST + WebSocket API |
+| Billing | Stripe (invoicing, webhooks, payment verification) |
+| Alerts | Telegram Bot API |
+| Auth | TOTP 2FA (pyotp), Fernet AES-256, Flask-Limiter |
+| Reverse Proxy | Nginx |
+| TLS | Let's Encrypt (Certbot), Cloudflare (CDN + DDoS) |
+| Process Manager | systemd |
+| Infrastructure | Hetzner Cloud CX22, Ubuntu 24.04 LTS |
+| CI/CD | GitHub Actions |
+
+---
+
+## Features
+
+### Trading Engine
+- **Dual-version signal system** — two independent strategies run on every market tick; a trade only fires when both agree
+- **Proprietary ML model** — XGBoost classifier retrained weekly on fresh market data, no manual intervention
+- **Paper trading mode** — full simulation using live prices with no real money at risk; switch to live with a single env var
+
+### Risk Management
+- Per-trade position sizing based on account balance
+- Automatic daily and weekly loss limits — bot pauses if breached
+- Volatility-adjusted stop losses — tighter in calm markets, wider in volatile conditions
+- 2-stage trailing stop — locks in breakeven first, then trails price to protect profits
+- Hard trade duration limit — no positions held overnight
+
+### Platform
+- **Live dashboard** — real-time candlestick chart (LightweightCharts), open position tracker, signal status, risk monitor, ML model info
+- **Public performance page** — live paper-trading equity curve, win rate, Version A/B stats, trade close reasons
+- **Full trade history** — every open/close logged with version tag, entry/exit price, P&L
+- **Walk-forward backtesting** — run strategy against historical data, view Sharpe ratio, max drawdown, profit factor
+- **4-step user onboarding** — disclaimer, API key setup, preferences, ready
+- **2FA** — TOTP via Google Authenticator or Authy
+- **Telegram alerts** — trade open/close, daily summary, admin digest
+- **Admin dashboard** — user management, IB referral tracking, system health
+- **Contact form** — submissions stored in DB and optionally emailed
+
+### Billing
+- 25% profit-share above a rolling high-watermark — no fee on losing months
+- Monthly Stripe invoicing with 14-day payment window
+- Bot auto-pauses on unpaid invoice, resumes on payment
+
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        Cloudflare                           │
+│              CDN  ·  DDoS protection  ·  DNS                │
+└──────────────────────────┬──────────────────────────────────┘
+                           │ HTTPS
+┌──────────────────────────▼──────────────────────────────────┐
+│                    Hetzner VPS (Ubuntu 24.04)               │
+│                                                             │
+│  ┌─────────────┐     ┌──────────────────────────────────┐  │
+│  │    Nginx    │────▶│   Gunicorn (cryptobot.service)   │  │
+│  │  :443/:80   │     │   Flask app  ·  REST API         │  │
+│  └─────────────┘     └──────────────────────────────────┘  │
+│                                    │                        │
+│  ┌─────────────────────────────────▼──────────────────┐    │
+│  │            Bot Loop (cryptobot-bot.service)         │    │
+│  │                                                     │    │
+│  │  Data Fetcher ──▶ Indicator Pipeline                │    │
+│  │                          │                          │    │
+│  │                   Signal Engine                     │    │
+│  │                    ├── Version A (ML → Rules)       │    │
+│  │                    └── Version B (Rules → ML)       │    │
+│  │                          │                          │    │
+│  │                   Risk Manager                      │    │
+│  │                          │                          │    │
+│  │                   Trade Executor                    │    │
+│  │              (paper or live Kraken Futures)         │    │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ┌──────────────────────┐   ┌──────────────────────────┐   │
+│  │  billing-cron.timer  │   │  check-payments.timer    │   │
+│  │  (1st of month)      │   │  (daily)                 │   │
+│  └──────────────────────┘   └──────────────────────────┘   │
+│                                                             │
+│  ┌──────────────────────────────────────────────────────┐  │
+│  │                   SQLite  ·  data/                   │  │
+│  │   users  ·  trades  ·  settings  ·  contact msgs     │  │
+│  └──────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Data flow:** Kraken Futures API → market data fetcher → indicator pipeline → dual signal engine → risk manager → order executor → SQLite → dashboard.
+
+**Separation of concerns:** The trading bot (`cryptobot-bot.service`) and the web dashboard (`cryptobot.service`) run as separate systemd units. The bot writes to shared SQLite; the dashboard reads and serves it. Either can be restarted independently without interrupting the other.
 
 ---
 
 ## Project Structure
 
 ```
-crypto-bot/
-├── main.py                 # Entry point
-├── bot.py                  # Auto-trading bot loop
-├── config.py               # All settings
-├── app/
-│   ├── __init__.py         # Flask app factory
-│   ├── routes.py           # All routes & API endpoints
-│   ├── auth.py             # User auth + email verification
-│   ├── trader.py           # Paper trading logic
-│   ├── fetcher.py          # Binance + CoinGecko API
-│   ├── indicators.py       # RSI, support/resistance, patterns
-│   └── signals.py          # BUY/SELL/HOLD signal logic
-├── templates/              # Jinja2 HTML templates
-├── static/                 # CSS, JS
-└── data/                   # SQLite DB, trade state, logs
+FlinkTrade/
+│
+├── app/                          # Flask application package
+│   ├── __init__.py               # App factory, security headers, rate limiting
+│   ├── routes.py                 # All HTTP routes — REST API + page rendering
+│   ├── auth.py                   # Registration, login, 2FA, email verification
+│   ├── crypto_keys.py            # Fernet AES-256 encryption for stored API keys
+│   ├── trader.py                 # Paper/live trade execution and portfolio tracking
+│   ├── kraken_trader.py          # Kraken Futures REST API client
+│   ├── signals.py                # Combined signal engine — Version A + Version B
+│   ├── rules_engine.py           # Multi-layer technical analysis rules system
+│   ├── ml_model.py               # XGBoost model inference and feature pipeline
+│   ├── indicators.py             # Technical indicator calculations
+│   ├── fetcher.py                # Market data, news, fear & greed index
+│   ├── risk_manager.py           # Real-time risk enforcement (position, daily, weekly)
+│   ├── backtester.py             # Walk-forward backtesting engine
+│   ├── profit_share.py           # High-watermark profit-share calculation + invoicing
+│   ├── billing.py                # Stripe checkout and webhook handling
+│   ├── ib_tracker.py             # IC Markets IB referral click tracking
+│   └── contact.py                # Contact form — DB storage + SMTP delivery
+│
+├── templates/                    # Jinja2 HTML templates (Tailwind CSS, dark theme)
+│   ├── base.html                 # Authenticated shell — sidebar, header, coin selector
+│   ├── landing.html              # Public marketing homepage
+│   ├── how_it_works.html         # Public signal + risk explainer
+│   ├── performance.html          # Public live paper-trading results page
+│   ├── pricing.html              # Public pricing page (25% profit-share)
+│   ├── contact.html              # Public contact form
+│   ├── signup.html               # Registration with full profile fields
+│   ├── login.html                # Login with 2FA support
+│   ├── onboarding.html           # 4-step post-signup wizard
+│   ├── index.html                # Live trading dashboard
+│   ├── portfolio.html            # Equity curve, drawdown, trade stats
+│   ├── history.html              # Full trade log with filters
+│   ├── markets.html              # Multi-coin market overview
+│   ├── backtest.html             # Backtest runner and results viewer
+│   ├── logs.html                 # Live bot log stream
+│   ├── billing.html              # Invoice history and payment status
+│   ├── settings.html             # Trading parameter configuration
+│   ├── account.html              # Profile, password, 2FA, API keys
+│   ├── admin.html                # Admin — users, IB stats, system health
+│   └── legal/                    # Terms of Service, Privacy Policy, Risk Disclosure
+│
+├── static/
+│   ├── css/style.css             # Component styles (sidebar, cards, buttons, charts)
+│   └── js/
+│       ├── main.js               # Shared state, coin/timeframe selector, bot controls
+│       └── dashboard.js          # Chart rendering, signal polling, live data updates
+│
+├── deploy/                       # Production deployment — infrastructure as code
+│   ├── setup.sh                  # One-command VPS provisioning
+│   ├── update.sh                 # Zero-downtime deploy (git pull, pip install, restart)
+│   ├── nginx.conf                # Nginx reverse proxy with SSL and security headers
+│   ├── cryptobot.service         # Gunicorn web app systemd unit
+│   ├── cryptobot-bot.service     # Trading bot systemd unit
+│   ├── billing-cron.service      # Monthly profit-share invoice runner
+│   ├── billing-cron.timer        # Fires 1st of month at 01:00 UTC
+│   ├── check-payments.service    # Stripe payment status checker
+│   └── check-payments.timer      # Fires daily at 08:00 UTC
+│
+├── config.py                     # Centralised config — all values from environment
+├── main.py                       # WSGI entry point (Gunicorn / Flask dev server)
+├── bot.py                        # Trading bot main loop
+├── retrain.py                    # Weekly ML model retraining (cron: Sunday 01:00 UTC)
+├── billing_cron.py               # Monthly invoice runner (called by systemd timer)
+├── check_payments.py             # Stripe overdue payment checker
+├── requirements.txt              # Python dependencies (pinned for production)
+├── .env.example                  # Environment variable template — no real values
+└── .gitignore                    # Excludes .env, data/, logs/, venv/, model artifacts
 ```
 
 ---
 
-## Setup
+## Getting Started (Local)
 
-### 1. Clone the repo
+**Requirements:** Python 3.12, WSL or Linux/macOS
 
 ```bash
+# 1. Clone
 git clone https://github.com/nhcp/FlinkTrade.git
-cd crypto-bot
-```
+cd FlinkTrade
 
-### 2. Run setup
+# 2. Create virtual environment
+python3 -m venv venv
+source venv/bin/activate
 
-```bash
-bash setup.sh
-```
+# 3. Install dependencies
+pip install -r requirements.txt
 
-This creates a virtual environment and installs all dependencies.
+# 4. Configure environment
+cp .env.example .env
 
-### 3. Start the dashboard
+# Generate ENCRYPTION_KEY — run this, paste the output into .env
+python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
-```bash
+# Generate SECRET_KEY — run this, paste the output into .env
+python3 -c "import secrets; print(secrets.token_hex(32))"
+
+nano .env
+
+# 5. Start
 bash run_dashboard.sh
 ```
 
-Open `http://localhost:5000` in your browser.
+App runs at `http://localhost:5000`
 
-### 4. Create an account
-
-Sign up at `/signup`. A verification link will be printed to the terminal (or sent by email if configured).
+Default mode is **paper trading** — no real money, no exchange account needed. Switch to live by setting `TRADING_MODE=live` in `.env` and adding your Kraken Futures API keys.
 
 ---
 
-## Configuration
+## Deployment
 
-Edit `config.py` to change trading parameters:
+### Infrastructure
 
-```python
-TIMEFRAME        = "5m"     # Candle timeframe
-RISK_PER_TRADE   = 0.01     # 1% of balance per trade
-STOP_LOSS_PCT    = 0.005    # 0.5% stop loss
-TAKE_PROFIT_PCT  = 0.01     # 1% take profit
-RSI_OVERSOLD     = 40       # Buy signal threshold
-RSI_OVERBOUGHT   = 60       # Sell signal threshold
-INTRADAY_MODE    = True     # Close all positions daily
-EOD_CLOSE_TIME   = "23:30"  # Force-close time (HH:MM)
+| Component | Choice | Reason |
+|---|---|---|
+| VPS | Hetzner CX22 (2 vCPU, 4 GB RAM) | Cost-efficient, EU-based, fast disk I/O |
+| OS | Ubuntu 24.04 LTS | Long-term support, well-documented |
+| WSGI | Gunicorn (4 workers) | Production-grade, handles concurrent requests |
+| Proxy | Nginx | SSL termination, gzip, security headers, rate limiting at edge |
+| TLS | Let's Encrypt + Certbot | Auto-renewing certificates |
+| CDN | Cloudflare | DDoS mitigation, global CDN, hides origin IP |
+| Process | systemd | Native supervision, automatic restarts, journal logging |
+
+### One-command setup
+
+```bash
+# On a fresh Hetzner Ubuntu 24.04 VPS (as root):
+git clone https://github.com/nhcp/FlinkTrade.git /opt/flinktrade
+cd /opt/flinktrade
+bash deploy/setup.sh flinktrade.com your@email.com
 ```
 
-You can also change settings live from the **Settings** page in the dashboard — no need to edit files.
+This script:
+1. Installs system packages (Python 3.12, Nginx, Certbot, UFW, Fail2ban)
+2. Creates a `cryptobot` system user
+3. Sets up Python virtual environment and installs dependencies
+4. Writes `.env` from `.env.example` and auto-generates `ENCRYPTION_KEY` and `SECRET_KEY`
+5. Installs and enables all systemd services
+6. Configures Nginx reverse proxy
+7. Issues Let's Encrypt SSL certificate
+8. Registers weekly ML retrain cron job
 
-### Email verification (optional)
+### Cloudflare setup
 
-For real email sending, set these in `config.py` or as environment variables:
+1. Add `A` record pointing `flinktrade.com` → VPS IP, **proxy disabled** (grey cloud) during SSL issuance
+2. Run `deploy/setup.sh` — Certbot issues the certificate
+3. Enable Cloudflare proxy (orange cloud)
+4. Set SSL/TLS mode to **Full (strict)**
 
-```python
-EMAIL_USER = "your@gmail.com"   # Gmail address
-EMAIL_PASS = "xxxx xxxx xxxx"   # Gmail App Password (not login password)
+### Deploying updates
+
+```bash
+bash deploy/update.sh
 ```
 
-To generate a Gmail App Password: Google Account → Security → 2-Step Verification → App Passwords.
+Pulls latest code, installs new dependencies, restarts both services with zero interruption to the running bot.
 
-If left empty, verification links are printed to the terminal instead.
+### Service management
 
----
+```bash
+# Live app logs
+journalctl -u cryptobot -f
 
-## Trading Strategy
+# Live bot logs
+journalctl -u cryptobot-bot -f
 
-The bot uses a **price action + RSI + volume** approach:
+# Service status
+systemctl status cryptobot cryptobot-bot
 
-| Step | What it checks |
-|------|---------------|
-| PRIMARY | Support/resistance breakouts + candlestick patterns (Hammer, Engulfing) |
-| CONFIRM | RSI — avoids buying when overbought, selling when oversold |
-| CONFIRM | Volume spike — must be 1.5× the 20-candle average |
-
-A score of **≥ 3** is required to open a trade. Risk:Reward ratio is 1:2 (stop loss is half of take profit).
-
-> This is a paper trading project for learning purposes. Past performance in simulation does not guarantee real market results.
+# Restart web app only (does not stop the bot)
+systemctl restart cryptobot
+```
 
 ---
 
-## How to Use
+## Environment Variables
 
-1. **Start the dashboard** — `bash run_dashboard.sh`
-2. **Sign up and verify** your email (link in terminal)
-3. **Configure settings** — go to Settings, adjust timeframe and risk parameters, Save
-4. **Start the bot** — click "Start Bot" in the sidebar
-5. **Monitor** — watch Bot Logs for live activity, check Portfolio for results
-6. **Stop** — click "Stop Bot" or let it auto-close at EOD
+All configuration is injected via environment variables — no hardcoded secrets in source code. See [`.env.example`](.env.example) for the full annotated list.
 
----
+| Group | Key variables |
+|---|---|
+| App | `APP_URL`, `SECRET_KEY`, `DOMAIN` |
+| Security | `ENCRYPTION_KEY`, `ADMIN_PASSWORD` |
+| Trading | `TRADING_MODE`, `KRAKEN_API_KEY`, `KRAKEN_API_SECRET` |
+| Risk controls | `RISK_PER_TRADE`, `MAX_DAILY_LOSS`, `MAX_WEEKLY_LOSS` |
+| Signal engine | see `.env.example` — values are proprietary |
+| Notifications | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
+| Contact form | `CONTACT_TO_EMAIL`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` |
+| Billing | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 
-## Screenshots
-
-| Dashboard | Markets | Coin Detail |
-|-----------|---------|-------------|
-| Live chart + signal | Top 100 coins | ATH, supply, dev stats |
-
----
-
-## Requirements
-
-- Python 3.8+
-- Internet connection (for Binance + CoinGecko APIs)
-- No API keys needed for paper trading
+**Production checklist:**
+- [ ] `ENCRYPTION_KEY` freshly generated per environment — never reused or committed
+- [ ] `SECRET_KEY` is a long random string — never a default value
+- [ ] `ADMIN_PASSWORD` is a strong unique password
+- [ ] `.env` is in `.gitignore` — run `git rm --cached .env` if accidentally staged
+- [ ] `TRADING_MODE=live` only set after paper trading is verified profitable
 
 ---
 
-## License
+## Security
 
-MIT — free to use and modify.
+| Control | Implementation |
+|---|---|
+| Secrets | All via environment variables — zero hardcoded values |
+| API key storage | AES-256 Fernet symmetric encryption at rest |
+| Passwords | Werkzeug PBKDF2 hashing |
+| Sessions | Flask signed sessions with random `SECRET_KEY` |
+| 2FA | TOTP (RFC 6238) via pyotp — compatible with any authenticator app |
+| Rate limiting | Flask-Limiter — 5/min on login, 3/hr on signup, per-IP |
+| Transport | TLS 1.2+ enforced via Nginx + Cloudflare Full Strict |
+| Firewall | UFW — only ports 22, 80, 443 open |
+| Brute force | Fail2ban on SSH |
+| Security headers | `X-Frame-Options`, `X-Content-Type-Options`, `X-XSS-Protection` |
+| Git hygiene | `.env`, `data/`, `*.db`, `*.pkl` all excluded from version control |
 
 ---
+
+## Disclaimer
+
+Trading cryptocurrency futures involves significant risk of loss. Past performance is not indicative of future results. This platform is a technical tool — it does not constitute financial advice. Never trade with capital you cannot afford to lose entirely.
+
+See [`/legal/risk`](https://flinktrade.com/legal/risk) for the full risk disclosure.
+
+---
+
+*Built with Python · Deployed on Hetzner · Protected by Cloudflare*
