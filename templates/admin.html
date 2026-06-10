@@ -175,6 +175,10 @@ function renderUsers(users) {
             <button onclick="verifyUser(${u.id}, this)"
                     class="text-xs bg-yellow-600 hover:bg-yellow-500 text-white px-3 py-1.5 rounded-lg">
               Verify
+            </button>
+            <button onclick="copyVerifyLink(${u.id}, this)"
+                    class="text-xs bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-lg">
+              Copy Link
             </button>` : ''}
           <button onclick="openModal(${u.id},'${u.plan||'free'}')"
                   class="text-xs bg-gray-800 hover:bg-gray-700 text-white px-3 py-1.5 rounded-lg">
@@ -227,6 +231,21 @@ async function verifyUser(uid, btn) {
   }).then(r => r.json());
   if (res.ok) loadAdmin();
   else { alert('Error: ' + res.error); btn.disabled = false; btn.textContent = 'Verify'; }
+}
+
+async function copyVerifyLink(uid, btn) {
+  btn.textContent = '...';
+  const res = await fetch(`/api/admin/verification-link?user_id=${uid}`).then(r => r.json());
+  if (!res.ok) { alert('Error: ' + res.error); btn.textContent = 'Copy Link'; return; }
+  try {
+    await navigator.clipboard.writeText(res.link);
+    btn.textContent = 'Copied!';
+    btn.classList.replace('bg-gray-700', 'bg-green-700');
+  } catch {
+    prompt('Copy this verification link:', res.link);
+    btn.textContent = 'Copy Link';
+  }
+  setTimeout(() => { btn.textContent = 'Copy Link'; btn.classList.replace('bg-green-700', 'bg-gray-700'); }, 3000);
 }
 
 loadAdmin();

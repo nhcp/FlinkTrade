@@ -707,6 +707,32 @@ def api_admin_verify_user():
     conn.close()
     return jsonify({'ok': True})
 
+@bp.route('/api/admin/verification-link')
+@admin_required
+def api_admin_verification_link():
+    import sqlite3
+    uid = request.args.get('user_id')
+    if not uid:
+        return jsonify({'ok': False, 'error': 'user_id required'})
+    db = os.path.join(BASE_DIR, 'data', 'users.db')
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    row = conn.execute(
+        'SELECT email, verification_token, email_verified FROM users WHERE id=?', (uid,)
+    ).fetchone()
+    conn.close()
+    if not row:
+        return jsonify({'ok': False, 'error': 'User not found'})
+    if row['email_verified']:
+        return jsonify({'ok': False, 'error': 'User is already verified'})
+    if not row['verification_token']:
+        token = new_verification_token(row['email'])
+    else:
+        token = row['verification_token']
+    base = request.host_url.rstrip('/')
+    link = f"{base}/verify-email/{token}"
+    return jsonify({'ok': True, 'link': link, 'email': row['email']})
+
 
 @bp.route('/api/fear-greed')
 @login_required
