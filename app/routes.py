@@ -72,8 +72,7 @@ def api_signup():
 
     result = create_user(username, email, password, full_name, phone, address)
     if result['ok']:
-        send_verification_email(result['email'], result['token'])
-        return jsonify({'ok': True, 'verify': True, 'email': result['email']})
+        return jsonify({'ok': True, 'redirect': '/login'})
     return jsonify(result)
 
 @bp.route('/verify-email/<token>')
