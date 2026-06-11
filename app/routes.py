@@ -72,6 +72,10 @@ def api_signup():
 
     result = create_user(username, email, password, full_name, phone, address)
     if result['ok']:
+        import config as _cfg
+        if _cfg.EMAIL_VERIFICATION_REQUIRED:
+            send_verification_email(result['email'], result['token'])
+            return jsonify({'ok': True, 'verify': True, 'email': result['email']})
         return jsonify({'ok': True, 'redirect': '/login'})
     return jsonify(result)
 
@@ -101,7 +105,8 @@ def api_login():
     user = verify_user(data.get('email', ''), data.get('password', ''))
     if not user:
         return jsonify({'ok': False, 'error': 'Invalid email or password'})
-    if not user.get('email_verified'):
+    import config as _cfg
+    if _cfg.EMAIL_VERIFICATION_REQUIRED and not user.get('email_verified'):
         return jsonify({'ok': False, 'unverified': True,
                         'error': 'Please verify your email before logging in.',
                         'email': user['email']})

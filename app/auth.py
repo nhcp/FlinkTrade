@@ -73,17 +73,19 @@ def _token_expiry():
 
 
 def create_user(username, email, password, full_name='', phone='', address=''):
-    token   = _new_token()
-    expires = _token_expiry()
+    import config
+    token      = _new_token()
+    expires    = _token_expiry()
+    auto_verify = 0 if config.EMAIL_VERIFICATION_REQUIRED else 1
     conn = sqlite3.connect(DB_PATH)
     try:
         conn.execute(
             '''INSERT INTO users
                (username, email, password_hash, email_verified, verification_token, token_expires_at,
                 full_name, phone, address)
-               VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)''',
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
             (username.strip(), email.strip().lower(),
-             generate_password_hash(password), token, expires,
+             generate_password_hash(password), auto_verify, token, expires,
              full_name.strip() if full_name else '',
              phone.strip() if phone else '',
              address.strip() if address else '')
