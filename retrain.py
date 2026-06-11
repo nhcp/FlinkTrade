@@ -13,6 +13,8 @@ import os
 import sys
 import json
 import logging
+import time as _time
+import requests as _requests
 from datetime import datetime, timezone, timedelta
 from collections import Counter
 
@@ -46,7 +48,9 @@ for d in [DATA_DIR, LOGS_DIR]:
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 SYMBOL          = config.KRAKEN_SYMBOL
-FOUR_WEEKS      = timedelta(days=28)   # 28d × 24h × 12 candles/h ≈ 8,064 candles
+FETCH_DAYS      = 28       # 28d × 24h × 12 candles/h ≈ 8,064 candles
+CHUNK_DAYS      = 7        # Kraken caps ~2000 candles/request ≈ 7 days of 5m
+CHARTS_URL      = "https://futures.kraken.com/api/charts/v1/trade"
 MIN_SAMPLES     = 200     # refuse to train below this
 MIN_ACCURACY    = 0.55    # refuse to save model below this
 LABEL_THRESHOLD = 0.005   # 0.5% price move to trigger BUY / SELL label
@@ -69,44 +73,62 @@ INV_LABEL = {0: -1, 1: 0, 2: 1}   # for decoding predictions
 
 def fetch_and_accumulate() -> pd.DataFrame:
     """
-    Fetch 28 days of 5m candles from Kraken in one shot.
-    28d × 24h × 12 candles/h = 8,064 candles; limit=8500 gives headroom.
+    Fetch FETCH_DAYS of 5m candles by paginating Kraken's chart API.
+    Kraken caps each response at ~2000 candles (~7 days of 5m data),
+    so we make FETCH_DAYS/CHUNK_DAYS sequential requests with from/to params.
     """
-    log.info(f"Fetching 28 days of {SYMBOL} 5m candles from Kraken (limit=8500)…")
-    latest = get_candles(SYMBOL, "5m", 8500)
+    now_ms   = int(datetime.now(timezone.utc).timestamp() * 1000)
+    start_ms = int((datetime.now(timezone.utc) - timedelta(days=FETCH_DAYS)).timestamp() * 1000)
+    chunk_ms = CHUNK_DAYS * 24 * 60 * 60 * 1000
 
-    if latest is None or latest.empty:
-        log.warning("Kraken returned no candles — using cached data only.")
-        latest = pd.DataFrame()
-    else:
-        log.info(f"  Got {len(latest)} fresh candles "
-                 f"({latest['time'].iloc[0]} → {latest['time'].iloc[-1]})")
+    log.info(f"Fetching {FETCH_DAYS} days of {SYMBOL} 5m candles "
+             f"in {FETCH_DAYS // CHUNK_DAYS} chunks…")
 
-    # Load existing cache (keep as fallback if Kraken is down)
-    if os.path.exists(DATA_CACHE):
-        cached = pd.read_pickle(DATA_CACHE)
-        log.info(f"  Loaded {len(cached)} cached candles from disk.")
-    else:
-        cached = pd.DataFrame()
+    all_frames = []
+    t = start_ms
+    while t < now_ms:
+        t_end = min(t + chunk_ms, now_ms)
+        try:
+            r = _requests.get(
+                f"{CHARTS_URL}/{SYMBOL}/5m",
+                params={"from": t, "to": t_end},
+                timeout=15,
+            )
+            r.raise_for_status()
+            candles = r.json().get("candles", [])
+            if candles:
+                df_c = pd.DataFrame(candles)
+                df_c["time"] = pd.to_datetime(df_c["time"], unit="ms")
+                for col in ["open", "high", "low", "close", "volume"]:
+                    df_c[col] = pd.to_numeric(df_c[col], errors="coerce")
+                all_frames.append(df_c[["time", "open", "high", "low", "close", "volume"]])
+                log.info(f"  Chunk: {len(candles)} candles  "
+                         f"({df_c['time'].iloc[0]} → {df_c['time'].iloc[-1]})")
+            else:
+                log.warning(f"  Chunk {t}→{t_end}: 0 candles returned")
+        except Exception as e:
+            log.warning(f"  Chunk request failed: {e}")
+        t = t_end
+        _time.sleep(0.3)   # polite rate-limiting
 
-    # Merge, deduplicate by time, sort ascending
+    if not all_frames:
+        log.warning("All chunks failed — falling back to cache.")
+        if os.path.exists(DATA_CACHE):
+            cached = pd.read_pickle(DATA_CACHE)
+            log.info(f"  Using {len(cached)} cached candles.")
+            return cached
+        return pd.DataFrame()
+
     combined = (
-        pd.concat([cached, latest], ignore_index=True)
+        pd.concat(all_frames, ignore_index=True)
           .drop_duplicates(subset="time")
           .sort_values("time")
           .reset_index(drop=True)
+          .dropna(subset=["open", "high", "low", "close"])
     )
-
-    # Keep last 28 days only
-    cutoff = pd.Timestamp(datetime.now(timezone.utc) - FOUR_WEEKS)
-    if combined["time"].dt.tz is None:
-        cutoff = cutoff.tz_localize(None)
-    combined = combined[combined["time"] >= cutoff].reset_index(drop=True)
-
-    # Persist updated cache
     combined.to_pickle(DATA_CACHE)
     span = (combined["time"].iloc[-1] - combined["time"].iloc[0]) if len(combined) > 1 else timedelta(0)
-    log.info(f"  Total dataset: {len(combined)} candles spanning {span.days}d {span.seconds//3600}h")
+    log.info(f"  Total: {len(combined)} candles spanning {span.days}d {span.seconds//3600}h")
     return combined
 
 
