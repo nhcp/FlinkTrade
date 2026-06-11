@@ -22,6 +22,7 @@ from app.crypto_keys import save_api_keys, get_api_keys, has_api_keys, delete_ap
 from app.contact import save_message, send_contact_email, init_contact_table
 init_contact_table()
 import config, os, json, subprocess, signal as sig_module
+from datetime import datetime
 
 bp = Blueprint('main', __name__)
 
@@ -871,6 +872,37 @@ def api_admin_verification_link():
     base = request.host_url.rstrip('/')
     link = f"{base}/verify-email/{token}"
     return jsonify({'ok': True, 'link': link, 'email': row['email']})
+
+
+@bp.route('/api/admin/backup-status')
+@admin_required
+def api_admin_backup_status():
+    import glob as _glob
+    backup_dir = '/home/deploy/backups'
+    try:
+        db_files  = sorted(_glob.glob(os.path.join(backup_dir, 'users_*.db')))
+        json_files = sorted(_glob.glob(os.path.join(backup_dir, 'state_*.json')))
+        all_files = db_files + json_files
+        count     = len(all_files)
+        last_time = None
+        total_kb  = 0
+        if db_files:
+            mtime     = os.path.getmtime(db_files[-1])
+            last_time = datetime.fromtimestamp(mtime).strftime('%Y-%m-%d %H:%M UTC')
+        for f in all_files:
+            try:
+                total_kb += os.path.getsize(f) / 1024
+            except Exception:
+                pass
+        return jsonify({
+            'ok':        True,
+            'count':     count,
+            'last_time': last_time or 'Never',
+            'total_kb':  round(total_kb, 1),
+            'dir':       backup_dir,
+        })
+    except Exception as e:
+        return jsonify({'ok': False, 'error': str(e), 'count': 0, 'last_time': 'Unknown'})
 
 
 @bp.route('/api/fear-greed')

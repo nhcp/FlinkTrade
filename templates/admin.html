@@ -24,6 +24,28 @@
     </div>
   </div>
 
+  <!-- Backup Status -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-semibold text-white">Database Backups</h2>
+      <span id="backup-dir" class="text-xs text-gray-600 font-mono">/home/deploy/backups</span>
+    </div>
+    <div class="grid grid-cols-3 gap-4" id="backup-stats">
+      <div>
+        <p class="text-xs text-gray-500 mb-1">Last Backup</p>
+        <p class="text-white font-semibold text-sm" id="backup-last">—</p>
+      </div>
+      <div>
+        <p class="text-xs text-gray-500 mb-1">Backups Stored</p>
+        <p class="text-white font-semibold text-sm" id="backup-count">—</p>
+      </div>
+      <div>
+        <p class="text-xs text-gray-500 mb-1">Total Size</p>
+        <p class="text-white font-semibold text-sm" id="backup-size">—</p>
+      </div>
+    </div>
+  </div>
+
   <!-- IB Referral Panel -->
   <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
     <div class="flex items-center justify-between mb-4">
@@ -101,11 +123,25 @@
 let allUsers = [];
 
 async function loadAdmin() {
-  const [statsRes, usersRes, ibRes] = await Promise.all([
+  const [statsRes, usersRes, ibRes, backupRes] = await Promise.all([
     fetch('/api/admin/stats').then(r => r.json()),
     fetch('/api/admin/users').then(r => r.json()),
     fetch('/api/admin/ib-stats').then(r => r.json()),
+    fetch('/api/admin/backup-status').then(r => r.json()).catch(() => ({})),
   ]);
+
+  // Backup status
+  if (backupRes.ok) {
+    document.getElementById('backup-last').textContent  = backupRes.last_time || 'Never';
+    document.getElementById('backup-count').textContent = backupRes.count + ' files';
+    document.getElementById('backup-size').textContent  = backupRes.total_kb > 1024
+      ? (backupRes.total_kb / 1024).toFixed(1) + ' MB'
+      : backupRes.total_kb + ' KB';
+  } else {
+    document.getElementById('backup-last').textContent  = 'No backups yet';
+    document.getElementById('backup-count').textContent = '0 files';
+    document.getElementById('backup-size').textContent  = '0 KB';
+  }
 
   document.getElementById('stat-users').textContent = statsRes.total_users;
   const pnl = statsRes.total_platform_pnl || 0;
