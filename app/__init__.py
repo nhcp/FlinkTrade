@@ -1,11 +1,23 @@
+import os
 from flask import Flask, session, jsonify
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 
 def create_app():
     app = Flask(__name__, template_folder="../templates", static_folder="../static")
 
     from app.auth import init_db, get_secret_key
-    app.secret_key = get_secret_key()
+    app.secret_key = os.getenv('SECRET_KEY') or get_secret_key()
+
+    # ── Session cookie config (required behind Cloudflare + Nginx) ────────────
+    app.config['SESSION_COOKIE_SECURE']   = True
+    app.config['SESSION_COOKIE_HTTPONLY'] = True
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_NAME']     = 'flinktrade_session'
+
+    # ── ProxyFix: trust Cloudflare/Nginx forwarded headers ───────────────────
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
     init_db()
 
     # ── Rate limiting ────────────────────────────────────────────────────────
@@ -18,15 +30,13 @@ def create_app():
             default_limits=["200 per minute"],
             storage_uri="memory://",
         )
-        # Stricter limits on auth endpoints (applied in routes via decorator)
         app.extensions['limiter'] = limiter
     except ImportError:
-        pass   # flask-limiter not installed — skip silently
+        pass
 
     from app.routes import bp
     app.register_blueprint(bp)
 
-    # Stricter per-route rate limits (applied after blueprint so view functions exist)
     if 'limiter' in app.extensions:
         _lim = app.extensions['limiter']
         _lim.limit("5 per minute")(app.view_functions['main.api_login'])
