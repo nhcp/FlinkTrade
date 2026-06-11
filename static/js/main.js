@@ -120,8 +120,11 @@ document.addEventListener('DOMContentLoaded', () => {
   );
 });
 
-// Poll bot status every 5 seconds
-setInterval(updateBotStatus, 5000);
+// Expose on window so page-specific scripts can override it
+window.updateBotStatus = updateBotStatus;
+
+// Poll bot status every 5 seconds (closure ensures override is respected)
+setInterval(() => window.updateBotStatus(), 5000);
 updateBotStatus();
 
 // ── Trading mode badge ────────────────────────

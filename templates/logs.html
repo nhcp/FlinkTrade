@@ -121,6 +121,8 @@ window.updateBotStatus = async function() {
   } catch {}
 };
 
+// Sync page status immediately (main.js's initial call ran before this override was set up)
+window.updateBotStatus();
 refreshLogs();
 </script>
 {% endblock %}
