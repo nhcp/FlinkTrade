@@ -42,12 +42,15 @@ def create_app():
         _lim.limit("5 per minute")(app.view_functions['main.api_login'])
         _lim.limit("3 per hour")(app.view_functions['main.api_signup'])
 
-    # ── Security headers ─────────────────────────────────────────────────────
+    # ── Security + cache headers ──────────────────────────────────────────────
     @app.after_request
     def add_security_headers(response):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options']        = 'SAMEORIGIN'
         response.headers['X-XSS-Protection']       = '1; mode=block'
+        # Prevent Cloudflare from caching any Flask response (HTML, redirects, API)
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
         return response
 
     @app.context_processor
