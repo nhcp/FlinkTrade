@@ -75,13 +75,11 @@ BOT_INTERVAL_SECONDS = 30
 DATA_FILE            = "data/trades.json"
 LOG_FILE             = "data/bot.log"
 
-# ── Email ─────────────────────────────────────
-EMAIL_HOST                 = os.getenv("EMAIL_HOST", "smtp.live.com")
-EMAIL_PORT                 = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_USER                 = os.getenv("EMAIL_USER", "")
-EMAIL_PASS                 = os.getenv("EMAIL_PASS", "")
-APP_URL                    = os.getenv("APP_URL", "http://localhost:5000")
-EMAIL_VERIFICATION_REQUIRED = os.getenv("EMAIL_VERIFICATION_REQUIRED", "false").lower() == "true"
+# ── Email (Resend.com) ────────────────────────
+RESEND_API_KEY              = os.getenv("RESEND_API_KEY", "")
+EMAIL_FROM                  = os.getenv("EMAIL_FROM", "FlinkTrade <noreply@flinktrade.com>")
+APP_URL                     = os.getenv("APP_URL", "http://localhost:5000")
+EMAIL_VERIFICATION_REQUIRED = os.getenv("EMAIL_VERIFICATION_REQUIRED", "true").lower() == "true"
 
 # ── Backward-compat stubs (UI settings form still reads these) ────────────────
 USE_TESTNET    = True   # replaced by TRADING_MODE

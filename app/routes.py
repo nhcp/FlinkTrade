@@ -15,8 +15,9 @@ from app.profit_share import (
 )
 from app.backtester import run_backtest
 from app.auth import (create_user, verify_user, verify_email_token, new_verification_token,
-                      send_verification_email, setup_2fa, enable_2fa, disable_2fa, verify_2fa,
+                      get_user_by_email, setup_2fa, enable_2fa, disable_2fa, verify_2fa,
                       update_profile, change_password)
+from app.email import send_verification_email, send_welcome_email
 from app.crypto_keys import save_api_keys, get_api_keys, has_api_keys, delete_api_keys
 from app.contact import save_message, send_contact_email, init_contact_table
 init_contact_table()
@@ -78,7 +79,7 @@ def api_signup():
     if result['ok']:
         import config as _cfg
         if _cfg.EMAIL_VERIFICATION_REQUIRED:
-            send_verification_email(result['email'], result['token'])
+            send_verification_email(result['email'], result['token'], username)
             return jsonify({'ok': True, 'verify': True, 'email': result['email']})
         return jsonify({'ok': True, 'redirect': '/login'})
     return jsonify(result)
@@ -90,6 +91,10 @@ def verify_email(token):
         return render_template('verify_email.html', status='expired')
     if not result:
         return render_template('verify_email.html', status='invalid')
+    try:
+        send_welcome_email(result['email'], result.get('username', ''))
+    except Exception:
+        pass
     return render_template('verify_email.html', status='success', username=result.get('username', ''))
 
 @bp.route('/api/auth/resend-verification', methods=['POST'])
@@ -100,7 +105,9 @@ def api_resend_verification():
         return jsonify({'ok': False, 'error': 'Email required'})
     token = new_verification_token(email)
     if token:
-        send_verification_email(email, token)
+        u     = get_user_by_email(email)
+        uname = u['username'] if u else email
+        send_verification_email(email, token, uname)
     return jsonify({'ok': True, 'message': 'If that email exists and is unverified, a new link has been sent.'})
 
 @bp.route('/api/auth/login', methods=['POST'])

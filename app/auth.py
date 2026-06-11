@@ -1,7 +1,5 @@
-import sqlite3, os, secrets, smtplib
+import sqlite3, os, secrets
 from datetime import datetime, timedelta
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from werkzeug.security import generate_password_hash, check_password_hash
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -289,55 +287,9 @@ def verify_2fa(user_id: int, code: str) -> bool:
     return pyotp.TOTP(row[0]).verify(str(code), valid_window=1)
 
 
-def send_verification_email(to_email, token):
-    import config
-    verify_url = f"{config.APP_URL}/verify-email/{token}"
-
-    if not config.EMAIL_USER or not config.EMAIL_PASS:
-        print('\n' + '='*60)
-        print(f'[EMAIL] Verification link for {to_email}:')
-        print(verify_url)
-        print('='*60 + '\n')
-        return True
-
-    try:
-        msg = MIMEMultipart('alternative')
-        msg['Subject'] = 'Verify your FlinkTrade account'
-        msg['From']    = config.EMAIL_USER
-        msg['To']      = to_email
-
-        html = f"""<!DOCTYPE html>
-<html><body style="margin:0;padding:0;background:#030712;font-family:sans-serif;">
-<div style="max-width:480px;margin:40px auto;background:#111827;border:1px solid #1f2937;border-radius:16px;overflow:hidden;">
-  <div style="background:#22c55e;padding:24px 32px;">
-    <h1 style="margin:0;color:#000;font-size:22px;font-weight:800;">Flink<span style="color:#14532d;">Trade</span></h1>
-  </div>
-  <div style="padding:32px;">
-    <h2 style="color:#f9fafb;margin:0 0 12px;">Verify your email</h2>
-    <p style="color:#9ca3af;line-height:1.6;margin:0 0 28px;">
-      Click the button below to verify your email address and activate your account.
-      This link expires in <strong style="color:#f9fafb;">24 hours</strong>.
-    </p>
-    <a href="{verify_url}"
-       style="display:inline-block;background:#22c55e;color:#000;padding:14px 28px;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;">
-      Verify Email Address
-    </a>
-    <p style="color:#4b5563;font-size:12px;margin-top:28px;word-break:break-all;">
-      Or copy this link:<br/>{verify_url}
-    </p>
-  </div>
-</div>
-</body></html>"""
-
-        msg.attach(MIMEText(html, 'html'))
-
-        with smtplib.SMTP(config.EMAIL_HOST, config.EMAIL_PORT, timeout=10) as server:
-            server.starttls()
-            server.login(config.EMAIL_USER, config.EMAIL_PASS)
-            server.sendmail(config.EMAIL_USER, to_email, msg.as_string())
-        print(f'[Email] Verification sent to {to_email}')
-        return True
-    except Exception as e:
-        print(f'[Email] Failed to send to {to_email}: {e}')
-        print(f'[Email] Manual link: {verify_url}')
-        return False
+def get_user_by_email(email: str) -> dict | None:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    user = conn.execute('SELECT * FROM users WHERE email = ?', (email.strip().lower(),)).fetchone()
+    conn.close()
+    return dict(user) if user else None

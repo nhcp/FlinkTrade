@@ -22,6 +22,7 @@ from app.profit_share import (
     record_invoice, create_stripe_invoice, get_all_users_summary,
     ensure_billing_table, MIN_INVOICE_AMOUNT
 )
+from app.email import send_profit_share_invoice
 import config
 
 
@@ -88,6 +89,17 @@ def run():
                     _log(f"    Stripe error: {result['error']}")
                 else:
                     _log(f"    Stripe invoice created: {result.get('stripe_invoice_id')}")
+
+        # Send invoice email via Resend
+        try:
+            send_profit_share_invoice(
+                to=u['email'],
+                amount=amount,
+                month=period_label,
+                breakdown=inv,
+            )
+        except Exception as e:
+            _log(f"    Email error: {e}")
 
         invoiced_count += 1
 
