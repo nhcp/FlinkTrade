@@ -35,7 +35,11 @@ def login_required(f):
             if request.path.startswith('/api/'):
                 return jsonify({'error': 'Not authenticated'}), 401
             return redirect('/login')
-        return f(*args, **kwargs)
+        from flask import make_response
+        resp = make_response(f(*args, **kwargs))
+        resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        resp.headers['Pragma'] = 'no-cache'
+        return resp
     return decorated
 
 def current_user_id():
