@@ -887,6 +887,35 @@ def api_stats(symbol):
 def api_news():
     return jsonify(get_crypto_news(limit=8))
 
+
+# ── Strategy Lab ──────────────────────────────
+@bp.route('/strategy-lab')
+@login_required
+def strategy_lab_page():
+    return render_template('strategy_lab.html')
+
+@bp.route('/api/strategy-lab/stats')
+@login_required
+def api_strategy_lab_stats():
+    from app.strategy_lab import get_all_stats
+    return jsonify(get_all_stats())
+
+@bp.route('/api/strategy-lab/toggle/<int:strategy_id>', methods=['POST'])
+@login_required
+def api_strategy_lab_toggle(strategy_id):
+    from app.strategy_lab import toggle_strategy
+    result = toggle_strategy(strategy_id)
+    if result is None:
+        return jsonify({'ok': False, 'error': 'Strategy not found'}), 404
+    return jsonify({'ok': True, 'is_active': result})
+
+@bp.route('/api/strategy-lab/reset/<int:strategy_id>', methods=['POST'])
+@login_required
+def api_strategy_lab_reset(strategy_id):
+    from app.strategy_lab import reset_strategy
+    ok = reset_strategy(strategy_id)
+    return jsonify({'ok': ok})
+
 @bp.route('/api/markets')
 def api_markets():
     return jsonify(get_top_coins(100))

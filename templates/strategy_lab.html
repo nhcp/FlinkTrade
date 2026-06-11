@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="max-w-full">
+
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+    <div>
+      <h1 class="text-xl font-bold text-white">Strategy Lab</h1>
+      <p class="text-gray-500 text-sm mt-0.5">10 simultaneous paper strategies — each with a $10,000 balance</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="text-xs text-gray-600" id="lab-last-update">Updating…</span>
+      <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
+    </div>
+  </div>
+
+  <!-- Summary bar -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+    <div class="bg-gray-900 rounded-xl border border-gray-800 px-4 py-3">
+      <p class="text-xs text-gray-500 mb-1">Total Trades</p>
+      <p class="text-white text-lg font-bold" id="lab-total-trades">—</p>
+    </div>
+    <div class="bg-gray-900 rounded-xl border border-gray-800 px-4 py-3">
+      <p class="text-xs text-gray-500 mb-1">Combined P&L</p>
+      <p class="text-lg font-bold" id="lab-combined-pnl">—</p>
+    </div>
+    <div class="bg-gray-900 rounded-xl border border-gray-800 px-4 py-3">
+      <p class="text-xs text-gray-500 mb-1">Best Strategy</p>
+      <p class="text-green-400 text-sm font-semibold truncate" id="lab-best-strategy">—</p>
+    </div>
+    <div class="bg-gray-900 rounded-xl border border-gray-800 px-4 py-3">
+      <p class="text-xs text-gray-500 mb-1">Active Strategies</p>
+      <p class="text-white text-lg font-bold" id="lab-active-count">—</p>
+    </div>
+  </div>
+
+  <!-- Strategy table (desktop) -->
+  <div class="hidden lg:block bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b border-gray-800 text-gray-500 text-xs uppercase tracking-wide">
+          <th class="text-left px-4 py-3 w-6">#</th>
+          <th class="text-left px-4 py-3">Strategy</th>
+          <th class="text-left px-4 py-3">Coins</th>
+          <th class="text-right px-4 py-3">Trades</th>
+          <th class="text-right px-4 py-3">Win %</th>
+          <th class="text-right px-4 py-3">P&L</th>
+          <th class="text-right px-4 py-3">Balance</th>
+          <th class="text-right px-4 py-3">Best</th>
+          <th class="text-right px-4 py-3">Worst</th>
+          <th class="text-center px-4 py-3">Open</th>
+          <th class="text-center px-4 py-3">Status</th>
+          <th class="text-center px-4 py-3"></th>
+        </tr>
+      </thead>
+      <tbody id="lab-table-body">
+        <tr><td colspan="12" class="text-center py-10 text-gray-600">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Mobile cards -->
+  <div class="lg:hidden space-y-3" id="lab-cards">
+    <div class="text-center py-10 text-gray-600 text-sm">Loading…</div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const COIN_LABELS = {
+  'PI_XBTUSD': 'BTC',
+  'PI_ETHUSD': 'ETH',
+  'PI_SOLUSD': 'SOL',
+};
+
+function coinLabel(symbol) {
+  return COIN_LABELS[symbol] || symbol;
+}
+
+function pnlClass(val) {
+  if (val > 0) return 'text-green-400';
+  if (val < 0) return 'text-red-400';
+  return 'text-gray-400';
+}
+
+function fmtPnl(val) {
+  const sign = val >= 0 ? '+' : '';
+  return sign + '$' + val.toFixed(2);
+}
+
+function fmtWinRate(rate, trades) {
+  return trades === 0 ? '—' : rate.toFixed(1) + '%';
+}
+
+async function toggleStrategy(id, btn) {
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/strategy-lab/toggle/' + id, { method: 'POST' });
+    const d = await r.json();
+    if (d.ok) refreshStats();
+  } catch {}
+  btn.disabled = false;
+}
+
+async function resetStrategy(id) {
+  if (!confirm('Reset Strategy ' + id + ' to $10,000 starting balance? All trades will be cleared.')) return;
+  try {
+    await fetch('/api/strategy-lab/reset/' + id, { method: 'POST' });
+    refreshStats();
+  } catch {}
+}
+
+function renderTable(strategies) {
+  // Sort by P&L descending for the ranking
+  const sorted = [...strategies].sort((a, b) => b.total_pnl - a.total_pnl);
+  const bestId  = sorted.length ? sorted[0].id : null;
+
+  const tbody = document.getElementById('lab-table-body');
+  if (!tbody) return;
+
+  tbody.innerHTML = strategies.map((s, idx) => {
+    const isBest   = s.total_pnl > 0 && s.id === bestId;
+    const rowClass = isBest ? 'border-b border-gray-800/50 bg-green-950/20' : 'border-b border-gray-800/50 hover:bg-gray-800/30';
+    const coins    = s.coins.map(coinLabel).join(', ');
+    const winDash  = s.total_trades === 0 ? '—' : s.win_rate.toFixed(1) + '%';
+
+    return `<tr class="${rowClass} transition">
+      <td class="px-4 py-3 text-gray-600 font-mono text-xs">${s.id}</td>
+      <td class="px-4 py-3">
+        <p class="text-white font-semibold text-sm">${s.name}${isBest ? ' <span class="text-yellow-400 text-xs">★ Leading</span>' : ''}</p>
+        <p class="text-gray-600 text-xs mt-0.5 max-w-xs truncate">${s.desc}</p>
+      </td>
+      <td class="px-4 py-3 text-gray-400 text-xs">${coins}</td>
+      <td class="px-4 py-3 text-right text-white">${s.total_trades}</td>
+      <td class="px-4 py-3 text-right text-gray-300">${winDash}</td>
+      <td class="px-4 py-3 text-right font-semibold ${pnlClass(s.total_pnl)}">${fmtPnl(s.total_pnl)}</td>
+      <td class="px-4 py-3 text-right text-gray-300">$${s.balance.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+      <td class="px-4 py-3 text-right ${pnlClass(s.best_trade)}">${s.best_trade !== 0 ? fmtPnl(s.best_trade) : '—'}</td>
+      <td class="px-4 py-3 text-right ${pnlClass(s.worst_trade)}">${s.worst_trade !== 0 ? fmtPnl(s.worst_trade) : '—'}</td>
+      <td class="px-4 py-3 text-center">
+        <span class="text-xs ${s.open_count > 0 ? 'text-blue-400 font-semibold' : 'text-gray-600'}">${s.open_count > 0 ? s.open_count + ' open' : '—'}</span>
+      </td>
+      <td class="px-4 py-3 text-center">
+        <span class="text-xs px-2 py-0.5 rounded-full ${s.is_active ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-500'}">
+          ${s.is_active ? 'Active' : 'Paused'}
+        </span>
+      </td>
+      <td class="px-4 py-3 text-center">
+        <div class="flex items-center justify-center gap-1.5">
+          <button onclick="toggleStrategy(${s.id}, this)"
+            class="text-xs px-2.5 py-1 rounded-lg border transition
+              ${s.is_active
+                ? 'border-yellow-700/50 text-yellow-500 hover:bg-yellow-900/30'
+                : 'border-green-700/50 text-green-400 hover:bg-green-900/30'}">
+            ${s.is_active ? 'Pause' : 'Resume'}
+          </button>
+          <button onclick="resetStrategy(${s.id})"
+            class="text-xs px-2 py-1 rounded-lg border border-gray-700 text-gray-500 hover:text-red-400 hover:border-red-700/50 transition">
+            Reset
+          </button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderCards(strategies) {
+  const cards = document.getElementById('lab-cards');
+  if (!cards) return;
+  const bestPnl = Math.max(...strategies.map(s => s.total_pnl));
+
+  cards.innerHTML = strategies.map(s => {
+    const isBest = s.total_pnl > 0 && s.total_pnl === bestPnl;
+    const coins  = s.coins.map(coinLabel).join(' · ');
+    return `<div class="bg-gray-900 rounded-xl border ${isBest ? 'border-green-700/40' : 'border-gray-800'} p-4">
+      <div class="flex items-start justify-between mb-2">
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-gray-600 text-xs font-mono">#${s.id}</span>
+            <p class="text-white font-semibold text-sm">${s.name}</p>
+            ${isBest ? '<span class="text-yellow-400 text-xs">★</span>' : ''}
+          </div>
+          <p class="text-gray-600 text-xs mt-0.5">${coins}</p>
+        </div>
+        <span class="text-xs px-2 py-0.5 rounded-full ml-2 flex-shrink-0 ${s.is_active ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-500'}">
+          ${s.is_active ? 'Active' : 'Paused'}
+        </span>
+      </div>
+      <div class="grid grid-cols-3 gap-2 mt-3">
+        <div>
+          <p class="text-gray-600 text-xs">P&L</p>
+          <p class="font-semibold text-sm ${pnlClass(s.total_pnl)}">${fmtPnl(s.total_pnl)}</p>
+        </div>
+        <div>
+          <p class="text-gray-600 text-xs">Trades</p>
+          <p class="text-white text-sm">${s.total_trades}</p>
+        </div>
+        <div>
+          <p class="text-gray-600 text-xs">Win %</p>
+          <p class="text-gray-300 text-sm">${fmtWinRate(s.win_rate, s.total_trades)}</p>
+        </div>
+      </div>
+      <div class="flex gap-2 mt-3">
+        <button onclick="toggleStrategy(${s.id}, this)"
+          class="flex-1 text-xs py-1.5 rounded-lg border transition
+            ${s.is_active ? 'border-yellow-700/50 text-yellow-500' : 'border-green-700/50 text-green-400'}">
+          ${s.is_active ? 'Pause' : 'Resume'}
+        </button>
+        <button onclick="resetStrategy(${s.id})"
+          class="text-xs px-3 py-1.5 rounded-lg border border-gray-700 text-gray-500 hover:text-red-400 transition">
+          Reset
+        </button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateSummary(strategies) {
+  const totalTrades  = strategies.reduce((a, s) => a + s.total_trades, 0);
+  const combinedPnl  = strategies.reduce((a, s) => a + s.total_pnl, 0);
+  const activeCount  = strategies.filter(s => s.is_active).length;
+  const best         = [...strategies].sort((a, b) => b.total_pnl - a.total_pnl)[0];
+
+  const el = (id) => document.getElementById(id);
+  if (el('lab-total-trades'))  el('lab-total-trades').textContent  = totalTrades;
+  if (el('lab-active-count'))  el('lab-active-count').textContent  = activeCount + ' / 10';
+  if (el('lab-best-strategy')) el('lab-best-strategy').textContent = best && best.total_pnl > 0 ? best.name : '—';
+
+  const pnlEl = el('lab-combined-pnl');
+  if (pnlEl) {
+    pnlEl.textContent = fmtPnl(combinedPnl);
+    pnlEl.className   = 'text-lg font-bold ' + pnlClass(combinedPnl);
+  }
+
+  const upd = el('lab-last-update');
+  if (upd) upd.textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+async function refreshStats() {
+  try {
+    const data = await fetch('/api/strategy-lab/stats').then(r => r.json());
+    renderTable(data);
+    renderCards(data);
+    updateSummary(data);
+  } catch {}
+}
+
+refreshStats();
+setInterval(refreshStats, 30000);
+</script>
+{% endblock %}

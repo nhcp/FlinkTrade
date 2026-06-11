@@ -20,6 +20,7 @@ from app.trader import open_trade, close_trade, close_all_positions, check_stop_
 from app.risk_manager import can_trade
 from app.telegram import alert_bot_started, alert_bot_stopped, alert_risk_blocked, alert_daily_summary
 from app.risk_manager import get_daily_pnl
+from app.strategy_lab import run_tick as strategy_lab_tick
 import config
 import json
 
@@ -194,6 +195,12 @@ def run_bot():
                         _log(f"  ✅ Opened {side} trade (Version {ver}) | ATR: {atr}")
                     else:
                         _log(f"  {result['message']}")
+
+            # Run all 10 Strategy Lab strategies (paper only)
+            try:
+                strategy_lab_tick()
+            except Exception as e:
+                _log(f"[StratLab] tick error: {e}")
 
             _log(f"Sleeping {config.BOT_INTERVAL_SECONDS}s...")
             time.sleep(config.BOT_INTERVAL_SECONDS)
