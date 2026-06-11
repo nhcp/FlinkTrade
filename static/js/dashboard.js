@@ -63,14 +63,17 @@ async function loadChart() {
 
     chart.timeScale().fitContent();
   } catch (e) {
-    console.error('Chart load error:', e);
+    console.error('[Chart] load failed:', e);
   }
 }
 
 // ── Portfolio ─────────────────────────────────
 async function loadPortfolio() {
   try {
-    const p = await fetch('/api/portfolio').then(r => r.json());
+    const res = await fetch('/api/portfolio');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const p = await res.json();
+    if (p.error) throw new Error(p.error);
 
     document.getElementById('stat-balance').textContent = fmtPrice(p.balance);
 
@@ -79,9 +82,9 @@ async function loadPortfolio() {
     pnlEl.className   = 'stat-value ' + (p.total_pnl >= 0 ? 'text-green-400' : 'text-red-400');
 
     document.getElementById('stat-pnl-pct').textContent      = fmtPct(p.total_pnl_pct);
-    document.getElementById('stat-trades').textContent       = p.total_trades + ' trades';
-    document.getElementById('stat-winrate').textContent      = p.win_rate + '%';
-    document.getElementById('stat-wins-losses').textContent  = p.wins + ' W / ' + p.losses + ' L';
+    document.getElementById('stat-trades').textContent       = (p.total_trades || 0) + ' trades';
+    document.getElementById('stat-winrate').textContent      = (p.win_rate || 0) + '%';
+    document.getElementById('stat-wins-losses').textContent  = (p.wins || 0) + ' W / ' + (p.losses || 0) + ' L';
 
     // Open position panel
     if (p.open_position) {
@@ -129,7 +132,11 @@ async function loadPortfolio() {
     // Risk status (inline in portfolio response)
     if (p.risk) renderRiskStatus(p.risk);
 
-  } catch (e) {}
+  } catch (e) {
+    console.error('[Portfolio] load failed:', e);
+    const balEl = document.getElementById('stat-balance');
+    if (balEl && balEl.textContent === '$—') balEl.textContent = 'Unavailable';
+  }
 }
 
 // ── Trade countdown timer ─────────────────────
@@ -331,14 +338,16 @@ async function loadSignal() {
     const rsiEl = document.getElementById('signal-rsi');
     if (rsiEl && rules.rsi != null) rsiEl.textContent = parseFloat(rules.rsi).toFixed(1);
 
-  } catch (e) {}
+  } catch (e) { console.error('[Signal] load failed:', e); }
 }
 
 // ── 24h stats ─────────────────────────────────
 async function loadStats() {
   try {
-    const s = await fetch(`/api/stats/${currentCoin}`).then(r => r.json());
-    if (!s) return;
+    const res = await fetch(`/api/stats/${currentCoin}`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const s = await res.json();
+    if (!s || s.error) throw new Error(s?.error || 'No data');
 
     document.getElementById('live-price').textContent = fmtPrice(s.price);
 
@@ -350,16 +359,33 @@ async function loadStats() {
     document.getElementById('price-high').textContent = fmtPrice(s.high_24h);
     document.getElementById('price-low').textContent  = fmtPrice(s.low_24h);
     document.getElementById('price-vol').textContent  = parseFloat(s.volume_24h).toLocaleString(undefined, { maximumFractionDigits: 0 });
-  } catch (e) {}
+
+    // Auto-fill trade price if user hasn't typed in it
+    const priceInput = document.getElementById('trade-price');
+    if (priceInput && !priceInput.dataset.userEdited && s.price) {
+      priceInput.value = parseFloat(s.price).toFixed(2);
+    }
+  } catch (e) {
+    console.error('[Stats] load failed:', e);
+    const priceEl = document.getElementById('live-price');
+    if (priceEl && priceEl.textContent === '$—') priceEl.textContent = 'Offline';
+  }
 }
 
 // ── Fear & Greed ──────────────────────────────
 async function loadFearGreed() {
   try {
-    const fg = await fetch('/api/fear-greed').then(r => r.json());
+    const res = await fetch('/api/fear-greed');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const fg = await res.json();
+    if (!fg || fg.error) throw new Error(fg?.error || 'No data');
     document.getElementById('stat-fg-value').textContent = fg.value;
     document.getElementById('stat-fg-label').textContent = fg.label;
-  } catch (e) {}
+  } catch (e) {
+    console.error('[FearGreed] load failed:', e);
+    document.getElementById('stat-fg-value').textContent = 'N/A';
+    document.getElementById('stat-fg-label').textContent = 'Unavailable';
+  }
 }
 
 // ── News feed ─────────────────────────────────
@@ -407,7 +433,9 @@ async function loadRecentTrades() {
         <span class="font-semibold text-xs ${c}">${t.pnl >= 0 ? '+' : ''}$${t.pnl.toFixed(2)}</span>
       </div>`;
     }).join('');
-  } catch (e) {}
+  } catch (e) {
+    console.error('[Trades] load failed:', e);
+  }
 }
 
 // ── Manual trade ──────────────────────────────
@@ -459,7 +487,10 @@ async function resetAccount() {
 // ── ML Model Info ─────────────────────────────
 async function loadMLInfo() {
   try {
-    const info = await fetch('/api/ml-info').then(r => r.json());
+    const res = await fetch('/api/ml-info');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const info = await res.json();
+
     const nameEl    = document.getElementById('ml-model-name');
     const accEl     = document.getElementById('ml-model-acc');
     const samplesEl = document.getElementById('ml-model-samples');
@@ -472,7 +503,11 @@ async function loadMLInfo() {
       statusEl.textContent = info.loaded ? 'Loaded' : 'Not loaded';
       statusEl.className   = 'font-semibold ' + (info.loaded ? 'text-green-400' : 'text-red-400');
     }
-  } catch (e) {}
+  } catch (e) {
+    console.error('[MLInfo] load failed:', e);
+    const statusEl = document.getElementById('ml-model-status');
+    if (statusEl) { statusEl.textContent = 'Unavailable'; statusEl.className = 'font-semibold text-gray-500'; }
+  }
 }
 
 // ── Coin / TF change hooks ────────────────────
