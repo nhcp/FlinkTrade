@@ -142,7 +142,7 @@
         document.getElementById('form-card').classList.add('hidden');
         document.getElementById('verify-card').classList.remove('hidden');
       } else if (r.ok) {
-        window.location.href = '/';
+        window.location.href = r.redirect || '/login';
       } else {
         showError(r.error || 'Signup failed');
         btn.disabled    = false;
