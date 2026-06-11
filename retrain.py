@@ -77,17 +77,17 @@ def fetch_and_accumulate() -> pd.DataFrame:
     Kraken caps each response at ~2000 candles (~7 days of 5m data),
     so we make FETCH_DAYS/CHUNK_DAYS sequential requests with from/to params.
     """
-    now_ms   = int(datetime.now(timezone.utc).timestamp() * 1000)
-    start_ms = int((datetime.now(timezone.utc) - timedelta(days=FETCH_DAYS)).timestamp() * 1000)
-    chunk_ms = CHUNK_DAYS * 24 * 60 * 60 * 1000
+    now_s   = int(datetime.now(timezone.utc).timestamp())
+    start_s = int((datetime.now(timezone.utc) - timedelta(days=FETCH_DAYS)).timestamp())
+    chunk_s = CHUNK_DAYS * 24 * 60 * 60   # seconds
 
     log.info(f"Fetching {FETCH_DAYS} days of {SYMBOL} 5m candles "
              f"in {FETCH_DAYS // CHUNK_DAYS} chunks…")
 
     all_frames = []
-    t = start_ms
-    while t < now_ms:
-        t_end = min(t + chunk_ms, now_ms)
+    t = start_s
+    while t < now_s - 60:   # stop when within 1 min of now
+        t_end = min(t + chunk_s, now_s)
         try:
             r = _requests.get(
                 f"{CHARTS_URL}/{SYMBOL}/5m",
