@@ -21,7 +21,7 @@ function setTimeframe(tf) {
 
 // ── Logout ────────────────────────────────────
 async function logout() {
-  await fetch('/api/auth/logout', { method: 'POST' });
+  try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
   window.location.href = '/login';
 }
 
