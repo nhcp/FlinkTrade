@@ -16,7 +16,7 @@
   <div id="sidebar-overlay" class="fixed inset-0 bg-black/60 z-20 hidden lg:hidden" onclick="closeSidebar()"></div>
 
   <!-- ── Sidebar ───────────────────────────── -->
-  <aside id="sidebar" class="sidebar w-60 bg-gray-900 border-r border-gray-800 flex flex-col fixed h-full z-30">
+  <aside id="sidebar" class="sidebar w-60 bg-gray-900 border-r border-gray-800 flex flex-col fixed h-full z-30{% if request.path.startswith('/admin') %} !hidden{% endif %}">
     <!-- Logo -->
     <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
       <div class="flex items-center gap-3">
@@ -111,7 +111,7 @@
   </aside>
 
   <!-- ── Main content ───────────────────────── -->
-  <main class="main-content lg:ml-60 flex-1 flex flex-col min-h-screen">
+  <main class="main-content {% if not request.path.startswith('/admin') %}lg:ml-60{% endif %} flex-1 flex flex-col min-h-screen">
     <!-- Top bar -->
     <header class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
       <!-- Mobile menu button -->
@@ -146,7 +146,7 @@
   </main>
 
   <!-- Risk disclaimer footer -->
-  <footer class="lg:ml-60 border-t border-gray-800/50 py-3 px-6 mt-2 mb-16 lg:mb-0">
+  <footer class="{% if not request.path.startswith('/admin') %}lg:ml-60{% endif %} border-t border-gray-800/50 py-3 px-6 mt-2 mb-16 lg:mb-0">
     <p class="text-xs text-gray-700 text-center">
       Trading involves risk of loss. Past performance is not indicative of future results. &nbsp;·&nbsp;
       <a href="/legal/terms"   class="hover:text-gray-500 transition">Terms</a> &nbsp;·&nbsp;
