@@ -1,3 +1,4 @@
+console.log('[FlinkTrade] dashboard.js v5 loaded');
 // ── Chart setup ───────────────────────────────
 let chart, candleSeries, volumeSeries;
 
@@ -135,7 +136,7 @@ async function loadPortfolio() {
   } catch (e) {
     console.error('[Portfolio] load failed:', e);
     const balEl = document.getElementById('stat-balance');
-    if (balEl && balEl.textContent === '$—') balEl.textContent = 'Unavailable';
+    if (balEl) balEl.textContent = 'ERR:' + (e.message || 'fail').slice(0, 20);
   }
 }
 
@@ -368,7 +369,7 @@ async function loadStats() {
   } catch (e) {
     console.error('[Stats] load failed:', e);
     const priceEl = document.getElementById('live-price');
-    if (priceEl && priceEl.textContent === '$—') priceEl.textContent = 'Offline';
+    if (priceEl) priceEl.textContent = 'ERR:' + (e.message || 'fail').slice(0, 20);
   }
 }
 
