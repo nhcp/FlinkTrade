@@ -20,9 +20,8 @@ function setTimeframe(tf) {
 }
 
 // ── Logout ────────────────────────────────────
-async function logout() {
-  try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
-  window.location.href = '/login';
+function logout() {
+  window.location.href = '/logout';
 }
 
 // ── Mobile sidebar ────────────────────────────

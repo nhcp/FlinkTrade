@@ -128,6 +128,11 @@ def api_logout():
     session.clear()
     return jsonify({'ok': True})
 
+@bp.route('/logout')
+def logout_page():
+    session.clear()
+    return redirect('/login')
+
 
 # ── 2FA routes ────────────────────────────────
 @bp.route('/2fa-verify')
