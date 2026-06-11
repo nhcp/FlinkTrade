@@ -515,7 +515,7 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
     s_state['positions'][pos_key] = trade
     try:
         from app.notifications import push as _push
-        coin = symbol.replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
+        coin  = symbol.replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
         sname = next((d['name'] for d in STRATEGY_DEFS if d['id'] == strategy_id), f'Strategy {strategy_id}')
         _push(
             title=f"{'Long' if side == 'BUY' else 'Short'} opened: {coin}",
@@ -523,6 +523,8 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
             type_='trade_open',
             link=f'/strategy-lab/{strategy_id}'
         )
+        from app.telegram import alert_strategy_trade_opened
+        alert_strategy_trade_opened(trade, sname)
     except Exception:
         pass
 
@@ -549,6 +551,8 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
             _push(title=f"+${pnl:.2f} — {coin} closed", body=sname, type_='trade_win',  link=f'/strategy-lab/{sid}')
         else:
             _push(title=f"-${abs(pnl):.2f} — {coin} closed", body=sname, type_='trade_loss', link=f'/strategy-lab/{sid}')
+        from app.telegram import alert_strategy_trade_closed
+        alert_strategy_trade_closed(closed, sname, s_state['balance'])
     except Exception:
         pass
 

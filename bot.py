@@ -18,7 +18,7 @@ from app.fetcher import get_current_price, compute_atr
 from app.signals import get_combined_signal
 from app.trader import open_trade, close_trade, close_all_positions, check_stop_loss_take_profit, update_trailing_stop, get_portfolio, _log
 from app.risk_manager import can_trade
-from app.telegram import alert_bot_started, alert_bot_stopped, alert_risk_blocked, alert_daily_summary
+from app.telegram import alert_bot_started, alert_bot_stopped, alert_risk_blocked, alert_daily_summary, alert_strategy_daily_summary
 from app.risk_manager import get_daily_pnl
 from app.strategy_lab import run_tick as strategy_lab_tick
 import config
@@ -109,6 +109,11 @@ def run_bot():
                     'win_rate':   p['win_rate'],
                     'daily_pnl':  get_daily_pnl(),
                 })
+                try:
+                    from app.strategy_lab import get_all_stats
+                    alert_strategy_daily_summary(get_all_stats())
+                except Exception:
+                    pass
                 daily_summary_sent = True
 
             # ── End-of-day: close all open positions ──

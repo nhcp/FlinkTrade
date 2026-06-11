@@ -174,3 +174,76 @@ def alert_daily_summary(stats: dict):
         f"Trades:    {stats.get('wins', 0)}W / {stats.get('losses', 0)}L "
         f"({stats.get('win_rate', 0)}% win rate)"
     )
+
+
+# ── Strategy Lab alerts ───────────────────────────────────────────────────────
+
+def alert_strategy_trade_opened(trade: dict, strategy_name: str):
+    """Alert when Strategy Lab opens a position."""
+    side    = trade.get('side', '?')
+    emoji   = '📈' if side == 'BUY' else '📉'
+    direct  = 'LONG' if side == 'BUY' else 'SHORT'
+    symbol  = trade.get('symbol', '?').replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
+    entry   = trade.get('entry_price', 0)
+    sl      = trade.get('stop_loss', 0)
+    tp      = trade.get('take_profit', 0)
+    send(
+        f"{emoji} <b>Lab: Position Opened</b>\n"
+        "━━━━━━━━━━━━━━━━\n"
+        f"Strategy: {strategy_name}\n"
+        f"Pair:     {symbol}\n"
+        f"Side:     {direct}\n"
+        f"Entry:    ${_fmt(entry)}\n"
+        f"Stop:     ${_fmt(sl)}\n"
+        f"Target:   ${_fmt(tp)}"
+    )
+
+
+def alert_strategy_trade_closed(trade: dict, strategy_name: str, balance: float):
+    """Alert when Strategy Lab closes a position."""
+    pnl    = trade.get('pnl', 0)
+    symbol = trade.get('symbol', '?').replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
+    reason = trade.get('close_reason', '?').replace('_', ' ')
+    dur    = _dur(trade.get('entry_time', ''))
+    if pnl > 0:
+        emoji   = '✅'
+        pnl_str = f"+${_fmt(pnl)}"
+    elif pnl < 0:
+        emoji   = '❌'
+        pnl_str = f"-${_fmt(abs(pnl))}"
+    else:
+        emoji   = '➖'
+        pnl_str = "$0.00"
+    send(
+        f"{emoji} <b>Lab: Position Closed</b>  [{reason}]\n"
+        "━━━━━━━━━━━━━━━━\n"
+        f"Strategy: {strategy_name}\n"
+        f"Pair:     {symbol}\n"
+        f"P&L:      {pnl_str}\n"
+        f"Duration: {dur}\n"
+        f"Balance:  ${_fmt(balance)}"
+    )
+
+
+def alert_strategy_daily_summary(strategies: list):
+    """Daily digest of all 10 strategy lab results."""
+    if not strategies:
+        return
+    total_pnl = sum(s.get('total_pnl', 0) for s in strategies)
+    active    = sum(1 for s in strategies if s.get('is_active'))
+    best      = max(strategies, key=lambda s: s.get('total_pnl', 0))
+    emoji     = '📈' if total_pnl >= 0 else '📉'
+
+    lines = [
+        f"{emoji} <b>Strategy Lab Daily</b>",
+        "━━━━━━━━━━━━━━━━",
+        f"Combined P&L: {'+' if total_pnl >= 0 else ''}{_fmt(total_pnl)}",
+        f"Active:       {active}/10",
+        f"Best:         {best.get('name','?')} (${_fmt(best.get('total_pnl',0))})",
+        "━━━━━━━━━━━━━━━━",
+    ]
+    for s in sorted(strategies, key=lambda x: -x.get('total_pnl', 0)):
+        pnl  = s.get('total_pnl', 0)
+        mark = '▲' if pnl >= 0 else '▼'
+        lines.append(f"{mark} {s.get('name','?'):22s}  {('+' if pnl >= 0 else '')}{_fmt(pnl)}")
+    send('\n'.join(lines))
