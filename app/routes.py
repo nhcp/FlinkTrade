@@ -886,6 +886,12 @@ def api_news():
 def strategy_lab_page():
     return render_template('strategy_lab.html')
 
+@bp.route('/api/strategy-lab/public-stats')
+def api_strategy_lab_public_stats():
+    """Public — aggregate only, used on /performance page."""
+    from app.strategy_lab import get_all_stats
+    return jsonify(get_all_stats())
+
 @bp.route('/api/strategy-lab/stats')
 @login_required
 def api_strategy_lab_stats():
