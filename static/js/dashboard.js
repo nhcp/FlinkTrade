@@ -1,55 +1,72 @@
-console.log('[FlinkTrade] dashboard.js v6 loaded');
+console.log('[FlinkTrade] dashboard.js v7 loaded');
 // ── Chart setup ───────────────────────────────
 let chart, candleSeries, volumeSeries;
 
 function initChart() {
   const container = document.getElementById('chart');
+  if (!container) return;
 
-  // Use requestAnimationFrame so layout is fully painted before we measure width
   requestAnimationFrame(() => {
-    const w = container.offsetWidth || container.parentElement?.offsetWidth || 900;
+    try {
+      if (typeof LightweightCharts === 'undefined') {
+        container.innerHTML = '<p class="text-gray-500 text-sm text-center py-20">Chart library unavailable — reload the page</p>';
+        return;
+      }
+      const w = container.offsetWidth || container.parentElement?.offsetWidth || 900;
 
-    chart = LightweightCharts.createChart(container, {
-      layout:     { background: { color: '#111827' }, textColor: '#9ca3af' },
-      grid:       { vertLines: { color: '#1f2937' }, horzLines: { color: '#1f2937' } },
-      crosshair:  { mode: LightweightCharts.CrosshairMode.Normal },
-      rightPriceScale: { borderColor: '#1f2937' },
-      timeScale:  { borderColor: '#1f2937', timeVisible: true, secondsVisible: false },
-      width:  w,
-      height: 400,
-    });
+      chart = LightweightCharts.createChart(container, {
+        layout:     { background: { color: '#111827' }, textColor: '#9ca3af' },
+        grid:       { vertLines: { color: '#1f2937' }, horzLines: { color: '#1f2937' } },
+        crosshair:  { mode: LightweightCharts.CrosshairMode.Normal },
+        rightPriceScale: { borderColor: '#1f2937' },
+        timeScale:  { borderColor: '#1f2937', timeVisible: true, secondsVisible: false },
+        width:  w,
+        height: 400,
+      });
 
-    window.addEventListener('resize', () => {
-      const newW = container.offsetWidth || 900;
-      if (chart) chart.applyOptions({ width: newW });
-    });
+      window.addEventListener('resize', () => {
+        const newW = container.offsetWidth || 900;
+        if (chart) chart.applyOptions({ width: newW });
+      });
 
-    candleSeries = chart.addCandlestickSeries({
-      upColor:         '#22c55e',
-      downColor:       '#ef4444',
-      borderUpColor:   '#22c55e',
-      borderDownColor: '#ef4444',
-      wickUpColor:     '#22c55e',
-      wickDownColor:   '#ef4444',
-    });
+      candleSeries = chart.addCandlestickSeries({
+        upColor:         '#22c55e',
+        downColor:       '#ef4444',
+        borderUpColor:   '#22c55e',
+        borderDownColor: '#ef4444',
+        wickUpColor:     '#22c55e',
+        wickDownColor:   '#ef4444',
+      });
 
-    volumeSeries = chart.addHistogramSeries({
-      priceFormat:  { type: 'volume' },
-      priceScaleId: 'vol',
-      scaleMargins: { top: 0.85, bottom: 0 },
-    });
+      volumeSeries = chart.addHistogramSeries({
+        priceFormat:  { type: 'volume' },
+        priceScaleId: 'vol',
+        scaleMargins: { top: 0.85, bottom: 0 },
+      });
 
-    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+      chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
 
-    // Load chart data after chart is created
-    loadChart();
+      loadChart();
+    } catch (e) {
+      console.error('[Chart] init failed:', e);
+      container.innerHTML = '<p class="text-gray-500 text-sm text-center py-20">Chart unavailable</p>';
+    }
   });
 }
 
 async function loadChart() {
   if (!candleSeries) return;
   try {
-    const data = await fetch(`/api/candles?symbol=${currentCoin}&interval=${currentTimeframe}`).then(r => r.json());
+    let data;
+    // Use server-embedded candles on first 5m load to avoid an extra authenticated request
+    if (window._INIT_CANDLES && window._INIT_CANDLES.length && currentTimeframe === '5m') {
+      data = window._INIT_CANDLES;
+      window._INIT_CANDLES = null;
+    } else {
+      const res = await fetch(`/api/candles?symbol=${currentCoin}&interval=${currentTimeframe}`);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      data = await res.json();
+    }
     if (!data || data.error || !data.length) return;
 
     candleSeries.setData(data.map(c => ({

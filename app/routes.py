@@ -131,7 +131,7 @@ def api_logout():
 @bp.route('/logout')
 def logout_page():
     session.clear()
-    return redirect('/login')
+    return redirect('/')
 
 @bp.route('/api/session-check')
 def session_check():
@@ -431,6 +431,22 @@ def dashboard():
     try:    sig   = get_combined_signal(coin)
     except: sig   = {}
 
+    # Candle data embedded in page so chart renders without an API call
+    try:
+        import json as _json
+        _df = get_candles(coin, interval='5m', limit=250)
+        if _df is not None and not _df.empty:
+            candles_json = _json.dumps([{
+                'time': int(r['time'].timestamp()),
+                'open': float(r['open']), 'high': float(r['high']),
+                'low':  float(r['low']),  'close': float(r['close']),
+                'volume': float(r['volume']),
+            } for _, r in _df.iterrows()])
+        else:
+            candles_json = '[]'
+    except Exception:
+        candles_json = '[]'
+
     pnl_f  = float(port.get('total_pnl')  or 0)
     dp_f   = float(risk.get('daily_pnl')  or 0)
     wp_f   = float(risk.get('weekly_pnl') or 0)
@@ -494,7 +510,7 @@ def dashboard():
         ml_status     = 'Loaded' if (mlm and mlm.get('loaded')) else 'Not loaded',
         ml_status_cls = 'text-green-400' if (mlm and mlm.get('loaded')) else 'text-red-400',
     )
-    return render_template('index.html', sv=sv)
+    return render_template('index.html', sv=sv, candles_json=candles_json)
 
 @bp.route('/portfolio')
 @login_required
