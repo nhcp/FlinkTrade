@@ -46,7 +46,7 @@ for d in [DATA_DIR, LOGS_DIR]:
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 SYMBOL          = config.KRAKEN_SYMBOL
-THREE_MONTHS    = timedelta(days=90)
+FOUR_WEEKS      = timedelta(days=28)   # 28d × 24h × 12 candles/h ≈ 8,064 candles
 MIN_SAMPLES     = 200     # refuse to train below this
 MIN_ACCURACY    = 0.55    # refuse to save model below this
 LABEL_THRESHOLD = 0.005   # 0.5% price move to trigger BUY / SELL label
@@ -69,12 +69,11 @@ INV_LABEL = {0: -1, 1: 0, 2: 1}   # for decoding predictions
 
 def fetch_and_accumulate() -> pd.DataFrame:
     """
-    Fetch the latest batch of 5m candles from Kraken and merge with
-    any previously saved candles.  Keeps a rolling 3-month window.
-    Each run adds ~7 days; after ~13 weekly runs you have 3 months.
+    Fetch 28 days of 5m candles from Kraken in one shot.
+    28d × 24h × 12 candles/h = 8,064 candles; limit=8500 gives headroom.
     """
-    log.info(f"Fetching latest {SYMBOL} 5m candles from Kraken…")
-    latest = get_candles(SYMBOL, "5m", 2000)
+    log.info(f"Fetching 28 days of {SYMBOL} 5m candles from Kraken (limit=8500)…")
+    latest = get_candles(SYMBOL, "5m", 8500)
 
     if latest is None or latest.empty:
         log.warning("Kraken returned no candles — using cached data only.")
@@ -83,7 +82,7 @@ def fetch_and_accumulate() -> pd.DataFrame:
         log.info(f"  Got {len(latest)} fresh candles "
                  f"({latest['time'].iloc[0]} → {latest['time'].iloc[-1]})")
 
-    # Load existing cache
+    # Load existing cache (keep as fallback if Kraken is down)
     if os.path.exists(DATA_CACHE):
         cached = pd.read_pickle(DATA_CACHE)
         log.info(f"  Loaded {len(cached)} cached candles from disk.")
@@ -98,8 +97,8 @@ def fetch_and_accumulate() -> pd.DataFrame:
           .reset_index(drop=True)
     )
 
-    # Keep last 3 months only
-    cutoff = pd.Timestamp(datetime.now(timezone.utc) - THREE_MONTHS)
+    # Keep last 28 days only
+    cutoff = pd.Timestamp(datetime.now(timezone.utc) - FOUR_WEEKS)
     if combined["time"].dt.tz is None:
         cutoff = cutoff.tz_localize(None)
     combined = combined[combined["time"] >= cutoff].reset_index(drop=True)
