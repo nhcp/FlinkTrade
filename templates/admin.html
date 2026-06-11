@@ -1,91 +1,204 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="p-6 max-w-7xl mx-auto">
 
-  <h1 class="text-2xl font-bold text-white mb-6">Admin Dashboard</h1>
+<!-- Break out of base padding to create full-height sidebar layout -->
+<div class="-m-3 sm:-m-6 -mb-20 lg:-mb-6 flex" style="min-height:calc(100vh - 65px)">
 
-  <!-- Stats row -->
-  <div id="admin-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">Total Users</div>
-      <div id="stat-users" class="text-3xl font-bold text-white">—</div>
-    </div>
-    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">Platform PnL</div>
-      <div id="stat-pnl" class="text-3xl font-bold text-white">—</div>
-    </div>
-    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">IB Total Clicks</div>
-      <div id="stat-ib-clicks" class="text-3xl font-bold text-blue-400">—</div>
-    </div>
-    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">IB Unique Users</div>
-      <div id="stat-ib-users" class="text-3xl font-bold text-purple-400">—</div>
-    </div>
-  </div>
+  <!-- ── Admin Sidebar ─────────────────────────────────────────── -->
+  <aside id="admin-sidebar"
+         class="hidden lg:flex w-48 flex-shrink-0 bg-gray-950 border-r border-gray-800 flex-col sticky top-[65px] self-start"
+         style="height:calc(100vh - 65px); overflow-y:auto;">
 
-  <!-- Backup Status -->
-  <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-semibold text-white">Database Backups</h2>
-      <span id="backup-dir" class="text-xs text-gray-600 font-mono">/home/deploy/backups</span>
-    </div>
-    <div class="grid grid-cols-3 gap-4" id="backup-stats">
-      <div>
-        <p class="text-xs text-gray-500 mb-1">Last Backup</p>
-        <p class="text-white font-semibold text-sm" id="backup-last">—</p>
-      </div>
-      <div>
-        <p class="text-xs text-gray-500 mb-1">Backups Stored</p>
-        <p class="text-white font-semibold text-sm" id="backup-count">—</p>
-      </div>
-      <div>
-        <p class="text-xs text-gray-500 mb-1">Total Size</p>
-        <p class="text-white font-semibold text-sm" id="backup-size">—</p>
+    <!-- Logo -->
+    <div class="px-4 py-4 border-b border-gray-800">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 bg-green-600 rounded-lg flex items-center justify-center text-black font-bold text-sm flex-shrink-0">FT</div>
+        <div class="leading-tight">
+          <div class="text-white font-bold text-sm">FlinkTrade</div>
+          <div class="text-green-400 text-xs">Admin</div>
+        </div>
       </div>
     </div>
-  </div>
 
-  <!-- IB Referral Panel -->
-  <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
-    <div class="flex items-center justify-between mb-4">
-      <h2 class="font-semibold text-white">IC Markets IB Referrals</h2>
-      <span class="text-xs text-gray-500" id="ib-referral-url">—</span>
-    </div>
-    <div id="ib-recent" class="overflow-x-auto">
-      <p class="text-gray-600 text-sm">Loading...</p>
-    </div>
-  </div>
+    <!-- Nav -->
+    <nav class="flex-1 py-3 px-2 space-y-0.5 text-sm">
 
-  <!-- Users table -->
-  <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
-    <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
-      <h2 class="font-semibold text-white">Users</h2>
-      <input id="user-search" type="text" placeholder="Search…"
-             class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white w-48"
-             oninput="filterUsers(this.value)">
-    </div>
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="bg-gray-800/50 text-gray-400 text-xs uppercase">
-          <tr>
-            <th class="px-4 py-3 text-left">User</th>
-            <th class="px-4 py-3 text-left">Plan</th>
-            <th class="px-4 py-3 text-right">Balance</th>
-            <th class="px-4 py-3 text-right">Total PnL</th>
-            <th class="px-4 py-3 text-right">Trades</th>
-            <th class="px-4 py-3 text-left">Joined</th>
-            <th class="px-4 py-3 text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody id="users-table" class="divide-y divide-gray-800"></tbody>
-      </table>
-    </div>
-  </div>
+      <a href="#section-dashboard" onclick="adminSetActive(this)" data-section="section-dashboard"
+         class="admin-nav flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+        </svg>
+        Dashboard
+      </a>
 
-</div>
+      <a href="#section-users" onclick="adminSetActive(this)" data-section="section-users"
+         class="admin-nav flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
+        </svg>
+        Users
+      </a>
 
-<!-- Upgrade modal -->
+      <a href="/billing"
+         class="admin-nav flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2zM10 8.5a.5.5 0 11-1 0 .5.5 0 011 0zm5 5a.5.5 0 11-1 0 .5.5 0 011 0z"/>
+        </svg>
+        Billing
+      </a>
+
+      <a href="/strategy-lab"
+         class="admin-nav flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+        </svg>
+        Strategy Lab
+      </a>
+
+      <a href="/logs"
+         class="admin-nav flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+        </svg>
+        Bot Status
+      </a>
+
+      <a href="#section-ib" onclick="adminSetActive(this)" data-section="section-ib"
+         class="admin-nav flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+        </svg>
+        IB Referrals
+      </a>
+
+      <a href="#section-backups" onclick="adminSetActive(this)" data-section="section-backups"
+         class="admin-nav flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582 4 8 4"/>
+        </svg>
+        Backups
+      </a>
+
+      <div class="border-t border-gray-800 mt-2 pt-2">
+        <a href="/dashboard"
+           class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-500 hover:text-white hover:bg-gray-800 transition-colors">
+          <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+          </svg>
+          Back to App
+        </a>
+      </div>
+
+    </nav>
+  </aside>
+
+  <!-- ── Main Content ──────────────────────────────────────────── -->
+  <div class="flex-1 min-w-0 p-4 sm:p-6 pb-20 lg:pb-6 overflow-x-hidden">
+
+    <!-- Mobile admin nav toggle -->
+    <div class="lg:hidden flex items-center gap-3 mb-4">
+      <button onclick="toggleAdminSidebar()"
+              class="flex items-center gap-2 text-sm text-gray-400 hover:text-white bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-lg transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+        Admin Menu
+      </button>
+      <h1 class="text-lg font-bold text-white">Admin Dashboard</h1>
+    </div>
+
+    <h1 class="hidden lg:block text-2xl font-bold text-white mb-6">Admin Dashboard</h1>
+
+    <!-- Stats row -->
+    <div id="section-dashboard" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">Total Users</div>
+        <div id="stat-users" class="text-3xl font-bold text-white">—</div>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">Platform PnL</div>
+        <div id="stat-pnl" class="text-3xl font-bold text-white">—</div>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">IB Total Clicks</div>
+        <div id="stat-ib-clicks" class="text-3xl font-bold text-blue-400">—</div>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">IB Unique Users</div>
+        <div id="stat-ib-users" class="text-3xl font-bold text-purple-400">—</div>
+      </div>
+    </div>
+
+    <!-- Backup Status -->
+    <div id="section-backups" class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-semibold text-white">Database Backups</h2>
+        <span id="backup-dir" class="text-xs text-gray-600 font-mono">/home/deploy/backups</span>
+      </div>
+      <div class="grid grid-cols-3 gap-4">
+        <div>
+          <p class="text-xs text-gray-500 mb-1">Last Backup</p>
+          <p class="text-white font-semibold text-sm" id="backup-last">—</p>
+        </div>
+        <div>
+          <p class="text-xs text-gray-500 mb-1">Backups Stored</p>
+          <p class="text-white font-semibold text-sm" id="backup-count">—</p>
+        </div>
+        <div>
+          <p class="text-xs text-gray-500 mb-1">Total Size</p>
+          <p class="text-white font-semibold text-sm" id="backup-size">—</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- IB Referral Panel -->
+    <div id="section-ib" class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-white">IC Markets IB Referrals</h2>
+        <span class="text-xs text-gray-500" id="ib-referral-url">—</span>
+      </div>
+      <div id="ib-recent" class="overflow-x-auto">
+        <p class="text-gray-600 text-sm">Loading...</p>
+      </div>
+    </div>
+
+    <!-- Users table -->
+    <div id="section-users" class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+        <h2 class="font-semibold text-white">Users</h2>
+        <input id="user-search" type="text" placeholder="Search…"
+               class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white w-48"
+               oninput="filterUsers(this.value)">
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800/50 text-gray-400 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3 text-left">User</th>
+              <th class="px-4 py-3 text-left">Plan</th>
+              <th class="px-4 py-3 text-right">Balance</th>
+              <th class="px-4 py-3 text-right">Total PnL</th>
+              <th class="px-4 py-3 text-right">Trades</th>
+              <th class="px-4 py-3 text-left">Joined</th>
+              <th class="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="users-table" class="divide-y divide-gray-800"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- end main content -->
+</div><!-- end flex layout -->
+
+<!-- Upgrade modal (unchanged) -->
 <div id="upgrade-modal" class="fixed inset-0 bg-black/70 z-50 hidden flex items-center justify-center">
   <div class="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-md">
     <h3 class="text-lg font-semibold text-white mb-4">Change Plan</h3>
@@ -122,6 +235,56 @@
 <script>
 let allUsers = [];
 
+// ── Admin sidebar active state ────────────────────────────────
+function adminSetActive(el) {
+  document.querySelectorAll('.admin-nav').forEach(a => {
+    a.classList.remove('text-white', 'bg-green-900/30', 'text-green-400');
+    a.classList.add('text-gray-400');
+  });
+  el.classList.remove('text-gray-400');
+  el.classList.add('text-white', 'bg-green-900/30', 'text-green-400');
+}
+
+// Highlight based on scroll position
+function updateActiveOnScroll() {
+  const sections = ['section-dashboard','section-backups','section-ib','section-users'];
+  let current = sections[0];
+  for (const id of sections) {
+    const el = document.getElementById(id);
+    if (el && el.getBoundingClientRect().top <= 120) current = id;
+  }
+  document.querySelectorAll('.admin-nav[data-section]').forEach(a => {
+    const isActive = a.dataset.section === current;
+    a.classList.toggle('text-white', isActive);
+    a.classList.toggle('bg-green-900/30', isActive);
+    a.classList.toggle('text-green-400', isActive);
+    a.classList.toggle('text-gray-400', !isActive);
+  });
+}
+window.addEventListener('scroll', updateActiveOnScroll, { passive: true });
+updateActiveOnScroll();
+
+// Mobile sidebar toggle
+function toggleAdminSidebar() {
+  const sb = document.getElementById('admin-sidebar');
+  if (sb.classList.contains('hidden')) {
+    sb.classList.remove('hidden');
+    sb.classList.add('flex', 'fixed', 'top-0', 'left-0', 'z-40', 'h-full', 'w-56', 'shadow-2xl');
+  } else {
+    sb.classList.add('hidden');
+    sb.classList.remove('flex', 'fixed', 'top-0', 'left-0', 'z-40', 'h-full', 'w-56', 'shadow-2xl');
+  }
+}
+// Close mobile sidebar on outside click
+document.addEventListener('click', function(e) {
+  const sb = document.getElementById('admin-sidebar');
+  if (!sb.classList.contains('lg:flex') && sb.classList.contains('fixed') &&
+      !sb.contains(e.target) && !e.target.closest('button[onclick="toggleAdminSidebar()"]')) {
+    toggleAdminSidebar();
+  }
+});
+
+// ── Data loading (all original logic, unchanged) ──────────────
 async function loadAdmin() {
   const [statsRes, usersRes, ibRes, backupRes] = await Promise.all([
     fetch('/api/admin/stats').then(r => r.json()),
@@ -149,13 +312,11 @@ async function loadAdmin() {
   pnlEl.textContent = `$${pnl.toFixed(2)}`;
   pnlEl.className = `text-3xl font-bold ${pnl >= 0 ? 'text-green-400' : 'text-red-400'}`;
 
-  // IB stats
   document.getElementById('stat-ib-clicks').textContent = ibRes.total_clicks || 0;
   document.getElementById('stat-ib-users').textContent  = ibRes.unique_users  || 0;
   const urlEl = document.getElementById('ib-referral-url');
   if (urlEl) urlEl.textContent = ibRes.referral_url || '—';
 
-  // IB recent clicks table
   const ibEl = document.getElementById('ib-recent');
   if (ibRes.recent && ibRes.recent.length) {
     ibEl.innerHTML = `
