@@ -11,6 +11,7 @@
 import os
 import sys
 import joblib
+import requests as _requests
 import pandas as pd
 import pandas_ta as ta
 
@@ -28,6 +29,22 @@ _bundle_mtime = 0.0
 LABEL_NAMES = {0: "SELL", 1: "HOLD", 2: "BUY"}
 
 
+def _fetch_funding_rate(symbol: str = "PI_XBTUSD") -> float:
+    """Fetch current perpetual funding rate from Kraken Futures tickers API."""
+    try:
+        r = _requests.get(
+            "https://futures.kraken.com/derivatives/api/v3/tickers",
+            timeout=5,
+        )
+        r.raise_for_status()
+        for t in r.json().get("tickers", []):
+            if t.get("symbol") == symbol:
+                return float(t.get("fundingRate", 0.0))
+    except Exception:
+        pass
+    return 0.0
+
+
 def _load_bundle():
     """Load (or hot-reload) the model bundle from disk."""
     global _bundle, _bundle_mtime
@@ -40,8 +57,8 @@ def _load_bundle():
     return _bundle
 
 
-def _build_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute all 13 ML feature columns from a 5m OHLCV dataframe."""
+def _build_features(df: pd.DataFrame, symbol: str = "PI_XBTUSD") -> pd.DataFrame:
+    """Compute all 15 ML feature columns from a 5m OHLCV dataframe."""
     df = df.copy()
 
     df["rsi"]    = ta.rsi(df["close"], length=14)
@@ -63,6 +80,10 @@ def _build_features(df: pd.DataFrame) -> pd.DataFrame:
 
     df["hour"]        = df["time"].dt.hour
     df["day_of_week"] = df["time"].dt.dayofweek
+
+    fr = _fetch_funding_rate(symbol)
+    df["current_funding_rate"] = fr
+    df["funding_rate_ma"]      = df["current_funding_rate"].rolling(5, min_periods=1).mean()
 
     return df
 
@@ -119,7 +140,7 @@ def get_signal(symbol: str = None) -> dict:
         result["error"] = "Failed to fetch live candles"
         return result
 
-    df   = _build_features(df)
+    df   = _build_features(df, symbol=symbol)
     last = df.iloc[-1]
 
     # Verify all features computed (NaN means warmup still running)

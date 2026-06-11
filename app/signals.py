@@ -152,11 +152,12 @@ def _version_a(ml: dict, rules: dict) -> dict:
     }
 
 
-def _version_b(rules: dict, ml: dict) -> dict:
+def _version_b(rules: dict, ml: dict, symbol: str = None) -> dict:
     """
     Rules first, ML confirms.
     Rules must output BUY/SELL (all 3 layers aligned).
     ML must have P(same direction) >= ML_CONFIRM_THRESHOLD (55%).
+    4H EMA20 trend filter rejects counter-trend trades.
     """
     # Rules must be directional and unblocked
     if rules.get("error"):
@@ -167,6 +168,25 @@ def _version_b(rules: dict, ml: dict) -> dict:
         return {"signal": "HOLD", "reason": "Rules say HOLD (layers not aligned)"}
 
     rules_dir = rules["signal"]   # "BUY" or "SELL"
+
+    # 4H trend filter — reject trades that go against the higher-timeframe trend
+    if symbol:
+        try:
+            from app.fetcher import get_candles as _get_candles
+            import pandas_ta as _ta
+            df4h = _get_candles(symbol, "4h", 30)
+            if df4h is not None and len(df4h) >= 20:
+                df4h["ema20"] = _ta.ema(df4h["close"], length=20)
+                last4h = df4h.iloc[-1]
+                close4h = float(last4h["close"])
+                ema20   = float(last4h["ema20"]) if not __import__("pandas").isna(last4h["ema20"]) else None
+                if ema20 is not None:
+                    if rules_dir == "BUY"  and close4h < ema20:
+                        return {"signal": "HOLD", "reason": "4H trend bearish (close < EMA20) — no long"}
+                    if rules_dir == "SELL" and close4h > ema20:
+                        return {"signal": "HOLD", "reason": "4H trend bullish (close > EMA20) — no short"}
+        except Exception:
+            pass   # if 4H data unavailable, skip filter rather than block the signal
 
     # ML must lean the same way
     if ml.get("error"):
@@ -210,7 +230,7 @@ def get_combined_signal(symbol: str = None) -> dict:
     rules = _rules(symbol)
 
     ver_a = _version_a(ml, rules)
-    ver_b = _version_b(rules, ml)
+    ver_b = _version_b(rules, ml, symbol=symbol)
 
     # Version A has priority; if both fire with same direction, A wins
     if ver_a["signal"] != "HOLD":
