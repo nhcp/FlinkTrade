@@ -5,23 +5,23 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
   <div class="stat-card">
     <p class="stat-label">Balance</p>
-    <p class="stat-value text-white" id="stat-balance">{% if initial_portfolio.balance is defined %}${{ "%.2f"|format(initial_portfolio.balance|float) }}{% else %}$—{% endif %}</p>
-    <p class="stat-sub" id="stat-pnl-pct">{% if initial_portfolio.total_pnl_pct is defined %}{{ "%.2f"|format(initial_portfolio.total_pnl_pct|float) }}%{% else %}—{% endif %}</p>
+    <p class="stat-value text-white" id="stat-balance">{{ sv.balance }}</p>
+    <p class="stat-sub" id="stat-pnl-pct">{{ sv.pnl_pct }}</p>
   </div>
   <div class="stat-card">
     <p class="stat-label">Total P&L</p>
-    <p class="stat-value {% if initial_portfolio.total_pnl is defined and initial_portfolio.total_pnl >= 0 %}text-green-400{% elif initial_portfolio.total_pnl is defined %}text-red-400{% endif %}" id="stat-pnl">{% if initial_portfolio.total_pnl is defined %}${{ "%.2f"|format(initial_portfolio.total_pnl|float) }}{% else %}$—{% endif %}</p>
-    <p class="stat-sub" id="stat-trades">{% if initial_portfolio.total_trades is defined %}{{ initial_portfolio.total_trades }} trades{% else %}— trades{% endif %}</p>
+    <p class="stat-value {{ sv.pnl_cls }}" id="stat-pnl">{{ sv.pnl }}</p>
+    <p class="stat-sub" id="stat-trades">{{ sv.trades }}</p>
   </div>
   <div class="stat-card">
     <p class="stat-label">Win Rate</p>
-    <p class="stat-value text-blue-400" id="stat-winrate">{% if initial_portfolio.win_rate is defined %}{{ initial_portfolio.win_rate }}%{% else %}—%{% endif %}</p>
-    <p class="stat-sub" id="stat-wins-losses">{% if initial_portfolio.wins is defined %}{{ initial_portfolio.wins }} W / {{ initial_portfolio.losses }} L{% else %}— W / — L{% endif %}</p>
+    <p class="stat-value text-blue-400" id="stat-winrate">{{ sv.winrate }}</p>
+    <p class="stat-sub" id="stat-wins-losses">{{ sv.wl }}</p>
   </div>
   <div class="stat-card">
     <p class="stat-label">Fear & Greed</p>
-    <p class="stat-value text-yellow-400" id="stat-fg-value">—</p>
-    <p class="stat-sub" id="stat-fg-label">—</p>
+    <p class="stat-value text-yellow-400" id="stat-fg-value">{{ sv.fg_val }}</p>
+    <p class="stat-sub" id="stat-fg-label">{{ sv.fg_label }}</p>
   </div>
 </div>
 
@@ -34,12 +34,12 @@
     <!-- Price bar + timeframes -->
     <div class="bg-gray-900 rounded-xl border border-gray-800 px-4 py-3">
       <div class="flex flex-wrap items-center gap-3 mb-3">
-        <span class="text-xl font-bold text-white" id="live-price">$—</span>
-        <span class="text-sm font-medium px-2 py-0.5 rounded" id="live-change">—%</span>
+        <span class="text-xl font-bold text-white" id="live-price">{{ sv.price }}</span>
+        <span class="text-sm font-medium px-2 py-0.5 rounded {{ 'bg-green-500/20 text-green-400' if sv.change_up else 'bg-red-500/20 text-red-400' }}" id="live-change">{{ sv.change }}</span>
         <div class="hidden sm:flex gap-3 text-xs text-gray-400 ml-2">
-          <span>H <span class="text-white" id="price-high">—</span></span>
-          <span>L <span class="text-white" id="price-low">—</span></span>
-          <span>Vol <span class="text-white" id="price-vol">—</span></span>
+          <span>H <span class="text-white" id="price-high">{{ sv.high }}</span></span>
+          <span>L <span class="text-white" id="price-low">{{ sv.low }}</span></span>
+          <span>Vol <span class="text-white" id="price-vol">{{ sv.vol }}</span></span>
         </div>
       </div>
       <!-- All timeframes -->
@@ -65,13 +65,21 @@
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-4">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Signal System</h3>
+        {% if sv.sig_version %}
+        <span id="signal-version-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold {{ 'bg-purple-500/20 border border-purple-500/40 text-purple-300' if sv.sig_version == 'A' else 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300' }}">Version {{ sv.sig_version }}</span>
+        {% else %}
         <span id="signal-version-badge" class="hidden text-xs px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-300 font-semibold">Ver A</span>
+        {% endif %}
       </div>
       <div class="flex flex-wrap items-start gap-4">
-        <div id="signal-badge" class="text-xl font-black px-5 py-2.5 rounded-xl hold-badge">HOLD</div>
+        <div id="signal-badge" class="text-xl font-black px-5 py-2.5 rounded-xl {{ sv.sig_badge_cls }}">{{ sv.sig_signal }}</div>
         <div class="flex-1 min-w-0">
-          <p id="signal-reason" class="text-sm text-gray-400 mb-2">Waiting for signal...</p>
-          <ul id="signal-reasons" class="space-y-0.5 text-sm text-gray-400"></ul>
+          <p id="signal-reason" class="text-sm text-gray-400 mb-2">{{ sv.sig_reason }}</p>
+          <ul id="signal-reasons" class="space-y-0.5 text-sm text-gray-400">
+            {% for r in sv.sig_reasons %}
+            <li class="flex items-start gap-2 text-xs"><span class="text-green-400 flex-shrink-0 mt-0.5">→</span>{{ r }}</li>
+            {% endfor %}
+          </ul>
         </div>
       </div>
       <!-- Version A / B status rows -->
@@ -79,25 +87,25 @@
         <div class="bg-gray-800/60 rounded-lg p-2.5">
           <div class="flex items-center justify-between mb-1">
             <span class="text-xs font-semibold text-gray-400">Version A</span>
-            <span id="ver-a-badge" class="text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-400">—</span>
+            <span id="ver-a-badge" class="text-xs px-1.5 py-0.5 rounded font-semibold {{ sv.ver_a_cls }}">{{ sv.ver_a_sig }}</span>
           </div>
           <p class="text-xs text-gray-600">ML ≥65% + Rules agree</p>
-          <p id="ver-a-reason" class="text-xs text-gray-500 mt-1 leading-tight">—</p>
+          <p id="ver-a-reason" class="text-xs text-gray-500 mt-1 leading-tight">{{ sv.ver_a_reason }}</p>
         </div>
         <div class="bg-gray-800/60 rounded-lg p-2.5">
           <div class="flex items-center justify-between mb-1">
             <span class="text-xs font-semibold text-gray-400">Version B</span>
-            <span id="ver-b-badge" class="text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-400">—</span>
+            <span id="ver-b-badge" class="text-xs px-1.5 py-0.5 rounded font-semibold {{ sv.ver_b_cls }}">{{ sv.ver_b_sig }}</span>
           </div>
           <p class="text-xs text-gray-600">Rules layers + ML ≥55%</p>
-          <p id="ver-b-reason" class="text-xs text-gray-500 mt-1 leading-tight">—</p>
+          <p id="ver-b-reason" class="text-xs text-gray-500 mt-1 leading-tight">{{ sv.ver_b_reason }}</p>
         </div>
       </div>
       <!-- ML & Rules quick status -->
       <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500 border-t border-gray-800 pt-3">
-        <span>ML: <span id="ml-signal-label" class="text-white font-semibold">—</span> <span id="ml-conf-label" class="text-gray-500">—</span></span>
-        <span>Rules: <span id="rules-signal-label" class="text-white font-semibold">—</span></span>
-        <span>RSI: <span id="signal-rsi" class="text-white font-semibold">—</span></span>
+        <span>ML: <span id="ml-signal-label" class="text-white font-semibold">{{ sv.ml_sig }}</span> <span id="ml-conf-label" class="text-gray-500">{{ sv.ml_conf }}</span></span>
+        <span>Rules: <span id="rules-signal-label" class="text-white font-semibold">{{ sv.rules_sig }}</span></span>
+        <span>RSI: <span id="signal-rsi" class="text-white font-semibold">{{ sv.rsi }}</span></span>
       </div>
     </div>
 
@@ -197,38 +205,42 @@
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-4">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Risk Monitor</h3>
-        <span id="risk-allowed-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold bg-green-500/20 border border-green-500/40 text-green-400">OK</span>
+        <span id="risk-allowed-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold {{ sv.risk_ok_cls }}">{{ 'OK' if sv.risk_ok else 'BLOCKED' }}</span>
       </div>
       <div class="space-y-3 text-sm">
         <div>
           <div class="flex justify-between text-xs mb-1">
             <span class="text-gray-400">Daily P&L</span>
-            <span id="risk-daily-pnl" class="font-semibold text-gray-300">—</span>
+            <span id="risk-daily-pnl" class="font-semibold {{ sv.risk_dp_cls }}">{{ sv.risk_dp }}</span>
           </div>
           <div class="h-1.5 bg-gray-700 rounded-full overflow-hidden">
-            <div id="risk-daily-bar" class="h-full rounded-full bg-green-500 transition-all duration-500" style="width:0%"></div>
+            <div id="risk-daily-bar" class="h-full rounded-full {{ sv.risk_db_cls }} transition-all duration-500" style="width:{{ sv.risk_db_pct }}%"></div>
           </div>
-          <span class="text-xs text-gray-600" id="risk-daily-limit">Limit: $—</span>
+          <span class="text-xs text-gray-600" id="risk-daily-limit">{{ sv.risk_dl }}</span>
         </div>
         <div>
           <div class="flex justify-between text-xs mb-1">
             <span class="text-gray-400">Weekly P&L</span>
-            <span id="risk-weekly-pnl" class="font-semibold text-gray-300">—</span>
+            <span id="risk-weekly-pnl" class="font-semibold {{ sv.risk_wp_cls }}">{{ sv.risk_wp }}</span>
           </div>
           <div class="h-1.5 bg-gray-700 rounded-full overflow-hidden">
-            <div id="risk-weekly-bar" class="h-full rounded-full bg-blue-500 transition-all duration-500" style="width:0%"></div>
+            <div id="risk-weekly-bar" class="h-full rounded-full {{ sv.risk_wb_cls }} transition-all duration-500" style="width:{{ sv.risk_wb_pct }}%"></div>
           </div>
-          <span class="text-xs text-gray-600" id="risk-weekly-limit">Limit: $—</span>
+          <span class="text-xs text-gray-600" id="risk-weekly-limit">{{ sv.risk_wl }}</span>
         </div>
         <div class="flex justify-between pt-1 border-t border-gray-800">
           <span class="text-gray-400">Open positions</span>
-          <span id="risk-positions" class="font-semibold text-white">—</span>
+          <span id="risk-positions" class="font-semibold text-white">{{ sv.risk_pos }}</span>
         </div>
         <div class="flex justify-between">
           <span class="text-gray-400">Drawdown</span>
-          <span id="risk-drawdown" class="font-semibold text-white">—</span>
+          <span id="risk-drawdown" class="font-semibold {{ sv.risk_dd_cls }}">{{ sv.risk_dd }}</span>
         </div>
+        {% if sv.risk_block %}
+        <div id="risk-block-msg" class="text-xs text-red-400 bg-red-500/10 rounded p-2">{{ sv.risk_block }}</div>
+        {% else %}
         <div id="risk-block-msg" class="hidden text-xs text-red-400 bg-red-500/10 rounded p-2">—</div>
+        {% endif %}
       </div>
     </div>
 
@@ -238,19 +250,19 @@
       <div class="space-y-1.5 text-sm">
         <div class="flex justify-between">
           <span class="text-gray-400">Model</span>
-          <span id="ml-model-name" class="font-semibold text-white text-xs">—</span>
+          <span id="ml-model-name" class="font-semibold text-white text-xs">{{ sv.ml_name }}</span>
         </div>
         <div class="flex justify-between">
           <span class="text-gray-400">Accuracy</span>
-          <span id="ml-model-acc" class="font-semibold text-blue-400">—</span>
+          <span id="ml-model-acc" class="font-semibold text-blue-400">{{ sv.ml_acc }}</span>
         </div>
         <div class="flex justify-between">
           <span class="text-gray-400">Trained on</span>
-          <span id="ml-model-samples" class="font-semibold text-gray-300">—</span>
+          <span id="ml-model-samples" class="font-semibold text-gray-300">{{ sv.ml_samples }}</span>
         </div>
         <div class="flex justify-between">
           <span class="text-gray-400">Status</span>
-          <span id="ml-model-status" class="font-semibold text-green-400">—</span>
+          <span id="ml-model-status" class="font-semibold {{ sv.ml_status_cls }}">{{ sv.ml_status }}</span>
         </div>
       </div>
     </div>
@@ -269,6 +281,5 @@
 
 {% endblock %}
 {% block scripts %}
-<script>document.getElementById('stat-fg-value').textContent='JS-OK';document.getElementById('stat-fg-label').textContent='v6';</script>
 <script src="/static/js/dashboard.js?v=6"></script>
 {% endblock %}
