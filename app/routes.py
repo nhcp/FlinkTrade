@@ -587,7 +587,6 @@ def api_prices():
     return jsonify(get_multi_coin_prices())
 
 @bp.route('/api/candles')
-@login_required
 def api_candles():
     symbol   = request.args.get('symbol', config.DEFAULT_COIN)
     interval = request.args.get('interval', config.TIMEFRAME)
@@ -876,12 +875,10 @@ def api_admin_verification_link():
 
 
 @bp.route('/api/fear-greed')
-@login_required
 def api_fear_greed():
     return jsonify(get_fear_greed_index())
 
 @bp.route('/api/stats/<symbol>')
-@login_required
 def api_stats(symbol):
     return jsonify(get_24h_stats(symbol))
 
@@ -891,7 +888,6 @@ def api_news():
     return jsonify(get_crypto_news(limit=8))
 
 @bp.route('/api/markets')
-@login_required
 def api_markets():
     return jsonify(get_top_coins(100))
 
