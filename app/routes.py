@@ -908,6 +908,41 @@ def api_strategy_lab_reset(strategy_id):
     ok = reset_strategy(strategy_id)
     return jsonify({'ok': ok})
 
+@bp.route('/strategy-lab/<int:strategy_id>')
+@login_required
+def strategy_detail_page(strategy_id):
+    from app.strategy_lab import get_strategy_detail
+    import json as _json
+    detail = get_strategy_detail(strategy_id)
+    if not detail:
+        return redirect('/strategy-lab')
+    return render_template('strategy_detail.html',
+                           strategy=detail,
+                           equity_json=_json.dumps(detail['equity']))
+
+@bp.route('/api/strategy-lab/<int:strategy_id>/detail')
+@login_required
+def api_strategy_detail(strategy_id):
+    from app.strategy_lab import get_strategy_detail
+    from app.fetcher import get_current_price
+    detail = get_strategy_detail(strategy_id)
+    if not detail:
+        return jsonify({'error': 'Not found'}), 404
+    # Enrich open positions with live price + unrealised PnL
+    for pos in detail['positions']:
+        price = get_current_price(pos.get('symbol'))
+        if price:
+            pos['current_price'] = price
+            qty = pos.get('quantity', 0)
+            if pos['side'] == 'BUY':
+                pos['unrealised_pnl'] = round((price - pos['entry_price']) * qty, 2)
+            else:
+                pos['unrealised_pnl'] = round((pos['entry_price'] - price) * qty, 2)
+        else:
+            pos['current_price']  = None
+            pos['unrealised_pnl'] = None
+    return jsonify(detail)
+
 @bp.route('/api/markets')
 def api_markets():
     return jsonify(get_top_coins(100))

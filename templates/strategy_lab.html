@@ -131,8 +131,10 @@ function renderTable(strategies) {
     return `<tr class="${rowClass} transition">
       <td class="px-4 py-3 text-gray-600 font-mono text-xs">${s.id}</td>
       <td class="px-4 py-3">
-        <p class="text-white font-semibold text-sm">${s.name}${isBest ? ' <span class="text-yellow-400 text-xs">★ Leading</span>' : ''}</p>
-        <p class="text-gray-600 text-xs mt-0.5 max-w-xs truncate">${s.desc}</p>
+        <a href="/strategy-lab/${s.id}" class="hover:text-blue-400 transition">
+          <p class="text-white hover:text-blue-400 font-semibold text-sm">${s.name}${isBest ? ' <span class="text-yellow-400 text-xs">★ Leading</span>' : ''}</p>
+          <p class="text-gray-600 text-xs mt-0.5 max-w-xs truncate">${s.desc}</p>
+        </a>
       </td>
       <td class="px-4 py-3 text-gray-400 text-xs">${coins}</td>
       <td class="px-4 py-3 text-right text-white">${s.total_trades}</td>
@@ -178,14 +180,14 @@ function renderCards(strategies) {
     const coins  = s.coins.map(coinLabel).join(' · ');
     return `<div class="bg-gray-900 rounded-xl border ${isBest ? 'border-green-700/40' : 'border-gray-800'} p-4">
       <div class="flex items-start justify-between mb-2">
-        <div class="flex-1 min-w-0">
+        <a href="/strategy-lab/${s.id}" class="flex-1 min-w-0 hover:opacity-80 transition">
           <div class="flex items-center gap-2">
             <span class="text-gray-600 text-xs font-mono">#${s.id}</span>
             <p class="text-white font-semibold text-sm">${s.name}</p>
             ${isBest ? '<span class="text-yellow-400 text-xs">★</span>' : ''}
           </div>
           <p class="text-gray-600 text-xs mt-0.5">${coins}</p>
-        </div>
+        </a>
         <span class="text-xs px-2 py-0.5 rounded-full ml-2 flex-shrink-0 ${s.is_active ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-500'}">
           ${s.is_active ? 'Active' : 'Paused'}
         </span>

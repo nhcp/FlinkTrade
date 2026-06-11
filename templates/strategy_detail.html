@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block content %}
+
+{% set s = strategy %}
+{% set pnl_class = 'text-green-400' if s.total_pnl >= 0 else 'text-red-400' %}
+
+<div class="max-w-full space-y-6">
+
+  <!-- Back + Header -->
+  <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+    <a href="/strategy-lab" class="flex items-center gap-1.5 text-gray-500 hover:text-white text-sm transition flex-shrink-0 mt-0.5">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+      Strategy Lab
+    </a>
+    <div class="flex-1 min-w-0">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-xl font-bold text-white">{{ s.name }}</h1>
+        <span class="text-xs px-2 py-0.5 rounded-full font-semibold {{ 'bg-green-900/50 text-green-400' if s.is_active else 'bg-gray-800 text-gray-500' }}">
+          {{ 'Active' if s.is_active else 'Paused' }}
+        </span>
+        {% for coin in s.coins %}
+          <span class="text-xs px-1.5 py-0.5 rounded bg-gray-800 text-gray-400">{{ coin.replace('PI_','').replace('USD','/USD') }}</span>
+        {% endfor %}
+      </div>
+      <p class="text-gray-500 text-sm mt-1">{{ s.desc }}</p>
+    </div>
+    <div class="text-right flex-shrink-0">
+      <p class="text-gray-500 text-xs">Balance</p>
+      <p class="text-white text-xl font-bold">${{ '{:,.2f}'.format(s.balance) }}</p>
+      <p class="text-xs {{ pnl_class }}">{{ '+' if s.total_pnl >= 0 else '' }}${{ '{:.2f}'.format(s.total_pnl) }} total P&L</p>
+    </div>
+  </div>
+
+  <!-- Stats row -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    {% set stats = [
+      ('Total Trades', s.total_trades, 'text-white'),
+      ('Win Rate', ('{:.1f}%'.format(s.win_rate) if s.total_trades else '—'), 'text-white'),
+      ('Total P&L', ('+' if s.total_pnl >= 0 else '') + '${:.2f}'.format(s.total_pnl), pnl_class),
+      ('Best Trade', ('+${:.2f}'.format(s.best_trade) if s.best_trade else '—'), 'text-green-400'),
+      ('Worst Trade', ('−${:.2f}'.format(s.worst_trade|abs) if s.worst_trade else '—'), 'text-red-400'),
+      ('Avg Duration', ('{:.0f}m'.format(s.avg_dur_mins) if s.avg_dur_mins else '—'), 'text-white'),
+    ] %}
+    {% for label, val, cls in stats %}
+    <div class="bg-gray-900 border border-gray-800 rounded-xl px-4 py-3">
+      <p class="text-gray-500 text-xs mb-1">{{ label }}</p>
+      <p class="{{ cls }} font-bold text-lg">{{ val }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Equity curve -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+    <h2 class="text-white font-semibold text-sm mb-3">Equity Curve</h2>
+    {% if s.total_trades > 0 %}
+    <div class="h-48">
+      <canvas id="equity-chart"></canvas>
+    </div>
+    {% else %}
+    <p class="text-gray-600 text-sm text-center py-10">No closed trades yet — equity curve will appear after the first trade.</p>
+    {% endif %}
+  </div>
+
+  <!-- Open Positions -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="px-4 py-3 border-b border-gray-800 flex items-center justify-between">
+      <h2 class="text-white font-semibold text-sm">Open Positions</h2>
+      <span class="text-xs text-gray-500" id="pos-updated">Live</span>
+    </div>
+    {% if s.positions %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
+            <th class="text-left px-4 py-2">Symbol</th>
+            <th class="text-left px-4 py-2">Side</th>
+            <th class="text-right px-4 py-2">Entry</th>
+            <th class="text-right px-4 py-2">Current</th>
+            <th class="text-right px-4 py-2">Unr. P&L</th>
+            <th class="text-right px-4 py-2">SL</th>
+            <th class="text-right px-4 py-2">TP</th>
+            <th class="text-right px-4 py-2">Time Open</th>
+          </tr>
+        </thead>
+        <tbody id="positions-body">
+          {% for pos in s.positions %}
+          <tr class="border-b border-gray-800/50 hover:bg-gray-800/30" data-symbol="{{ pos.symbol }}" data-side="{{ pos.side }}" data-entry="{{ pos.entry_price }}" data-qty="{{ pos.quantity }}" data-entry-time="{{ pos.entry_time }}">
+            <td class="px-4 py-3 text-white">{{ pos.symbol.replace('PI_','').replace('USD','/USD') }}</td>
+            <td class="px-4 py-3 font-semibold {{ 'text-green-400' if pos.side == 'BUY' else 'text-red-400' }}">{{ 'LONG' if pos.side == 'BUY' else 'SHORT' }}</td>
+            <td class="px-4 py-3 text-right text-gray-300">${{ '{:,.2f}'.format(pos.entry_price) }}</td>
+            <td class="px-4 py-3 text-right text-white pos-current">—</td>
+            <td class="px-4 py-3 text-right font-semibold pos-upnl">—</td>
+            <td class="px-4 py-3 text-right text-red-400/70 text-xs">${{ '{:,.2f}'.format(pos.stop_loss) if pos.stop_loss else '—' }}</td>
+            <td class="px-4 py-3 text-right text-green-400/70 text-xs">${{ '{:,.2f}'.format(pos.take_profit) if pos.take_profit else '—' }}</td>
+            <td class="px-4 py-3 text-right text-gray-400 text-xs pos-duration">—</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-gray-600 text-sm text-center py-8">No open positions</p>
+    {% endif %}
+  </div>
+
+  <!-- Closed Trades -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="px-4 py-3 border-b border-gray-800">
+      <h2 class="text-white font-semibold text-sm">Closed Trades <span class="text-gray-600 font-normal">({{ s.total_trades }})</span></h2>
+    </div>
+    {% if s.closed_trades %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
+            <th class="text-left px-4 py-2">#</th>
+            <th class="text-left px-4 py-2">Symbol</th>
+            <th class="text-left px-4 py-2">Side</th>
+            <th class="text-right px-4 py-2">Entry</th>
+            <th class="text-right px-4 py-2">Exit</th>
+            <th class="text-right px-4 py-2">P&L</th>
+            <th class="text-right px-4 py-2">Duration</th>
+            <th class="text-left px-4 py-2">Reason</th>
+            <th class="text-right px-4 py-2">Closed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in s.closed_trades %}
+          {% set pnl = t.pnl | default(0) %}
+          {% set tc = 'text-green-400' if pnl > 0 else 'text-red-400' %}
+          <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
+            <td class="px-4 py-2.5 text-gray-600 text-xs font-mono">{{ loop.revindex }}</td>
+            <td class="px-4 py-2.5 text-white text-xs">{{ t.symbol.replace('PI_','').replace('USD','/USD') }}</td>
+            <td class="px-4 py-2.5 text-xs font-semibold {{ 'text-green-400' if t.side == 'BUY' else 'text-red-400' }}">{{ 'LONG' if t.side == 'BUY' else 'SHORT' }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.entry_price) }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.exit_price) }}</td>
+            <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if pnl >= 0 else '' }}${{ '{:.2f}'.format(pnl) }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-500 text-xs">{{ t.duration_label or '—' }}</td>
+            <td class="px-4 py-2.5 text-xs text-gray-400">{{ (t.close_reason or '—').replace('_',' ') }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-600 text-xs">{{ (t.exit_time or '')[:10] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="text-center py-12">
+      <p class="text-gray-600 text-sm">No closed trades yet</p>
+      <p class="text-gray-700 text-xs mt-1">This strategy will start trading based on its signal conditions</p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Equity curve
+{% if strategy.total_trades > 0 %}
+(function() {
+  const raw  = {{ equity_json | safe }};
+  const labels = raw.map(p => p.x);
+  const values = raw.map(p => p.y);
+  const ctx    = document.getElementById('equity-chart');
+  if (!ctx) return;
+
+  const positive = values[values.length - 1] >= 10000;
+  const lineColor = positive ? '#22c55e' : '#ef4444';
+  const fillColor = positive ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)';
+
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data:            values,
+        borderColor:     lineColor,
+        backgroundColor: fillColor,
+        fill:            true,
+        borderWidth:     2,
+        pointRadius:     raw.length <= 20 ? 3 : 0,
+        pointHoverRadius: 4,
+        tension:         0.3,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => '$' + ctx.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#6b7280', font: { size: 10 }, maxTicksLimit: 8 }, grid: { color: '#1f2937' } },
+        y: {
+          ticks: {
+            color: '#6b7280',
+            font: { size: 10 },
+            callback: v => '$' + v.toLocaleString()
+          },
+          grid: { color: '#1f2937' }
+        }
+      }
+    }
+  });
+})();
+{% endif %}
+
+// Live-update open position prices and durations
+function fmtDuration(isoStr) {
+  const ms   = Date.now() - new Date(isoStr).getTime();
+  const mins = Math.floor(ms / 60000);
+  const h    = Math.floor(mins / 60);
+  const m    = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+async function refreshPositions() {
+  try {
+    const d = await fetch('/api/strategy-lab/{{ strategy.id }}/detail').then(r => r.json());
+    const rows = document.querySelectorAll('#positions-body tr');
+    rows.forEach(row => {
+      const symbol = row.dataset.symbol;
+      const side   = row.dataset.side;
+      const entry  = parseFloat(row.dataset.entry);
+      const qty    = parseFloat(row.dataset.qty);
+      const entryTime = row.dataset.entryTime;
+
+      const pos = (d.positions || []).find(p => p.symbol === symbol && p.side === side);
+      if (pos && pos.current_price) {
+        const curr = pos.current_price;
+        const upnl = pos.unrealised_pnl;
+        row.querySelector('.pos-current').textContent = '$' + curr.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const upnlEl = row.querySelector('.pos-upnl');
+        upnlEl.textContent = (upnl >= 0 ? '+' : '') + '$' + upnl.toFixed(2);
+        upnlEl.className = 'px-4 py-3 text-right font-semibold pos-upnl ' + (upnl >= 0 ? 'text-green-400' : 'text-red-400');
+      }
+      const durEl = row.querySelector('.pos-duration');
+      if (durEl && entryTime) durEl.textContent = fmtDuration(entryTime);
+    });
+    document.getElementById('pos-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  } catch {}
+}
+
+if (document.querySelectorAll('#positions-body tr').length) {
+  refreshPositions();
+  setInterval(refreshPositions, 15000);
+}
+</script>
+{% endblock %}

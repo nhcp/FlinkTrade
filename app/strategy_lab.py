@@ -123,6 +123,64 @@ def toggle_strategy(strategy_id: int) -> bool | None:
         return state[sid]['is_active']
 
 
+def get_strategy_detail(strategy_id: int) -> dict | None:
+    with _state_lock:
+        state = _load_state()
+    sid   = str(strategy_id)
+    s     = state.get(sid)
+    s_def = next((d for d in STRATEGY_DEFS if d['id'] == strategy_id), None)
+    if not s or not s_def:
+        return None
+
+    trades     = s.get('trades', [])
+    positions  = list(s.get('positions', {}).values())
+    wins       = [t for t in trades if t.get('pnl', 0) > 0]
+    n          = len(trades)
+    total_pnl  = sum(t.get('pnl', 0) for t in trades)
+
+    durations = []
+    for t in trades:
+        try:
+            entry = datetime.fromisoformat(t['entry_time'])
+            exit_ = datetime.fromisoformat(t['exit_time'])
+            mins = (exit_ - entry).total_seconds() / 60
+            durations.append(mins)
+            h, m = divmod(int(mins), 60)
+            t['duration_label'] = f"{h}h {m}m" if h else f"{m}m"
+        except Exception:
+            t['duration_label'] = '—'
+    avg_dur_mins = round(sum(durations) / len(durations), 1) if durations else 0
+
+    # Equity curve: cumulative balance after each closed trade
+    sorted_trades = sorted(trades, key=lambda t: t.get('exit_time', ''))
+    equity = [{'x': 'Start', 'y': STARTING_BALANCE}]
+    running = STARTING_BALANCE
+    for t in sorted_trades:
+        running = round(running + t.get('pnl', 0), 2)
+        label   = (t.get('exit_time') or '')[:16].replace('T', ' ')
+        equity.append({'x': label, 'y': running})
+
+    return {
+        'id':              strategy_id,
+        'name':            s.get('name', s_def['name']),
+        'desc':            s.get('desc', s_def['desc']),
+        'coins':           s_def['coins'],
+        'is_active':       s.get('is_active', True),
+        'balance':         round(s.get('balance', STARTING_BALANCE), 2),
+        'total_trades':    n,
+        'wins':            len(wins),
+        'losses':          n - len(wins),
+        'win_rate':        round(len(wins) / n * 100, 1) if n else 0,
+        'total_pnl':       round(total_pnl, 2),
+        'best_trade':      round(max((t.get('pnl', 0) for t in trades), default=0), 2),
+        'worst_trade':     round(min((t.get('pnl', 0) for t in trades), default=0), 2),
+        'avg_dur_mins':    avg_dur_mins,
+        'equity':          equity,
+        'positions':       positions,
+        'closed_trades':   list(reversed(sorted_trades)),
+    }
+
+
 def reset_strategy(strategy_id: int) -> bool:
     with _state_lock:
         state = _load_state()
