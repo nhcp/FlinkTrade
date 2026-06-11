@@ -1,4 +1,4 @@
-console.log('[FlinkTrade] dashboard.js v5 loaded');
+console.log('[FlinkTrade] dashboard.js v6 loaded');
 // ── Chart setup ───────────────────────────────
 let chart, candleSeries, volumeSeries;
 

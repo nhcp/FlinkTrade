@@ -5,18 +5,18 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
   <div class="stat-card">
     <p class="stat-label">Balance</p>
-    <p class="stat-value text-white" id="stat-balance">$—</p>
-    <p class="stat-sub" id="stat-pnl-pct">—</p>
+    <p class="stat-value text-white" id="stat-balance">{% if initial_portfolio.balance is defined %}${{ "%.2f"|format(initial_portfolio.balance|float) }}{% else %}$—{% endif %}</p>
+    <p class="stat-sub" id="stat-pnl-pct">{% if initial_portfolio.total_pnl_pct is defined %}{{ "%.2f"|format(initial_portfolio.total_pnl_pct|float) }}%{% else %}—{% endif %}</p>
   </div>
   <div class="stat-card">
     <p class="stat-label">Total P&L</p>
-    <p class="stat-value" id="stat-pnl">$—</p>
-    <p class="stat-sub" id="stat-trades">— trades</p>
+    <p class="stat-value {% if initial_portfolio.total_pnl is defined and initial_portfolio.total_pnl >= 0 %}text-green-400{% elif initial_portfolio.total_pnl is defined %}text-red-400{% endif %}" id="stat-pnl">{% if initial_portfolio.total_pnl is defined %}${{ "%.2f"|format(initial_portfolio.total_pnl|float) }}{% else %}$—{% endif %}</p>
+    <p class="stat-sub" id="stat-trades">{% if initial_portfolio.total_trades is defined %}{{ initial_portfolio.total_trades }} trades{% else %}— trades{% endif %}</p>
   </div>
   <div class="stat-card">
     <p class="stat-label">Win Rate</p>
-    <p class="stat-value text-blue-400" id="stat-winrate">—%</p>
-    <p class="stat-sub" id="stat-wins-losses">— W / — L</p>
+    <p class="stat-value text-blue-400" id="stat-winrate">{% if initial_portfolio.win_rate is defined %}{{ initial_portfolio.win_rate }}%{% else %}—%{% endif %}</p>
+    <p class="stat-sub" id="stat-wins-losses">{% if initial_portfolio.wins is defined %}{{ initial_portfolio.wins }} W / {{ initial_portfolio.losses }} L{% else %}— W / — L{% endif %}</p>
   </div>
   <div class="stat-card">
     <p class="stat-label">Fear & Greed</p>
@@ -269,5 +269,5 @@
 
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/dashboard.js?v=5"></script>
+<script src="/static/js/dashboard.js?v=6"></script>
 {% endblock %}

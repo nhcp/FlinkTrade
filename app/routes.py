@@ -392,7 +392,14 @@ def home():
 @bp.route('/dashboard')
 @login_required
 def dashboard():
-    return render_template('index.html')
+    try:
+        p = get_portfolio(user_id=current_user_id())
+        from app.risk_manager import get_risk_status
+        risk = get_risk_status(user_id=current_user_id())
+    except Exception:
+        p = {}
+        risk = {}
+    return render_template('index.html', initial_portfolio=p, initial_risk=risk)
 
 @bp.route('/portfolio')
 @login_required
