@@ -1,9 +1,12 @@
-console.log('[FlinkTrade] dashboard.js v7 loaded');
+console.log('[FlinkTrade] dashboard.js v8 loaded');
 // ── Chart setup ───────────────────────────────
 let chart, candleSeries, volumeSeries;
 
 function initChart() {
   const container = document.getElementById('chart');
+  console.log('[Chart] container:', container, 'size:', container?.offsetWidth, 'x', container?.offsetHeight);
+  console.log('[Chart] LightweightCharts:', typeof LightweightCharts);
+  console.log('[Chart] _INIT_CANDLES:', window._INIT_CANDLES ? window._INIT_CANDLES.length + ' candles' : 'NO DATA / empty');
   if (!container) return;
 
   requestAnimationFrame(() => {
@@ -13,6 +16,7 @@ function initChart() {
         return;
       }
       const w = container.offsetWidth || container.parentElement?.offsetWidth || 900;
+      console.log('[Chart] creating chart w=' + w);
 
       chart = LightweightCharts.createChart(container, {
         layout:     { background: { color: '#111827' }, textColor: '#9ca3af' },
@@ -46,6 +50,7 @@ function initChart() {
 
       chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
 
+      console.log('[Chart] series added, calling loadChart');
       loadChart();
     } catch (e) {
       console.error('[Chart] init failed:', e);
@@ -55,19 +60,28 @@ function initChart() {
 }
 
 async function loadChart() {
+  console.log('[Chart] loadChart called, candleSeries:', !!candleSeries, 'tf:', currentTimeframe);
   if (!candleSeries) return;
   try {
     let data;
     // Use server-embedded candles on first 5m load to avoid an extra authenticated request
     if (window._INIT_CANDLES && window._INIT_CANDLES.length && currentTimeframe === '5m') {
+      console.log('[Chart] using _INIT_CANDLES:', window._INIT_CANDLES.length);
       data = window._INIT_CANDLES;
       window._INIT_CANDLES = null;
     } else {
+      console.log('[Chart] fetching /api/candles symbol=' + currentCoin + ' interval=' + currentTimeframe);
       const res = await fetch(`/api/candles?symbol=${currentCoin}&interval=${currentTimeframe}`);
+      console.log('[Chart] fetch status:', res.status);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       data = await res.json();
+      console.log('[Chart] fetched candles:', Array.isArray(data) ? data.length : data);
     }
-    if (!data || data.error || !data.length) return;
+    if (!data || data.error || !data.length) {
+      console.warn('[Chart] no data or error:', data);
+      return;
+    }
+    console.log('[Chart] calling setData with', data.length, 'candles, first:', data[0], 'last:', data[data.length-1]);
 
     candleSeries.setData(data.map(c => ({
       time: c.time, open: c.open, high: c.high, low: c.low, close: c.close,
@@ -80,6 +94,7 @@ async function loadChart() {
     })));
 
     chart.timeScale().fitContent();
+    console.log('[Chart] done — chart rendered');
   } catch (e) {
     console.error('[Chart] load failed:', e);
   }
