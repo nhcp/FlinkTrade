@@ -133,15 +133,7 @@ def logout_page():
     session.clear()
     return redirect('/')
 
-@bp.route('/api/session-check')
-def session_check():
-    resp = jsonify({
-        'logged_in': bool(session.get('user_id')),
-        'user': session.get('username'),
-        'cookie_names': list(request.cookies.keys()),
-    })
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
+
 
 
 # ── 2FA routes ────────────────────────────────
