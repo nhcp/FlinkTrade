@@ -1217,3 +1217,31 @@ def api_save_settings():
         pass
 
     return jsonify({'status': 'ok', 'message': 'Settings saved. Restart the bot for changes to take effect.'})
+
+
+# ── Notifications ─────────────────────────────────────────────────────────────
+
+@bp.route('/api/notifications')
+@login_required
+def api_notifications():
+    from app.notifications import get_recent, count_unread
+    uid   = current_user_id()
+    items = get_recent(uid, limit=20)
+    unread = count_unread(uid)
+    return jsonify({'unread': unread, 'items': items})
+
+
+@bp.route('/api/notifications/read-all', methods=['POST'])
+@login_required
+def api_notifications_read_all():
+    from app.notifications import mark_all_read
+    mark_all_read(current_user_id())
+    return jsonify({'status': 'ok'})
+
+
+@bp.route('/api/notifications/<int:notif_id>/read', methods=['POST'])
+@login_required
+def api_notification_read(notif_id):
+    from app.notifications import mark_read
+    mark_read(notif_id, current_user_id())
+    return jsonify({'status': 'ok'})

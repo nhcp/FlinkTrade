@@ -124,6 +124,15 @@
         <button onclick="setCoin('PF_SOLUSD')" class="coin-btn" data-coin="PF_SOLUSD">SOL</button>
       </div>
       <div class="flex items-center gap-3 ml-auto">
+        <!-- Notification bell -->
+        {% if current_user %}
+        <button id="notif-bell" onclick="toggleNotifDropdown(event)" class="relative text-gray-500 hover:text-white transition flex-shrink-0" aria-label="Notifications">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+          </svg>
+          <span id="notif-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-green-500 text-black text-xs font-bold flex items-center justify-center leading-none">0</span>
+        </button>
+        {% endif %}
         <span id="mode-badge" class="text-xs px-2 py-0.5 rounded border border-yellow-600/50 text-yellow-500 font-semibold">PAPER</span>
         <span class="text-xs text-gray-500 hidden sm:inline" id="last-updated">Updating...</span>
         <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse flex-shrink-0"></div>
@@ -145,6 +154,135 @@
       <a href="/legal/risk"    class="hover:text-gray-500 transition">Risk Disclosure</a>
     </p>
   </footer>
+
+  <!-- Notification dropdown (portal) -->
+  {% if current_user %}
+  <div id="notif-panel" class="hidden fixed w-80 bg-gray-900 border border-gray-800 rounded-xl shadow-2xl z-50 overflow-hidden" style="max-height:420px;">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800">
+      <span class="text-white text-sm font-semibold">Notifications</span>
+      <button onclick="markAllRead()" class="text-xs text-gray-500 hover:text-green-400 transition">Mark all read</button>
+    </div>
+    <div id="notif-list" class="overflow-y-auto" style="max-height:340px;">
+      <p class="text-gray-600 text-sm text-center py-8">Loading…</p>
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    const ICON = {
+      trade_open:  { emoji: '↗', cls: 'text-blue-400'  },
+      trade_win:   { emoji: '✓', cls: 'text-green-400' },
+      trade_loss:  { emoji: '✗', cls: 'text-red-400'   },
+      warning:     { emoji: '!', cls: 'text-yellow-400' },
+      info:        { emoji: 'i', cls: 'text-gray-400'   },
+    };
+
+    let _open = false;
+
+    function positionPanel() {
+      const bell  = document.getElementById('notif-bell');
+      const panel = document.getElementById('notif-panel');
+      if (!bell || !panel) return;
+      const rect = bell.getBoundingClientRect();
+      panel.style.top   = (rect.bottom + 8) + 'px';
+      panel.style.right = (window.innerWidth - rect.right) + 'px';
+    }
+
+    window.toggleNotifDropdown = function(e) {
+      e.stopPropagation();
+      const panel = document.getElementById('notif-panel');
+      if (!panel) return;
+      _open = !_open;
+      if (_open) {
+        positionPanel();
+        panel.classList.remove('hidden');
+        fetchNotifications(true);
+      } else {
+        panel.classList.add('hidden');
+      }
+    };
+
+    window.markAllRead = async function() {
+      await fetch('/api/notifications/read-all', {method: 'POST'});
+      fetchNotifications(true);
+    };
+
+    function fmtTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const now = new Date();
+      const diffMin = Math.floor((now - d) / 60000);
+      if (diffMin < 1) return 'Just now';
+      if (diffMin < 60) return diffMin + 'm ago';
+      const diffH = Math.floor(diffMin / 60);
+      if (diffH < 24) return diffH + 'h ago';
+      return d.toLocaleDateString();
+    }
+
+    async function fetchNotifications(render) {
+      try {
+        const data = await fetch('/api/notifications').then(r => r.json());
+        // Update badge
+        const badge = document.getElementById('notif-badge');
+        if (badge) {
+          if (data.unread > 0) {
+            badge.textContent = data.unread > 9 ? '9+' : data.unread;
+            badge.classList.remove('hidden');
+          } else {
+            badge.classList.add('hidden');
+          }
+        }
+        if (render) {
+          const list = document.getElementById('notif-list');
+          if (!list) return;
+          if (!data.items || data.items.length === 0) {
+            list.innerHTML = '<p class="text-gray-600 text-sm text-center py-8">No notifications yet</p>';
+            return;
+          }
+          list.innerHTML = data.items.map(n => {
+            const ic = ICON[n.type] || ICON.info;
+            const unreadDot = !n.is_read ? '<span class="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0 mt-1.5"></span>' : '<span class="w-1.5 h-1.5 flex-shrink-0"></span>';
+            const href = n.link ? `href="${n.link}"` : '';
+            const tag  = n.link ? 'a' : 'div';
+            return `<${tag} ${href} class="flex gap-3 px-4 py-3 border-b border-gray-800/50 hover:bg-gray-800/40 transition cursor-pointer ${n.is_read ? 'opacity-60' : ''}"
+                onclick="markOneRead(${n.id}, this)">
+              <span class="text-xs font-bold ${ic.cls} flex-shrink-0 w-4 text-center mt-0.5">${ic.emoji}</span>
+              <div class="flex-1 min-w-0">
+                <p class="text-white text-xs font-semibold leading-snug">${n.title}</p>
+                ${n.body ? `<p class="text-gray-500 text-xs mt-0.5">${n.body}</p>` : ''}
+                <p class="text-gray-600 text-xs mt-1">${fmtTime(n.created_at)}</p>
+              </div>
+              ${unreadDot}
+            </${tag}>`;
+          }).join('');
+        }
+      } catch {}
+    }
+
+    window.markOneRead = function(id, el) {
+      fetch('/api/notifications/' + id + '/read', {method: 'POST'});
+      el.classList.add('opacity-60');
+      const dot = el.querySelector('.bg-green-400');
+      if (dot) dot.classList.add('hidden');
+    };
+
+    // Close when clicking outside
+    document.addEventListener('click', function(e) {
+      if (!_open) return;
+      const panel = document.getElementById('notif-panel');
+      const bell  = document.getElementById('notif-bell');
+      if (panel && !panel.contains(e.target) && bell && !bell.contains(e.target)) {
+        _open = false;
+        panel.classList.add('hidden');
+      }
+    });
+
+    // Poll badge every 30s
+    fetchNotifications(false);
+    setInterval(() => fetchNotifications(false), 30000);
+  })();
+  </script>
+  {% endif %}
 
   <script src="/static/js/main.js?v=5"></script>
   {% block scripts %}{% endblock %}

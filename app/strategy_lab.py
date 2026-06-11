@@ -513,6 +513,18 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
         'atr':         round(atr, 4) if atr else None,
     }
     s_state['positions'][pos_key] = trade
+    try:
+        from app.notifications import push as _push
+        coin = symbol.replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
+        sname = next((d['name'] for d in STRATEGY_DEFS if d['id'] == strategy_id), f'Strategy {strategy_id}')
+        _push(
+            title=f"{'Long' if side == 'BUY' else 'Short'} opened: {coin}",
+            body=f"{sname} @ ${price:,.2f}",
+            type_='trade_open',
+            link=f'/strategy-lab/{strategy_id}'
+        )
+    except Exception:
+        pass
 
 
 def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
@@ -528,6 +540,17 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
     s_state['trades'].append(closed)
     s_state['balance'] = round(s_state['balance'] + pnl, 2)
     del s_state['positions'][pos_key]
+    try:
+        from app.notifications import push as _push
+        coin  = pos['symbol'].replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
+        sid   = pos.get('strategy_id', 0)
+        sname = next((d['name'] for d in STRATEGY_DEFS if d['id'] == sid), f'Strategy {sid}')
+        if pnl >= 0:
+            _push(title=f"+${pnl:.2f} — {coin} closed", body=sname, type_='trade_win',  link=f'/strategy-lab/{sid}')
+        else:
+            _push(title=f"-${abs(pnl):.2f} — {coin} closed", body=sname, type_='trade_loss', link=f'/strategy-lab/{sid}')
+    except Exception:
+        pass
 
 
 def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
