@@ -650,8 +650,8 @@ def api_version_stats():
 def api_risk_status():
     data = get_risk_status(user_id=current_user_id())
     try:
-        from app.strategy_lab import get_lab_circuit_status
-        data['lab'] = get_lab_circuit_status()
+        from app.strategy_lab import get_lab_risk_status
+        data['lab'] = get_lab_risk_status()
     except Exception:
         pass
     return jsonify(data)
@@ -964,6 +964,30 @@ def api_strategy_lab_reset(strategy_id):
     from app.strategy_lab import reset_strategy
     ok = reset_strategy(strategy_id)
     return jsonify({'ok': ok})
+
+
+@bp.route('/api/strategy-lab/volatile-pause/toggle', methods=['POST'])
+@login_required
+def api_lab_volatile_pause_toggle():
+    from app.strategy_lab import toggle_volatile_pause
+    return jsonify(toggle_volatile_pause())
+
+
+@bp.route('/api/strategy-lab/volatile-pause/hours', methods=['POST'])
+@login_required
+def api_lab_volatile_pause_hours():
+    from app.strategy_lab import set_volatile_pause_hours
+    hours = request.get_json(silent=True, force=True) or {}
+    return jsonify(set_volatile_pause_hours(hours.get('hours', 4)))
+
+
+@bp.route('/api/strategy-lab/drawdown-threshold/<int:strategy_id>', methods=['POST'])
+@login_required
+def api_lab_drawdown_threshold(strategy_id):
+    from app.strategy_lab import set_drawdown_threshold
+    body = request.get_json(silent=True, force=True) or {}
+    return jsonify(set_drawdown_threshold(strategy_id, body.get('threshold', 2000)))
+
 
 @bp.route('/strategy-lab/<int:strategy_id>')
 @login_required

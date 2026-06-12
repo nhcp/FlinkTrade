@@ -9,8 +9,21 @@
       <h1 class="text-xl font-bold text-white">Strategy Lab</h1>
       <p class="text-gray-500 text-sm mt-0.5">20 simultaneous paper strategies — each with a $10,000 balance</p>
     </div>
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <span id="regime-badge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full border"></span>
+      <!-- Volatile Pause toggle -->
+      <div class="flex items-center gap-2 bg-gray-900 border border-gray-800 rounded-lg px-3 py-1.5">
+        <span class="text-xs text-gray-400">Volatile Pause</span>
+        <button id="vp-toggle-btn" onclick="toggleVolatilePause()"
+          class="relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full bg-gray-600 transition-colors focus:outline-none"
+          title="Toggle volatile market pause (4h hold when BTC moves >3% in 15min)">
+          <span id="vp-toggle-knob" class="inline-block h-3 w-3 translate-x-1 transform rounded-full bg-white shadow transition-transform"></span>
+        </button>
+        <input id="vp-hours-input" type="number" min="0.25" max="24" step="0.5" value="4"
+          class="w-12 bg-gray-800 border border-gray-700 rounded text-white text-xs px-1.5 py-0.5 text-center focus:outline-none focus:border-blue-500"
+          title="Pause duration (hours)" onchange="setVolatilePauseHours(this.value)">
+        <span class="text-xs text-gray-600">h</span>
+      </div>
       <span class="text-xs text-gray-600" id="lab-last-update">Updating…</span>
       <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
     </div>
@@ -27,10 +40,10 @@
     <button onclick="this.closest('#hint-banner').classList.add('hidden'); localStorage.setItem('lab_hint_dismissed','1')" class="text-blue-600 hover:text-blue-400 flex-shrink-0 text-lg leading-none">&times;</button>
   </div>
 
-  <!-- Risk management alert: circuit breaker / volatile pause -->
-  <div id="risk-banner" class="hidden mb-5 rounded-xl border px-4 py-3 flex items-start gap-3">
-    <div id="risk-banner-icon" class="flex-shrink-0 mt-0.5"></div>
-    <p id="risk-banner-text" class="flex-1 text-sm"></p>
+  <!-- Volatile market pause banner (shows only when toggle ON and pause active) -->
+  <div id="risk-banner" class="hidden mb-5 rounded-xl border border-orange-800/50 bg-orange-950/40 px-4 py-3 flex items-start gap-3">
+    <svg class="w-4 h-4 text-orange-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+    <p id="risk-banner-text" class="flex-1 text-sm text-orange-300"></p>
   </div>
 
   <!-- Summary bar -->
@@ -170,6 +183,7 @@ function renderTable(strategies) {
             ${s.is_active ? 'Active' : 'Paused'}
           </span>
           ${s.drawdown_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40">Drawdown</span>' : ''}
+          ${s.drawdown_protection_active ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-900/60 text-red-300 border border-red-700/40">DP Active</span>' : ''}
         </div>
       </td>
       <td class="px-4 py-3 text-center">
@@ -184,6 +198,11 @@ function renderTable(strategies) {
           <button onclick="resetStrategy(${s.id})"
             class="text-xs px-2 py-1 rounded-lg border border-gray-700 text-gray-500 hover:text-red-400 hover:border-red-700/50 transition">
             Reset
+          </button>
+          <button onclick="editDrawdownThreshold(${s.id}, ${s.drawdown_threshold})"
+            class="text-xs px-2 py-1 rounded-lg border border-gray-700 text-gray-500 hover:text-blue-400 hover:border-blue-700/50 transition"
+            title="Set drawdown protection threshold">
+            DP
           </button>
         </div>
       </td>
@@ -214,6 +233,7 @@ function renderCards(strategies) {
             ${s.is_active ? 'Active' : 'Paused'}
           </span>
           ${s.drawdown_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40">Drawdown</span>' : ''}
+          ${s.drawdown_protection_active ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-900/60 text-red-300 border border-red-700/40">DP Active</span>' : ''}
         </div>
       </div>
       <div class="grid grid-cols-3 gap-2 mt-3">
@@ -301,34 +321,67 @@ async function refreshStats() {
   } catch {}
 }
 
-const SHIELD_ICON = `<svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
-const CLOCK_ICON  = `<svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+// ── Volatile pause toggle ──────────────────────────────────────────────────
+function updateVolatilePauseUI(enabled, hours) {
+  const btn  = document.getElementById('vp-toggle-btn');
+  const knob = document.getElementById('vp-toggle-knob');
+  const inp  = document.getElementById('vp-hours-input');
+  if (btn)  { btn.classList.toggle('bg-blue-600', enabled); btn.classList.toggle('bg-gray-600', !enabled); }
+  if (knob) { knob.classList.toggle('translate-x-5', enabled); knob.classList.toggle('translate-x-1', !enabled); }
+  if (inp && hours !== undefined) inp.value = hours;
+}
 
+async function toggleVolatilePause() {
+  try {
+    const d = await fetch('/api/strategy-lab/volatile-pause/toggle', {method:'POST'}).then(r => r.json());
+    updateVolatilePauseUI(d.enabled, d.hours);
+  } catch {}
+}
+
+async function setVolatilePauseHours(hours) {
+  try {
+    await fetch('/api/strategy-lab/volatile-pause/hours', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({hours: parseFloat(hours)}),
+    });
+  } catch {}
+}
+
+async function editDrawdownThreshold(id, current) {
+  const val = prompt(`Drawdown protection threshold for Strategy ${id} ($):\n(Current: $${current.toFixed(0)})`, current);
+  if (val === null) return;
+  const num = parseFloat(val);
+  if (isNaN(num) || num < 100) { alert('Please enter a value ≥ $100'); return; }
+  try {
+    await fetch(`/api/strategy-lab/drawdown-threshold/${id}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({threshold: num}),
+    });
+    refreshStats();
+  } catch {}
+}
+
+// ── Risk / volatile banner ─────────────────────────────────────────────────
 async function refreshRiskStatus() {
   try {
     const d   = await fetch('/api/risk-status').then(r => r.json());
     const lab = d.lab || {};
-    const banner  = document.getElementById('risk-banner');
-    const icon    = document.getElementById('risk-banner-icon');
-    const textEl  = document.getElementById('risk-banner-text');
-    if (!banner) return;
 
-    if (lab.global_circuit_broken) {
-      const loss = lab.combined_daily_pnl !== undefined ? '$' + Math.abs(lab.combined_daily_pnl).toFixed(2) : '$1,500+';
-      banner.className  = 'mb-5 rounded-xl border border-red-800/50 bg-red-950/40 px-4 py-3 flex items-start gap-3';
-      icon.innerHTML    = SHIELD_ICON;
-      textEl.className  = 'flex-1 text-sm text-red-300';
-      textEl.innerHTML  = `<strong class="text-white">Circuit Breaker Active</strong> — Combined daily loss of ${loss} has exceeded the $1,500 limit. No new entries until UTC midnight. Existing positions are still being managed.`;
-      banner.classList.remove('hidden');
-    } else if (lab.volatile_pause_active) {
+    // Update volatile pause toggle UI state
+    updateVolatilePauseUI(lab.volatile_pause_enabled, lab.volatile_pause_hours);
+
+    // Banner: show only when toggle is ON and a pause is currently active
+    const banner = document.getElementById('risk-banner');
+    const textEl = document.getElementById('risk-banner-text');
+    if (!banner) return;
+    if (lab.volatile_pause_enabled && lab.volatile_pause_active) {
       let resumeStr = '—';
       if (lab.volatile_pause_resuming_at) {
         try { resumeStr = new Date(lab.volatile_pause_resuming_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); } catch {}
       }
-      banner.className  = 'mb-5 rounded-xl border border-orange-800/50 bg-orange-950/40 px-4 py-3 flex items-start gap-3';
-      icon.innerHTML    = CLOCK_ICON;
-      textEl.className  = 'flex-1 text-sm text-orange-300';
-      textEl.innerHTML  = `<strong class="text-white">Volatile Market Pause</strong> — BTC moved more than 3% in 15 minutes. New entries are paused for 30 minutes. Resumes at <strong class="text-white">${resumeStr}</strong>. Existing positions continue running.`;
+      textEl.innerHTML = `<strong class="text-white">Volatile Market Pause</strong> — BTC moved more than 3% in 15 minutes. New entries are paused for ${lab.volatile_pause_hours ?? 4} hours. Resumes at <strong class="text-white">${resumeStr}</strong>. Existing positions continue running.`;
       banner.classList.remove('hidden');
     } else {
       banner.classList.add('hidden');

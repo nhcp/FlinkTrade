@@ -57,18 +57,17 @@ REGIME_ALWAYS     = {9, 20}   # run regardless of regime
 # Correlation filter — skip ETH/SOL trade if BTC correlation exceeds threshold
 CORR_THRESHOLD = 0.8
 
-# Global circuit breaker — halt all new entries if combined daily loss exceeds this
-GLOBAL_CB_DAILY_LIMIT    = -1500.0   # -$1,500 combined across all 20 strategies
+# Volatile market pause — detects if BTC moves >3% in last 15min (3×5m candles)
+VOLATILE_MOVE_THRESHOLD      = 0.03   # 3%
+VOLATILE_PAUSE_HOURS_DEFAULT = 4      # default pause duration when toggle is ON
 
-# Volatile market pause — pause new entries for 30min if BTC moves >3% in 15min
-VOLATILE_MOVE_THRESHOLD  = 0.03     # 3%
-VOLATILE_PAUSE_MINUTES   = 30
+# Per-strategy drawdown protection — closes all open positions if unrealised loss exceeds threshold
+DRAWDOWN_PROTECTION_THRESHOLD = 2000.0  # default $2,000 per strategy
 
 # Runtime caches — refreshed once per run_tick call
-_regime_cache            = {'regime': 'unknown', 'adx': 0.0}
-_corr_cache              = {'btc_eth': 0.5, 'btc_sol': 0.5}
-_volatile_pause_until    = None          # datetime | None
-_cb_logged_date          = None          # log circuit breaker trigger once per UTC day
+_regime_cache         = {'regime': 'unknown', 'adx': 0.0}
+_corr_cache           = {'btc_eth': 0.5, 'btc_sol': 0.5}
+_volatile_pause_until = None          # datetime | None
 
 STRATEGY_DEFS = [
     # ── Original 10 ──────────────────────────────────────────────────────────
@@ -108,23 +107,35 @@ def _load_state() -> dict:
         except Exception:
             pass
 
-    # Add any strategies missing from state (migration when new strategies are added)
+    # Add any strategies missing from state + migrate existing ones
     changed = False
     for s in STRATEGY_DEFS:
         sid = str(s['id'])
         if sid not in state:
             state[sid] = {
-                "id":        s['id'],
-                "name":      s['name'],
-                "desc":      s['desc'],
-                "coins":     s['coins'],
-                "is_active": True,
-                "balance":   STARTING_BALANCE,
-                "positions": {},
-                "trades":    [],
-                "grid":      {},
+                "id":                 s['id'],
+                "name":               s['name'],
+                "desc":               s['desc'],
+                "coins":              s['coins'],
+                "is_active":          True,
+                "balance":            STARTING_BALANCE,
+                "positions":          {},
+                "trades":             [],
+                "grid":               {},
+                "drawdown_threshold": DRAWDOWN_PROTECTION_THRESHOLD,
             }
             changed = True
+        else:
+            if 'drawdown_threshold' not in state[sid]:
+                state[sid]['drawdown_threshold'] = DRAWDOWN_PROTECTION_THRESHOLD
+                changed = True
+    # Migrate top-level volatile pause settings
+    if 'volatile_pause_settings' not in state:
+        state['volatile_pause_settings'] = {
+            'enabled': False,
+            'hours':   VOLATILE_PAUSE_HOURS_DEFAULT,
+        }
+        changed = True
     if changed:
         _save_state_unlocked(state)
     return state
@@ -147,6 +158,7 @@ def _save_state(state: dict):
 def get_all_stats() -> list:
     with _state_lock:
         state = _load_state()
+    today_str = datetime.now().date().isoformat()
     result = []
     for s_def in STRATEGY_DEFS:
         sid    = str(s_def['id'])
@@ -160,10 +172,12 @@ def get_all_stats() -> list:
             "name":         s_def['name'],
             "desc":         s_def['desc'],
             "coins":        s_def['coins'],
-            "is_active":         s.get('is_active', True),
-            "pause_reason":      s.get('pause_reason', None),
-            "drawdown_warning":  s.get('balance', STARTING_BALANCE) < 9000,
-            "balance":           round(s.get('balance', STARTING_BALANCE), 2),
+            "is_active":              s.get('is_active', True),
+            "pause_reason":           s.get('pause_reason', None),
+            "drawdown_warning":       s.get('balance', STARTING_BALANCE) < 9000,
+            "drawdown_protection_active": s.get('drawdown_protection_blocked_until') == today_str,
+            "drawdown_threshold":     float(s.get('drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD)),
+            "balance":                round(s.get('balance', STARTING_BALANCE), 2),
             "total_trades": n,
             "wins":         len(wins),
             "losses":       n - len(wins),
@@ -253,12 +267,13 @@ def reset_strategy(strategy_id: int) -> bool:
         if sid not in state:
             return False
         state[sid].update({
-            "balance":       STARTING_BALANCE,
-            "positions":     {},
-            "trades":        [],
-            "grid":          {},
+            "balance":   STARTING_BALANCE,
+            "positions": {},
+            "trades":    [],
+            "grid":      {},
         })
         state[sid].pop('last_dca_time', None)
+        state[sid].pop('drawdown_protection_blocked_until', None)
         _save_state(state)
     return True
 
@@ -1392,42 +1407,61 @@ def get_regime() -> dict:
         return {'regime': 'unknown', 'adx': 0.0}
 
 
-def _get_combined_daily_pnl(state: dict) -> float:
-    """Sum of today's closed-trade P&L across all 20 Strategy Lab strategies."""
-    today = datetime.now().date()
+def _get_strategy_unrealised_pnl(s_state: dict) -> float:
+    """Sum unrealised P&L for all open positions of a strategy at current prices."""
+    from app.fetcher import get_current_price
     total = 0.0
-    for val in state.values():
-        if not isinstance(val, dict) or 'trades' not in val:
+    for pos in s_state.get('positions', {}).values():
+        price = get_current_price(pos['symbol'])
+        if not price:
             continue
-        for t in val['trades']:
-            try:
-                exit_dt = datetime.fromisoformat(str(t.get('exit_time', ''))).date()
-                if exit_dt == today:
-                    total += t.get('pnl', 0)
-            except Exception:
-                pass
+        if pos['side'] == 'BUY':
+            total += (price - pos['entry_price']) * pos['quantity']
+        else:
+            total += (pos['entry_price'] - price) * pos['quantity']
     return round(total, 2)
 
 
-def _is_global_circuit_broken(state: dict) -> bool:
-    """True if combined daily P&L across all strategies < -$1,500."""
-    global _cb_logged_date
-    daily_pnl = _get_combined_daily_pnl(state)
-    if daily_pnl < GLOBAL_CB_DAILY_LIMIT:
-        today = datetime.now().date()
-        if _cb_logged_date != today:
-            print(f'[StratLab] GLOBAL CIRCUIT BREAKER — combined daily loss ${daily_pnl:.2f} exceeds ${GLOBAL_CB_DAILY_LIMIT:.0f}. All new entries halted until UTC midnight.')
-            _cb_logged_date = today
-        return True
-    return False
+def toggle_volatile_pause() -> dict:
+    """Toggle the volatile market pause on/off. Returns updated settings dict."""
+    with _state_lock:
+        state    = _load_state()
+        settings = state.get('volatile_pause_settings', {'enabled': False, 'hours': VOLATILE_PAUSE_HOURS_DEFAULT})
+        settings['enabled'] = not settings['enabled']
+        state['volatile_pause_settings'] = settings
+        _save_state(state)
+    return settings
 
 
-def _check_volatile_market():
-    """If BTC moved >3% in last 15min (3×5m candles), pause new entries for 30min."""
+def set_volatile_pause_hours(hours: float) -> dict:
+    """Set the volatile market pause duration in hours. Returns updated settings dict."""
+    with _state_lock:
+        state    = _load_state()
+        settings = state.get('volatile_pause_settings', {'enabled': False, 'hours': VOLATILE_PAUSE_HOURS_DEFAULT})
+        settings['hours'] = max(0.25, float(hours))
+        state['volatile_pause_settings'] = settings
+        _save_state(state)
+    return settings
+
+
+def set_drawdown_threshold(strategy_id: int, threshold: float) -> dict:
+    """Set the drawdown protection threshold for a specific strategy."""
+    with _state_lock:
+        state = _load_state()
+        sid   = str(strategy_id)
+        if sid not in state:
+            return {'error': 'Strategy not found'}
+        state[sid]['drawdown_threshold'] = max(100.0, float(threshold))
+        _save_state(state)
+    return {'id': strategy_id, 'drawdown_threshold': state[sid]['drawdown_threshold']}
+
+
+def _check_volatile_market(vp_settings: dict):
+    """Detect BTC >3% move in 15min. Always logs. Pauses entries only when toggle is ON."""
     global _volatile_pause_until
     from datetime import timedelta
     if _volatile_pause_until and datetime.now() < _volatile_pause_until:
-        return  # already paused, don't re-check
+        return  # already inside a pause window
     try:
         from app.fetcher import get_candles
         df = get_candles('PI_XBTUSD', '5m', 5)
@@ -1439,10 +1473,16 @@ def _check_volatile_market():
         if first_open <= 0:
             return
         move_pct = abs(last_close - first_open) / first_open
-        if move_pct >= VOLATILE_MOVE_THRESHOLD:
-            _volatile_pause_until = datetime.now() + timedelta(minutes=VOLATILE_PAUSE_MINUTES)
+        if move_pct < VOLATILE_MOVE_THRESHOLD:
+            return
+        enabled = vp_settings.get('enabled', False)
+        hours   = float(vp_settings.get('hours', VOLATILE_PAUSE_HOURS_DEFAULT))
+        if enabled:
+            _volatile_pause_until = datetime.now() + timedelta(hours=hours)
             resume_str = _volatile_pause_until.strftime('%H:%M:%S')
-            print(f'[StratLab] VOLATILE MARKET PAUSE — BTC moved {move_pct:.1%} in 15min. New entries paused for {VOLATILE_PAUSE_MINUTES}min. Resumes at {resume_str} UTC.')
+            print(f'[StratLab] VOLATILE MARKET DETECTED — BTC moved {move_pct:.1%} in 15min. Pause ACTIVE — entries halted for {hours:.0f}h. Resumes at {resume_str} UTC.')
+        else:
+            print(f'[StratLab] VOLATILE MARKET DETECTED — BTC moved {move_pct:.1%} in 15min. Pause INACTIVE — toggle off.')
     except Exception as e:
         print(f'[StratLab] Volatile market check error: {e}')
 
@@ -1488,32 +1528,70 @@ def _widen_sl_on_atr_spike(s_state: dict, symbol: str, current_atr):
         print(f'[StratLab] S{sid} ATR spike ({current_atr:.2f} > 2×{entry_atr:.2f}): widened SL {coin} {pos["side"]} {old_sl:.2f} → {new_sl:.2f}')
 
 
-def get_lab_circuit_status() -> dict:
-    """Return volatile-pause and circuit-breaker status for the risk-status API."""
+def get_lab_risk_status() -> dict:
+    """Return per-strategy drawdown protection status and volatile-pause settings."""
     with _state_lock:
         state = _load_state()
-    daily_pnl = _get_combined_daily_pnl(state)
+    today_str = datetime.now().date().isoformat()
+    vp        = state.get('volatile_pause_settings', {'enabled': False, 'hours': VOLATILE_PAUSE_HOURS_DEFAULT})
     paused    = _is_volatile_paused()
+
+    strategies = []
+    for s_def in STRATEGY_DEFS:
+        sid = str(s_def['id'])
+        s   = state.get(sid, {})
+        strategies.append({
+            'id':                         s_def['id'],
+            'drawdown_protection_active': s.get('drawdown_protection_blocked_until') == today_str,
+            'unrealised_pnl':             _get_strategy_unrealised_pnl(s) if s.get('positions') else 0.0,
+            'drawdown_threshold':         float(s.get('drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD)),
+        })
+
     return {
-        'combined_daily_pnl':         round(daily_pnl, 2),
-        'global_circuit_broken':      daily_pnl < GLOBAL_CB_DAILY_LIMIT,
+        'volatile_pause_enabled':     vp.get('enabled', False),
+        'volatile_pause_hours':       vp.get('hours', VOLATILE_PAUSE_HOURS_DEFAULT),
         'volatile_pause_active':      paused,
         'volatile_pause_resuming_at': _volatile_pause_until.isoformat() if paused else None,
+        'strategies':                 strategies,
     }
 
 
-def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str,
-                   global_cb: bool = False):
+def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
     from app.fetcher import get_current_price, compute_atr
     s           = state[sid]
     strategy_id = s_def['id']
+    today_str   = datetime.now().date().isoformat()
+
+    # ── Drawdown protection: auto-reset at UTC midnight ───────────────────────
+    blocked_until = s.get('drawdown_protection_blocked_until', '')
+    if blocked_until and blocked_until < today_str:
+        s.pop('drawdown_protection_blocked_until', None)
+        blocked_until = ''
+
+    # ── Drawdown protection: check unrealised loss across all open positions ──
+    drawdown_blocked = (blocked_until == today_str)
+    if not drawdown_blocked and s.get('positions'):
+        threshold  = float(s.get('drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD))
+        unrealised = _get_strategy_unrealised_pnl(s)
+        if unrealised < -threshold:
+            sname = s_def['name']
+            print(f'[{sname}] DRAWDOWN PROTECTION triggered — unrealised loss ${unrealised:.2f} exceeds ${threshold:.0f} limit. All positions closed. No new entries until midnight.')
+            for pos_key in list(s.get('positions', {}).keys()):
+                pos   = s['positions'].get(pos_key)
+                price = get_current_price(pos['symbol']) if pos else None
+                if price:
+                    _close_position(s, pos_key, price, 'drawdown_protection')
+            s['drawdown_protection_blocked_until'] = today_str
+            drawdown_blocked = True
+            state[sid] = s
 
     # Strategy 20: Stat Arb — custom multi-coin tick, no coin loop
     if strategy_id == 20:
-        try:
-            _run_stat_arb_tick(s)
-        except Exception as e:
-            print(f'[StratLab] StatArb error: {e}')
+        if not drawdown_blocked:
+            try:
+                _run_stat_arb_tick(s)
+            except Exception as e:
+                print(f'[StratLab] StatArb error: {e}')
         state[sid] = s
         return
 
@@ -1525,12 +1603,14 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str,
 
             # Strategy 6: Grid
             if strategy_id == 6:
-                _run_grid_tick(s, symbol, current_price)
+                if not drawdown_blocked:
+                    _run_grid_tick(s, symbol, current_price)
                 continue
 
             # Strategy 18: DCA Bot
             if strategy_id == 18:
-                _run_dca_tick(s, symbol, current_price)
+                if not drawdown_blocked:
+                    _run_dca_tick(s, symbol, current_price)
                 continue
 
             max_hours = s_def['max_hours']
@@ -1538,7 +1618,7 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str,
 
             _check_sl_tp_hold(s, symbol, current_price, max_hours, max_mins)
 
-            # ATR spike widening — runs even when a position is open
+            # ATR spike widening — runs regardless of drawdown/pause state
             current_atr = compute_atr(symbol)
             _widen_sl_on_atr_spike(s, symbol, current_atr)
 
@@ -1568,17 +1648,17 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str,
                     corr_key = 'btc_eth' if symbol == 'PI_ETHUSD' else 'btc_sol'
                     corr     = _corr_cache.get(corr_key, 0.5)
                     if corr >= CORR_THRESHOLD:
-                        continue  # too correlated with existing BTC position
+                        continue
 
-            # ── Global circuit breaker ───────────────────────────────────────
-            if global_cb:
-                continue  # combined daily loss exceeded -$1,500 — no new entries
+            # ── Drawdown protection — block new entries ──────────────────────
+            if drawdown_blocked:
+                continue
 
             # ── Volatile market pause ────────────────────────────────────────
             if _is_volatile_paused():
-                continue  # BTC moved >3% in 15min — paused for 30min
+                continue
 
-            atr = current_atr  # reuse ATR already fetched for widening
+            atr = current_atr
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
 
             if sig.get('signal') in ('BUY', 'SELL'):
@@ -1599,7 +1679,6 @@ def run_tick():
     # Refresh global caches once per tick (not per strategy)
     _update_market_regime()
     _update_correlations()
-    _check_volatile_market()
 
     with _state_lock:
         state = _load_state()
@@ -1607,8 +1686,9 @@ def run_tick():
     # Persist current regime so UI can read it
     state['current_regime'] = _regime_cache.copy()
 
-    # Evaluate global circuit breaker once — shared across all strategies this tick
-    global_cb = _is_global_circuit_broken(state)
+    # Volatile market detection — reads toggle setting from state
+    vp_settings = state.get('volatile_pause_settings', {'enabled': False, 'hours': VOLATILE_PAUSE_HOURS_DEFAULT})
+    _check_volatile_market(vp_settings)
 
     try:
         fg     = get_fear_greed_index()
@@ -1623,7 +1703,7 @@ def run_tick():
         if not s or not s.get('is_active', True):
             continue
         try:
-            _tick_strategy(state, sid, s_def, fg_v, fg_lbl, global_cb)
+            _tick_strategy(state, sid, s_def, fg_v, fg_lbl)
         except Exception as e:
             print(f'[StratLab] S{sid} error: {e}')
 
