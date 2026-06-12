@@ -10,7 +10,7 @@ load_dotenv()
 # ── Kraken Futures (BTC only) ─────────────────
 KRAKEN_SYMBOL  = "PI_XBTUSD"    # BTC/USD perpetual futures
 DEFAULT_COIN   = "PI_XBTUSD"
-COINS          = ["PI_XBTUSD"]  # active trading coins
+COINS          = ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"]  # Version B trades all 3; Version A is BTC-only
 
 # Trading mode: "paper" (safe default) or "live"
 TRADING_MODE   = os.getenv("TRADING_MODE", "paper")

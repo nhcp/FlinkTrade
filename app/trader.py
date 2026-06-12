@@ -273,12 +273,43 @@ def check_stop_loss_take_profit(symbol, current_price, user_id=None):
     if not pos:
         return None
 
-    # 6-hour max trade duration
+    # Time-based exit: 6h hard limit for losing trades; extend profitable trades
     try:
         entry_time = datetime.fromisoformat(pos['entry_time'])
         hours_open = (datetime.now() - entry_time).total_seconds() / 3600
+
         if hours_open >= config.MAX_TRADE_HOURS:
-            return close_trade(symbol, current_price, reason='max_duration', user_id=user_id)
+            if pos['side'] == 'BUY':
+                current_pnl = (current_price - pos['entry_price']) * pos['quantity']
+            else:
+                current_pnl = (pos['entry_price'] - current_price) * pos['quantity']
+
+            if current_pnl <= 0:
+                # Unprofitable at 6h — close immediately
+                return close_trade(symbol, current_price, reason='max_duration', user_id=user_id)
+
+            # Profitable at 6h — extend 2 more hours (6-8h window: just let it run)
+            if hours_open < config.MAX_TRADE_HOURS + 2:
+                pass
+
+            else:
+                # 8h+ and still profitable: activate trailing stop, let it run until SL hit
+                if not pos.get('trail_active'):
+                    atr_val = pos.get('atr') or (current_price * 0.005)
+                    trail_dist = atr_val * config.TRAILING_SL_MULT
+                    if pos['side'] == 'BUY':
+                        new_sl = round(current_price - trail_dist, 4)
+                        if new_sl > pos['stop_loss']:
+                            pos['stop_loss'] = new_sl
+                    else:
+                        new_sl = round(current_price + trail_dist, 4)
+                        if new_sl < pos['stop_loss']:
+                            pos['stop_loss'] = new_sl
+                    pos['trail_active'] = True
+                    state['positions'][symbol] = pos
+                    _save_state(state, user_id)
+                    sl_val = pos['stop_loss']
+                    _log(f'  Extended hold → trail SL activated @ ${sl_val:.4f} ({hours_open:.1f}h open)')
     except Exception:
         pass
 

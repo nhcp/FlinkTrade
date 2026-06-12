@@ -229,7 +229,12 @@ def get_combined_signal(symbol: str = None) -> dict:
     ml    = _ml(symbol)
     rules = _rules(symbol)
 
-    ver_a = _version_a(ml, rules)
+    # Version A is BTC-only (ML was trained on BTC data)
+    if symbol == 'PI_XBTUSD':
+        ver_a = _version_a(ml, rules)
+    else:
+        ver_a = {'signal': 'HOLD', 'reason': 'Version A is BTC-only'}
+
     ver_b = _version_b(rules, ml, symbol=symbol)
 
     # Version A has priority; if both fire with same direction, A wins
