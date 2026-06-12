@@ -69,10 +69,21 @@ HARD_STOP_AMOUNT = 400.0  # $200 intended max (2% risk) × 2 = $400
 
 # Runtime caches — refreshed once per run_tick call
 _regime_cache         = {
-    'regime':       'unknown',
-    'adx':          0.0,
-    'adx_4h':       {'PI_XBTUSD': 0.0, 'PI_ETHUSD': 0.0, 'PF_SOLUSD': 0.0},
-    'atr_ratio_1h': {'PI_XBTUSD': 1.0, 'PI_ETHUSD': 1.0, 'PF_SOLUSD': 1.0},
+    'regime':            'unknown',
+    'adx':               0.0,
+    'adx_4h':            {'PI_XBTUSD': 0.0,  'PI_ETHUSD': 0.0,  'PF_SOLUSD': 0.0},
+    'atr_ratio_1h':      {'PI_XBTUSD': 1.0,  'PI_ETHUSD': 1.0,  'PF_SOLUSD': 1.0},
+    'ema9_1h':           {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
+    'ema21_1h':          {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
+    'ema9_4h':           {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
+    'ema21_4h':          {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
+    'rsi_1h':            {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
+    'rsi_4h':            {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
+    'macd_hist_15m':     {'PI_XBTUSD': None},
+    'bb_upper_1h':       {'PI_XBTUSD': None},
+    'bb_lower_1h':       {'PI_XBTUSD': None},
+    'price_1h':          {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
+    'supertrend_dir_1h': {'PI_XBTUSD': None},
 }
 _corr_cache           = {'btc_eth': 0.5, 'btc_sol': 0.5}
 _volatile_pause_until = None          # datetime | None
@@ -1428,8 +1439,9 @@ _REGIME_COINS = ('PI_XBTUSD', 'PI_ETHUSD', 'PF_SOLUSD')
 
 
 def _update_market_regime():
-    """Calculate ADX(14) on 1H BTC candles for global regime; also compute 4H ADX
-    and 1H ATR ratio per coin (BTC/ETH/SOL) for per-strategy regime gates."""
+    """Calculate ADX(14) on 1H BTC for global regime; also compute per-coin 4H ADX,
+    1H ATR ratio, EMA9/21 on 1H and 4H, RSI on 1H and 4H, 15m MACD histogram,
+    1H BB bands, and 1H SuperTrend direction for HTF filter gates."""
     global _regime_cache
     try:
         from app.fetcher import get_candles
@@ -1447,15 +1459,26 @@ def _update_market_regime():
             return
         regime = 'trending' if adx_1h_btc > 25 else ('ranging' if adx_1h_btc < 20 else 'transition')
 
-        # ── Per-coin 4H ADX and 1H ATR ratio ────────────────────────────────
-        adx_4h_map    = dict(_regime_cache.get('adx_4h',       {}))
-        atr_ratio_map = dict(_regime_cache.get('atr_ratio_1h', {}))
+        # ── Per-coin maps (carry forward existing values on error) ───────────
+        adx_4h_map   = dict(_regime_cache.get('adx_4h',           {}))
+        atr_ratio_map = dict(_regime_cache.get('atr_ratio_1h',    {}))
+        ema9_1h_map  = dict(_regime_cache.get('ema9_1h',           {}))
+        ema21_1h_map = dict(_regime_cache.get('ema21_1h',          {}))
+        ema9_4h_map  = dict(_regime_cache.get('ema9_4h',           {}))
+        ema21_4h_map = dict(_regime_cache.get('ema21_4h',          {}))
+        rsi_1h_map   = dict(_regime_cache.get('rsi_1h',            {}))
+        rsi_4h_map   = dict(_regime_cache.get('rsi_4h',            {}))
+        price_1h_map = dict(_regime_cache.get('price_1h',          {}))
+        macd_h_15m   = dict(_regime_cache.get('macd_hist_15m',     {}))
+        bb_upper_map = dict(_regime_cache.get('bb_upper_1h',       {}))
+        bb_lower_map = dict(_regime_cache.get('bb_lower_1h',       {}))
+        st_dir_map   = dict(_regime_cache.get('supertrend_dir_1h', {}))
 
         for sym in _REGIME_COINS:
-            # 4H ADX
+            # 4H data: ADX + EMA9/21 + RSI
             try:
-                df4h    = get_candles(sym, '4h', 40)
-                if df4h is not None and len(df4h) >= 20:
+                df4h = get_candles(sym, '4h', 40)
+                if df4h is not None and len(df4h) >= 22:
                     a4h_df  = ta.adx(df4h['high'], df4h['low'], df4h['close'], length=14)
                     a4h_col = next((c for c in a4h_df.columns if c.startswith('ADX_')), None)
                     if a4h_col:
@@ -1466,34 +1489,81 @@ def _update_market_regime():
                             print(f'[StratLab] 4H ADX NaN for {sym} — keeping previous {adx_4h_map.get(sym, 0.0)}')
                     else:
                         print(f'[StratLab] 4H ADX column missing for {sym}')
+                    e9  = ta.ema(df4h['close'], length=9)
+                    e21 = ta.ema(df4h['close'], length=21)
+                    v9 = float(e9.iloc[-1]); v21 = float(e21.iloc[-1])
+                    if not pd.isna(v9):  ema9_4h_map[sym]  = round(v9,  4)
+                    if not pd.isna(v21): ema21_4h_map[sym] = round(v21, 4)
+                    rv4 = float(ta.rsi(df4h['close'], length=14).iloc[-1])
+                    if not pd.isna(rv4): rsi_4h_map[sym] = round(rv4, 2)
                 else:
-                    # Fetch failed or insufficient data — fall back to 1H ADX for BTC to avoid unsafe 0.0 default
                     print(f'[StratLab] 4H candles unavailable for {sym} (got {len(df4h) if df4h is not None else 0} rows)')
                     if sym == 'PI_XBTUSD' and adx_4h_map.get(sym, 0.0) == 0.0:
-                        adx_4h_map[sym] = round(adx_1h_btc, 2)  # conservative fallback
+                        adx_4h_map[sym] = round(adx_1h_btc, 2)
             except Exception as e:
-                print(f'[StratLab] 4H ADX error for {sym}: {e}')
+                print(f'[StratLab] 4H data error for {sym}: {e}')
                 if sym == 'PI_XBTUSD' and adx_4h_map.get(sym, 0.0) == 0.0:
-                    adx_4h_map[sym] = round(adx_1h_btc, 2)  # conservative fallback
+                    adx_4h_map[sym] = round(adx_1h_btc, 2)
 
-            # 1H ATR ratio — reuse BTC df already fetched
+            # 1H data: ATR ratio + EMA9/21 + RSI + price + BTC-only: BB + SuperTrend
             try:
                 df1h = df_btc_1h if sym == 'PI_XBTUSD' else get_candles(sym, '1h', 40)
                 if df1h is not None and len(df1h) >= 25:
                     atr_s  = ta.atr(df1h['high'], df1h['low'], df1h['close'], length=14)
                     atr_ma = atr_s.rolling(20).mean()
-                    cur    = float(atr_s.iloc[-1])
-                    avg    = float(atr_ma.iloc[-1])
+                    cur = float(atr_s.iloc[-1]); avg = float(atr_ma.iloc[-1])
                     if not pd.isna(cur) and not pd.isna(avg) and avg > 0:
                         atr_ratio_map[sym] = round(cur / avg, 3)
+                    e9  = ta.ema(df1h['close'], length=9)
+                    e21 = ta.ema(df1h['close'], length=21)
+                    v9 = float(e9.iloc[-1]); v21 = float(e21.iloc[-1])
+                    if not pd.isna(v9):  ema9_1h_map[sym]  = round(v9,  4)
+                    if not pd.isna(v21): ema21_1h_map[sym] = round(v21, 4)
+                    rv1 = float(ta.rsi(df1h['close'], length=14).iloc[-1])
+                    if not pd.isna(rv1): rsi_1h_map[sym] = round(rv1, 2)
+                    price_1h_map[sym] = round(float(df1h['close'].iloc[-1]), 4)
+                    if sym == 'PI_XBTUSD':
+                        bb = ta.bbands(df1h['close'], length=20, std=2)
+                        bbu_col = next((c for c in bb.columns if 'BBU_' in c), None)
+                        bbl_col = next((c for c in bb.columns if 'BBL_' in c), None)
+                        if bbu_col and bbl_col:
+                            bbu = float(bb[bbu_col].iloc[-1]); bbl = float(bb[bbl_col].iloc[-1])
+                            if not pd.isna(bbu): bb_upper_map[sym] = round(bbu, 4)
+                            if not pd.isna(bbl): bb_lower_map[sym] = round(bbl, 4)
+                        st_df = ta.supertrend(df1h['high'], df1h['low'], df1h['close'], length=10, multiplier=3.0)
+                        st_dir_col = next((c for c in st_df.columns if 'SUPERTd' in c), None)
+                        if st_dir_col:
+                            d = float(st_df[st_dir_col].iloc[-1])
+                            if not pd.isna(d): st_dir_map[sym] = int(d)
             except Exception as e:
-                print(f'[StratLab] 1H ATR ratio error for {sym}: {e}')
+                print(f'[StratLab] 1H data error for {sym}: {e}')
+
+        # 15m MACD histogram — BTC only (S5 momentum scalp filter)
+        try:
+            df15m = get_candles('PI_XBTUSD', '15m', 50)
+            if df15m is not None and len(df15m) >= 35:
+                macd_15m = ta.macd(df15m['close'], fast=12, slow=26, signal=9)
+                mh = float(macd_15m['MACDh_12_26_9'].iloc[-1])
+                if not pd.isna(mh): macd_h_15m['PI_XBTUSD'] = round(mh, 6)
+        except Exception as e:
+            print(f'[StratLab] 15m MACD error: {e}')
 
         _regime_cache = {
-            'regime':       regime,
-            'adx':          round(adx_1h_btc, 2),
-            'adx_4h':       adx_4h_map,
-            'atr_ratio_1h': atr_ratio_map,
+            'regime':            regime,
+            'adx':               round(adx_1h_btc, 2),
+            'adx_4h':            adx_4h_map,
+            'atr_ratio_1h':      atr_ratio_map,
+            'ema9_1h':           ema9_1h_map,
+            'ema21_1h':          ema21_1h_map,
+            'ema9_4h':           ema9_4h_map,
+            'ema21_4h':          ema21_4h_map,
+            'rsi_1h':            rsi_1h_map,
+            'rsi_4h':            rsi_4h_map,
+            'macd_hist_15m':     macd_h_15m,
+            'bb_upper_1h':       bb_upper_map,
+            'bb_lower_1h':       bb_lower_map,
+            'price_1h':          price_1h_map,
+            'supertrend_dir_1h': st_dir_map,
         }
     except Exception as e:
         print(f'[StratLab] Regime update error: {e}')
@@ -1507,6 +1577,133 @@ def _is_trending_4h(symbol: str) -> bool:
 def _get_1h_atr_ratio(symbol: str) -> float:
     """Current 1H ATR divided by its 20-period rolling mean. Returns 1.0 if unavailable."""
     return _regime_cache.get('atr_ratio_1h', {}).get(symbol, 1.0)
+
+
+# ── HTF filter helpers — all default to True (allow) when data is unavailable ─
+
+def _is_1h_bullish(symbol: str) -> bool:
+    e9  = _regime_cache.get('ema9_1h',  {}).get(symbol)
+    e21 = _regime_cache.get('ema21_1h', {}).get(symbol)
+    if e9 is None or e21 is None: return True
+    return e9 > e21
+
+def _is_1h_bearish(symbol: str) -> bool:
+    e9  = _regime_cache.get('ema9_1h',  {}).get(symbol)
+    e21 = _regime_cache.get('ema21_1h', {}).get(symbol)
+    if e9 is None or e21 is None: return True
+    return e9 < e21
+
+def _is_4h_bullish(symbol: str) -> bool:
+    e9  = _regime_cache.get('ema9_4h',  {}).get(symbol)
+    e21 = _regime_cache.get('ema21_4h', {}).get(symbol)
+    if e9 is None or e21 is None: return True
+    return e9 > e21
+
+def _is_4h_bearish(symbol: str) -> bool:
+    e9  = _regime_cache.get('ema9_4h',  {}).get(symbol)
+    e21 = _regime_cache.get('ema21_4h', {}).get(symbol)
+    if e9 is None or e21 is None: return True
+    return e9 < e21
+
+def _is_1h_rsi_below(symbol: str, level: float) -> bool:
+    rsi = _regime_cache.get('rsi_1h', {}).get(symbol)
+    if rsi is None: return True
+    return rsi < level
+
+def _is_1h_rsi_above(symbol: str, level: float) -> bool:
+    rsi = _regime_cache.get('rsi_1h', {}).get(symbol)
+    if rsi is None: return True
+    return rsi > level
+
+def _is_4h_rsi_above(symbol: str, level: float) -> bool:
+    rsi = _regime_cache.get('rsi_4h', {}).get(symbol)
+    if rsi is None: return True
+    return rsi > level
+
+def _is_4h_rsi_below(symbol: str, level: float) -> bool:
+    rsi = _regime_cache.get('rsi_4h', {}).get(symbol)
+    if rsi is None: return True
+    return rsi < level
+
+def _is_15m_macd_bullish(symbol: str) -> bool:
+    mh = _regime_cache.get('macd_hist_15m', {}).get(symbol)
+    if mh is None: return True
+    return mh > 0
+
+def _is_1h_bb_not_extended(symbol: str, direction: str) -> bool:
+    """Long allowed when 1H close < upper BB. Short allowed when 1H close > lower BB."""
+    price = _regime_cache.get('price_1h', {}).get(symbol)
+    if direction == 'long':
+        bb_u = _regime_cache.get('bb_upper_1h', {}).get(symbol)
+        if price is None or bb_u is None: return True
+        return price < bb_u
+    bb_l = _regime_cache.get('bb_lower_1h', {}).get(symbol)
+    if price is None or bb_l is None: return True
+    return price > bb_l
+
+def _is_1h_supertrend_bullish(symbol: str) -> bool:
+    d = _regime_cache.get('supertrend_dir_1h', {}).get(symbol)
+    if d is None: return True
+    return d == 1
+
+def _get_1h_supertrend_dir(symbol: str):
+    """Returns 1 (bullish), -1 (bearish), or None (unavailable)."""
+    return _regime_cache.get('supertrend_dir_1h', {}).get(symbol)
+
+
+def _check_htf_filter(strategy_id: int, symbol: str, direction: str) -> tuple:
+    """Returns (blocked: bool, reason: str). Applies to strategies 2,3,4,5,7,9,11,12,13,17."""
+    if strategy_id == 2:
+        if direction == 'BUY'  and not _is_1h_bullish(symbol):
+            return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
+        if direction == 'SELL' and not _is_1h_bearish(symbol):
+            return True, f'signal=SELL but 1H bullish (EMA9>EMA21)'
+    elif strategy_id == 3:
+        if direction == 'BUY'  and not _is_4h_bullish(symbol):
+            return True, f'signal=BUY but 4H bearish (EMA9<EMA21)'
+        if direction == 'SELL' and not _is_4h_bearish(symbol):
+            return True, f'signal=SELL but 4H bullish (EMA9>EMA21)'
+    elif strategy_id == 4:
+        if direction == 'BUY'  and not _is_1h_rsi_below(symbol, 50):
+            return True, f'signal=BUY but 1H RSI >= 50'
+        if direction == 'SELL' and not _is_1h_rsi_above(symbol, 50):
+            return True, f'signal=SELL but 1H RSI <= 50'
+    elif strategy_id == 5:
+        if direction == 'BUY'  and not _is_15m_macd_bullish(symbol):
+            return True, f'signal=BUY but 15m MACD histogram <= 0'
+        if direction == 'SELL' and _is_15m_macd_bullish(symbol):
+            return True, f'signal=SELL but 15m MACD histogram > 0'
+    elif strategy_id == 7:
+        if direction == 'BUY'  and not _is_1h_bullish(symbol):
+            return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
+        if direction == 'SELL' and not _is_1h_bearish(symbol):
+            return True, f'signal=SELL but 1H bullish (EMA9>EMA21)'
+    elif strategy_id == 9:
+        if direction == 'BUY'  and not _is_4h_rsi_above(symbol, 35):
+            return True, f'signal=BUY but 4H RSI <= 35 (extreme crash territory)'
+        if direction == 'SELL' and not _is_4h_rsi_below(symbol, 65):
+            return True, f'signal=SELL but 4H RSI >= 65 (extreme rally territory)'
+    elif strategy_id == 11:
+        if direction == 'BUY'  and not _is_1h_supertrend_bullish(symbol):
+            return True, f'signal=BUY but 1H SuperTrend bearish'
+        if direction == 'SELL' and _get_1h_supertrend_dir(symbol) != -1:
+            return True, f'signal=SELL but 1H SuperTrend not confirmed bearish (dir={_get_1h_supertrend_dir(symbol)})'
+    elif strategy_id == 12:
+        if direction == 'BUY'  and not _is_1h_bb_not_extended(symbol, 'long'):
+            return True, f'signal=BUY but 1H price already at upper BB'
+        if direction == 'SELL' and not _is_1h_bb_not_extended(symbol, 'short'):
+            return True, f'signal=SELL but 1H price already at lower BB'
+    elif strategy_id == 13:
+        if direction == 'BUY'  and not _is_1h_bullish(symbol):
+            return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
+        if direction == 'SELL' and not _is_1h_bearish(symbol):
+            return True, f'signal=SELL but 1H bullish (EMA9>EMA21)'
+    elif strategy_id == 17:
+        if direction == 'BUY'  and not _is_1h_bullish(symbol):
+            return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
+        if direction == 'SELL' and not _is_1h_bearish(symbol):
+            return True, f'signal=SELL but 1H bullish (EMA9>EMA21)'
+    return False, ''
 
 
 def _update_correlations():
@@ -1762,16 +1959,20 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
 
             if sig.get('signal') in ('BUY', 'SELL'):
-                # ── S10: reduce size 50% when 1H volatility is extreme ──────────
-                size_mult = 1.0
-                if strategy_id == 10:
-                    atr_ratio = _get_1h_atr_ratio(symbol)
-                    if atr_ratio > 2.0:
-                        size_mult = 0.5
-                        print(f'[Aggressive/{symbol}] Size reduced 50% — 1H ATR ratio={atr_ratio:.2f}')
-                _open_position(s, symbol, symbol, sig['signal'], current_price,
-                               atr, sig.get('reason', ''), strategy_id,
-                               fixed_tp=sig.get('tp_price'), size_mult=size_mult)
+                htf_block, htf_msg = _check_htf_filter(strategy_id, symbol, sig['signal'])
+                if htf_block:
+                    print(f'[S{strategy_id}/{symbol}] Signal BLOCKED by HTF filter — {htf_msg}')
+                else:
+                    # ── S10: reduce size 50% when 1H volatility is extreme ──────
+                    size_mult = 1.0
+                    if strategy_id == 10:
+                        atr_ratio = _get_1h_atr_ratio(symbol)
+                        if atr_ratio > 2.0:
+                            size_mult = 0.5
+                            print(f'[Aggressive/{symbol}] Size reduced 50% — 1H ATR ratio={atr_ratio:.2f}')
+                    _open_position(s, symbol, symbol, sig['signal'], current_price,
+                                   atr, sig.get('reason', ''), strategy_id,
+                                   fixed_tp=sig.get('tp_price'), size_mult=size_mult)
 
             state[sid] = s
 
