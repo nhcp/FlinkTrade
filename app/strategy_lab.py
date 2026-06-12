@@ -68,7 +68,12 @@ DRAWDOWN_PROTECTION_THRESHOLD = 2000.0  # default $2,000 (global, applied to all
 HARD_STOP_AMOUNT = 400.0  # $200 intended max (2% risk) × 2 = $400
 
 # Runtime caches — refreshed once per run_tick call
-_regime_cache         = {'regime': 'unknown', 'adx': 0.0}
+_regime_cache         = {
+    'regime':       'unknown',
+    'adx':          0.0,
+    'adx_4h':       {'PI_XBTUSD': 0.0, 'PI_ETHUSD': 0.0, 'PF_SOLUSD': 0.0},
+    'atr_ratio_1h': {'PI_XBTUSD': 1.0, 'PI_ETHUSD': 1.0, 'PF_SOLUSD': 1.0},
+}
 _corr_cache           = {'btc_eth': 0.5, 'btc_sol': 0.5}
 _volatile_pause_until = None          # datetime | None
 
@@ -693,7 +698,12 @@ def _sig_wavetrend(symbol: str) -> dict:
 
 
 def _sig_volatility_breakout(symbol: str) -> dict:
-    """Strategy 19: ATR spike 2x avg + 4H high/low breakout."""
+    """Strategy 19: 1H ATR expanding + ATR spike 2x avg + 4H high/low breakout."""
+    # ── 1H ATR expansion pre-filter (uses cached ratio, no extra fetch) ──────
+    atr_ratio = _get_1h_atr_ratio(symbol)
+    if atr_ratio <= 1.0:
+        return {'signal': 'HOLD', 'reason': f'Volatility Breakout BLOCKED — 1H ATR contracting (ratio={atr_ratio:.2f}), likely false breakout'}
+
     from app.fetcher import get_candles
     df5m = get_candles(symbol, '5m', 100)
     df4h = get_candles(symbol, '4h', 5)
@@ -895,7 +905,29 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
             should_buy = True
 
     if should_buy:
-        qty = round(DCA_FIXED_AMOUNT / current_price, 8)
+        # ── Daily RSI buy-size modifier ──────────────────────────────────────
+        buy_mult   = 1.0
+        rsi_reason = 'normal'
+        try:
+            from app.fetcher import get_candles as _gc
+            df1d = _gc(symbol, '1d', 20)
+            if df1d is not None and len(df1d) >= 15:
+                rsi_d = float(ta.rsi(df1d['close'], length=14).iloc[-1])
+                if not pd.isna(rsi_d):
+                    if rsi_d < 35:
+                        buy_mult   = 1.5
+                        rsi_reason = f'1D RSI={rsi_d:.1f} dip'
+                    elif rsi_d > 65:
+                        buy_mult   = 0.5
+                        rsi_reason = f'1D RSI={rsi_d:.1f} high'
+                    else:
+                        rsi_reason = f'1D RSI={rsi_d:.1f} neutral'
+        except Exception:
+            pass
+        buy_mult   = max(0.25, min(2.0, buy_mult))
+        buy_amount = round(DCA_FIXED_AMOUNT * buy_mult, 2)
+        qty        = round(buy_amount / current_price, 8)
+        print(f'[DCA] Buy: ${buy_amount:.0f} ({buy_mult:.2f}x — {rsi_reason}) @ ${current_price:,.2f}')
         pos_key = f'DCA_{int(datetime.now().timestamp())}'
         s_state['positions'][pos_key] = {
             'id':          pos_key,
@@ -906,9 +938,9 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
             'stop_loss':   None,
             'take_profit': None,
             'entry_time':  datetime.now().isoformat(),
-            'reason':      f'DCA accumulation @ ${current_price:,.2f}',
+            'reason':      f'DCA ${buy_amount:.0f} ({buy_mult:.2f}x — {rsi_reason}) @ ${current_price:,.2f}',
             'strategy_id': 18,
-            'dca_cost':    DCA_FIXED_AMOUNT,
+            'dca_cost':    buy_amount,
         }
         s_state['last_dca_time'] = datetime.now().isoformat()
 
@@ -1004,6 +1036,13 @@ def _run_stat_arb_tick(s_state: dict):
     if has_btc or has_eth:
         return  # partial legs open — wait
 
+    # ── Correlation gate — require BTC/ETH correlation ≥ 0.7 ────────────────
+    btceth_corr = _corr_cache.get('btc_eth', 0.5)
+    if btceth_corr < 0.7:
+        if abs(z_score) >= STAT_ARB_Z_ENTRY:
+            print(f'[StatArb] PAUSED — BTC/ETH correlation={btceth_corr:.2f}, pair relationship weak (z={z_score:.2f})')
+        return
+
     # Entry
     risk_amt = s_state['balance'] * RISK_PER_TRADE
     sl_pct   = 0.015
@@ -1051,9 +1090,9 @@ def _run_stat_arb_tick(s_state: dict):
 
 def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
                    price: float, atr: float | None, reason: str, strategy_id: int,
-                   fixed_tp: float | None = None):
+                   fixed_tp: float | None = None, size_mult: float = 1.0):
     balance  = s_state['balance']
-    risk_amt = balance * RISK_PER_TRADE
+    risk_amt = balance * RISK_PER_TRADE * size_mult
 
     if atr and atr > 0:
         if strategy_id == 4:              # Mean Reversion: 1.5x SL, 3x TP (wider room for oversold snap-back; smaller qty limits gap losses)
@@ -1303,6 +1342,21 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
         except Exception:
             pass
 
+    # ── 4H regime gate — pause new entries when BTC trending ────────────────
+    btc_adx_4h    = _regime_cache.get('adx_4h', {}).get('PI_XBTUSD', 0.0)
+    was_paused    = grid.get('regime_paused', False)
+    is_paused_now = btc_adx_4h > 25.0
+    if is_paused_now != was_paused:
+        if is_paused_now:
+            print(f'[Grid] PAUSED — 4H ADX={btc_adx_4h:.1f} trending. Existing positions continue.')
+        else:
+            print(f'[Grid] RESUMED — 4H ADX={btc_adx_4h:.1f} no longer trending.')
+        grid['regime_paused'] = is_paused_now
+    if is_paused_now:
+        grid['prev_price'] = current_price
+        s_state['grid']    = grid
+        return
+
     levels = grid.get('levels', [])
     for level in levels:
         if level in crossed:
@@ -1370,25 +1424,78 @@ def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str
 
 # ── Main tick ─────────────────────────────────────────────────────────────────
 
+_REGIME_COINS = ('PI_XBTUSD', 'PI_ETHUSD', 'PF_SOLUSD')
+
+
 def _update_market_regime():
-    """Calculate ADX(14) on 1H BTC candles; update _regime_cache."""
+    """Calculate ADX(14) on 1H BTC candles for global regime; also compute 4H ADX
+    and 1H ATR ratio per coin (BTC/ETH/SOL) for per-strategy regime gates."""
     global _regime_cache
     try:
         from app.fetcher import get_candles
-        df = get_candles('PI_XBTUSD', '1h', 50)
-        if df is None or len(df) < 20:
+
+        # ── Global regime: ADX(14) on 1H BTC ────────────────────────────────
+        df_btc_1h = get_candles('PI_XBTUSD', '1h', 50)
+        if df_btc_1h is None or len(df_btc_1h) < 20:
             return
-        adx_df  = ta.adx(df['high'], df['low'], df['close'], length=14)
+        adx_df  = ta.adx(df_btc_1h['high'], df_btc_1h['low'], df_btc_1h['close'], length=14)
         adx_col = next((c for c in adx_df.columns if c.startswith('ADX_')), None)
         if adx_col is None:
             return
-        adx = float(adx_df[adx_col].iloc[-1])
-        if pd.isna(adx):
+        adx_1h_btc = float(adx_df[adx_col].iloc[-1])
+        if pd.isna(adx_1h_btc):
             return
-        regime = 'trending' if adx > 25 else ('ranging' if adx < 20 else 'transition')
-        _regime_cache = {'regime': regime, 'adx': round(adx, 2)}
+        regime = 'trending' if adx_1h_btc > 25 else ('ranging' if adx_1h_btc < 20 else 'transition')
+
+        # ── Per-coin 4H ADX and 1H ATR ratio ────────────────────────────────
+        adx_4h_map    = dict(_regime_cache.get('adx_4h',       {}))
+        atr_ratio_map = dict(_regime_cache.get('atr_ratio_1h', {}))
+
+        for sym in _REGIME_COINS:
+            # 4H ADX
+            try:
+                df4h    = get_candles(sym, '4h', 40)
+                if df4h is not None and len(df4h) >= 20:
+                    a4h_df  = ta.adx(df4h['high'], df4h['low'], df4h['close'], length=14)
+                    a4h_col = next((c for c in a4h_df.columns if c.startswith('ADX_')), None)
+                    if a4h_col:
+                        v = float(a4h_df[a4h_col].iloc[-1])
+                        if not pd.isna(v):
+                            adx_4h_map[sym] = round(v, 2)
+            except Exception:
+                pass  # keep previous value
+
+            # 1H ATR ratio — reuse BTC df already fetched
+            try:
+                df1h = df_btc_1h if sym == 'PI_XBTUSD' else get_candles(sym, '1h', 40)
+                if df1h is not None and len(df1h) >= 25:
+                    atr_s  = ta.atr(df1h['high'], df1h['low'], df1h['close'], length=14)
+                    atr_ma = atr_s.rolling(20).mean()
+                    cur    = float(atr_s.iloc[-1])
+                    avg    = float(atr_ma.iloc[-1])
+                    if not pd.isna(cur) and not pd.isna(avg) and avg > 0:
+                        atr_ratio_map[sym] = round(cur / avg, 3)
+            except Exception:
+                pass  # keep previous value
+
+        _regime_cache = {
+            'regime':       regime,
+            'adx':          round(adx_1h_btc, 2),
+            'adx_4h':       adx_4h_map,
+            'atr_ratio_1h': atr_ratio_map,
+        }
     except Exception as e:
         print(f'[StratLab] Regime update error: {e}')
+
+
+def _is_trending_4h(symbol: str) -> bool:
+    """True when 4H ADX(14) > 25 for the given symbol."""
+    return _regime_cache.get('adx_4h', {}).get(symbol, 0.0) > 25.0
+
+
+def _get_1h_atr_ratio(symbol: str) -> float:
+    """Current 1H ATR divided by its 20-period rolling mean. Returns 1.0 if unavailable."""
+    return _regime_cache.get('atr_ratio_1h', {}).get(symbol, 1.0)
 
 
 def _update_correlations():
@@ -1644,9 +1751,16 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
 
             if sig.get('signal') in ('BUY', 'SELL'):
+                # ── S10: reduce size 50% when 1H volatility is extreme ──────────
+                size_mult = 1.0
+                if strategy_id == 10:
+                    atr_ratio = _get_1h_atr_ratio(symbol)
+                    if atr_ratio > 2.0:
+                        size_mult = 0.5
+                        print(f'[Aggressive/{symbol}] Size reduced 50% — 1H ATR ratio={atr_ratio:.2f}')
                 _open_position(s, symbol, symbol, sig['signal'], current_price,
                                atr, sig.get('reason', ''), strategy_id,
-                               fixed_tp=sig.get('tp_price'))
+                               fixed_tp=sig.get('tp_price'), size_mult=size_mult)
 
             state[sid] = s
 
