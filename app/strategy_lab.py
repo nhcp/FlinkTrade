@@ -436,10 +436,21 @@ def _sig_sentiment(symbol: str, fg_value: int, fg_label: str) -> dict:
     if macd_v is None or msig is None:
         return {'signal': 'HOLD', 'reason': 'MACD not ready'}
 
+    # Price confirmation: 2 of last 3 candles must show reversal direction
+    last3       = df.tail(3)
+    rising_bars  = (last3['close'] > last3['open']).sum()
+    falling_bars = (last3['close'] < last3['open']).sum()
+
     if fg_value < 20 and macd_v > msig:
-        return {'signal': 'BUY',  'reason': f'Extreme fear ({fg_value}) + MACD bullish'}
+        if rising_bars >= 2:
+            return {'signal': 'BUY', 'reason': f'Extreme fear ({fg_value}) + MACD bullish + {rising_bars}/3 candles rising'}
+        return {'signal': 'HOLD', 'reason': f'Extreme fear ({fg_value}) but only {rising_bars}/3 candles rising — waiting for reversal'}
+
     if fg_value > 80 and macd_v < msig:
-        return {'signal': 'SELL', 'reason': f'Extreme greed ({fg_value}) + MACD bearish'}
+        if falling_bars >= 2:
+            return {'signal': 'SELL', 'reason': f'Extreme greed ({fg_value}) + MACD bearish + {falling_bars}/3 candles falling'}
+        return {'signal': 'HOLD', 'reason': f'Extreme greed ({fg_value}) but only {falling_bars}/3 candles falling — waiting for reversal'}
+
     return {'signal': 'HOLD', 'reason': f'F&G {fg_value} ({fg_label}) — no extreme'}
 
 
