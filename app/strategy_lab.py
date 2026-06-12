@@ -57,9 +57,17 @@ REGIME_ALWAYS     = {9, 20}   # run regardless of regime
 # Correlation filter — skip ETH/SOL trade if BTC correlation exceeds threshold
 CORR_THRESHOLD = 0.8
 
+# Global circuit breaker — halt all new entries if combined daily loss exceeds this
+GLOBAL_CB_DAILY_LIMIT    = -1500.0   # -$1,500 combined across all 20 strategies
+
+# Volatile market pause — pause new entries for 30min if BTC moves >3% in 15min
+VOLATILE_MOVE_THRESHOLD  = 0.03     # 3%
+VOLATILE_PAUSE_MINUTES   = 30
+
 # Runtime caches — refreshed once per run_tick call
-_regime_cache = {'regime': 'unknown', 'adx': 0.0}
-_corr_cache   = {'btc_eth': 0.5, 'btc_sol': 0.5}
+_regime_cache       = {'regime': 'unknown', 'adx': 0.0}
+_corr_cache         = {'btc_eth': 0.5, 'btc_sol': 0.5}
+_volatile_pause_until = None          # datetime | None
 
 STRATEGY_DEFS = [
     # ── Original 10 ──────────────────────────────────────────────────────────
@@ -1383,7 +1391,114 @@ def get_regime() -> dict:
         return {'regime': 'unknown', 'adx': 0.0}
 
 
-def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
+def _get_combined_daily_pnl(state: dict) -> float:
+    """Sum of today's closed-trade P&L across all 20 Strategy Lab strategies."""
+    today = datetime.now().date()
+    total = 0.0
+    for val in state.values():
+        if not isinstance(val, dict) or 'trades' not in val:
+            continue
+        for t in val['trades']:
+            try:
+                exit_dt = datetime.fromisoformat(str(t.get('exit_time', ''))).date()
+                if exit_dt == today:
+                    total += t.get('pnl', 0)
+            except Exception:
+                pass
+    return round(total, 2)
+
+
+def _is_global_circuit_broken(state: dict) -> bool:
+    """True if combined daily P&L across all strategies < -$1,500."""
+    daily_pnl = _get_combined_daily_pnl(state)
+    if daily_pnl < GLOBAL_CB_DAILY_LIMIT:
+        print(f'[StratLab] GLOBAL CIRCUIT BREAKER — combined daily loss ${daily_pnl:.2f} exceeds ${GLOBAL_CB_DAILY_LIMIT:.0f}. All new entries halted until UTC midnight.')
+        return True
+    return False
+
+
+def _check_volatile_market():
+    """If BTC moved >3% in last 15min (3×5m candles), pause new entries for 30min."""
+    global _volatile_pause_until
+    from datetime import timedelta
+    if _volatile_pause_until and datetime.now() < _volatile_pause_until:
+        return  # already paused, don't re-check
+    try:
+        from app.fetcher import get_candles
+        df = get_candles('PI_XBTUSD', '5m', 5)
+        if df is None or len(df) < 3:
+            return
+        last3      = df.tail(3)
+        first_open = float(last3.iloc[0]['open'])
+        last_close = float(last3.iloc[-1]['close'])
+        if first_open <= 0:
+            return
+        move_pct = abs(last_close - first_open) / first_open
+        if move_pct >= VOLATILE_MOVE_THRESHOLD:
+            _volatile_pause_until = datetime.now() + timedelta(minutes=VOLATILE_PAUSE_MINUTES)
+            resume_str = _volatile_pause_until.strftime('%H:%M:%S')
+            print(f'[StratLab] VOLATILE MARKET PAUSE — BTC moved {move_pct:.1%} in 15min. New entries paused for {VOLATILE_PAUSE_MINUTES}min. Resumes at {resume_str} UTC.')
+    except Exception as e:
+        print(f'[StratLab] Volatile market check error: {e}')
+
+
+def _is_volatile_paused() -> bool:
+    if _volatile_pause_until is None:
+        return False
+    return datetime.now() < _volatile_pause_until
+
+
+def _widen_sl_on_atr_spike(s_state: dict, symbol: str, current_atr):
+    """If ATR doubled vs entry ATR, widen the position's SL by 50% to avoid noise stop-out."""
+    if not current_atr or current_atr <= 0:
+        return
+    for pos_key, pos in list(s_state.get('positions', {}).items()):
+        if pos.get('symbol') != symbol:
+            continue
+        if pos.get('sl_widened') or pos.get('trailing_stop_activated'):
+            continue  # already widened or trailing is managing SL
+        entry_atr = pos.get('atr')
+        if not entry_atr or entry_atr <= 0:
+            continue
+        if current_atr <= 2.0 * entry_atr:
+            continue
+        # ATR doubled — widen SL by 50% of original entry-to-SL distance
+        entry_price  = pos['entry_price']
+        orig_sl_dist = abs(entry_price - pos['stop_loss'])
+        new_sl_dist  = orig_sl_dist * 1.5
+        old_sl       = pos['stop_loss']
+        if pos['side'] == 'BUY':
+            new_sl = round(entry_price - new_sl_dist, 4)
+            if new_sl >= pos['stop_loss']:
+                continue  # proposed SL is tighter or equal — skip
+        else:
+            new_sl = round(entry_price + new_sl_dist, 4)
+            if new_sl <= pos['stop_loss']:
+                continue  # proposed SL is tighter or equal — skip
+        pos['stop_loss'] = new_sl
+        pos['sl_widened'] = True
+        s_state['positions'][pos_key] = pos
+        sid  = pos.get('strategy_id', '?')
+        coin = symbol.replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
+        print(f'[StratLab] S{sid} ATR spike ({current_atr:.2f} > 2×{entry_atr:.2f}): widened SL {coin} {pos["side"]} {old_sl:.2f} → {new_sl:.2f}')
+
+
+def get_lab_circuit_status() -> dict:
+    """Return volatile-pause and circuit-breaker status for the risk-status API."""
+    with _state_lock:
+        state = _load_state()
+    daily_pnl = _get_combined_daily_pnl(state)
+    paused    = _is_volatile_paused()
+    return {
+        'combined_daily_pnl':         round(daily_pnl, 2),
+        'global_circuit_broken':      daily_pnl < GLOBAL_CB_DAILY_LIMIT,
+        'volatile_pause_active':      paused,
+        'volatile_pause_resuming_at': _volatile_pause_until.isoformat() if paused else None,
+    }
+
+
+def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str,
+                   global_cb: bool = False):
     from app.fetcher import get_current_price, compute_atr
     s           = state[sid]
     strategy_id = s_def['id']
@@ -1418,6 +1533,10 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
 
             _check_sl_tp_hold(s, symbol, current_price, max_hours, max_mins)
 
+            # ATR spike widening — runs even when a position is open
+            current_atr = compute_atr(symbol)
+            _widen_sl_on_atr_spike(s, symbol, current_atr)
+
             # Strategy 9: close on F&G normalise
             if strategy_id == 9 and symbol in s.get('positions', {}):
                 if 40 <= fg_v <= 60:
@@ -1446,7 +1565,15 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
                     if corr >= CORR_THRESHOLD:
                         continue  # too correlated with existing BTC position
 
-            atr = compute_atr(symbol)
+            # ── Global circuit breaker ───────────────────────────────────────
+            if global_cb:
+                continue  # combined daily loss exceeded -$1,500 — no new entries
+
+            # ── Volatile market pause ────────────────────────────────────────
+            if _is_volatile_paused():
+                continue  # BTC moved >3% in 15min — paused for 30min
+
+            atr = current_atr  # reuse ATR already fetched for widening
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
 
             if sig.get('signal') in ('BUY', 'SELL'):
@@ -1467,12 +1594,16 @@ def run_tick():
     # Refresh global caches once per tick (not per strategy)
     _update_market_regime()
     _update_correlations()
+    _check_volatile_market()
 
     with _state_lock:
         state = _load_state()
 
     # Persist current regime so UI can read it
     state['current_regime'] = _regime_cache.copy()
+
+    # Evaluate global circuit breaker once — shared across all strategies this tick
+    global_cb = _is_global_circuit_broken(state)
 
     try:
         fg     = get_fear_greed_index()
@@ -1487,7 +1618,7 @@ def run_tick():
         if not s or not s.get('is_active', True):
             continue
         try:
-            _tick_strategy(state, sid, s_def, fg_v, fg_lbl)
+            _tick_strategy(state, sid, s_def, fg_v, fg_lbl, global_cb)
         except Exception as e:
             print(f'[StratLab] S{sid} error: {e}')
 

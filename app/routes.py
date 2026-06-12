@@ -648,7 +648,13 @@ def api_version_stats():
 @bp.route('/api/risk-status')
 @login_required
 def api_risk_status():
-    return jsonify(get_risk_status(user_id=current_user_id()))
+    data = get_risk_status(user_id=current_user_id())
+    try:
+        from app.strategy_lab import get_lab_circuit_status
+        data['lab'] = get_lab_circuit_status()
+    except Exception:
+        pass
+    return jsonify(data)
 
 
 @bp.route('/api/account-balance')
