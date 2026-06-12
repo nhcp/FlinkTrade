@@ -981,12 +981,12 @@ def api_lab_volatile_pause_hours():
     return jsonify(set_volatile_pause_hours(hours.get('hours', 4)))
 
 
-@bp.route('/api/strategy-lab/drawdown-threshold/<int:strategy_id>', methods=['POST'])
+@bp.route('/api/strategy-lab/drawdown-threshold', methods=['POST'])
 @login_required
-def api_lab_drawdown_threshold(strategy_id):
-    from app.strategy_lab import set_drawdown_threshold
+def api_lab_global_drawdown_threshold():
+    from app.strategy_lab import set_global_drawdown_threshold
     body = request.get_json(silent=True, force=True) or {}
-    return jsonify(set_drawdown_threshold(strategy_id, body.get('threshold', 2000)))
+    return jsonify(set_global_drawdown_threshold(body.get('threshold', 2000)))
 
 
 @bp.route('/strategy-lab/<int:strategy_id>')

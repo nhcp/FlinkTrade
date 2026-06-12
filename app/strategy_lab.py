@@ -62,7 +62,11 @@ VOLATILE_MOVE_THRESHOLD      = 0.03   # 3%
 VOLATILE_PAUSE_HOURS_DEFAULT = 4      # default pause duration when toggle is ON
 
 # Per-strategy drawdown protection — closes all open positions if unrealised loss exceeds threshold
-DRAWDOWN_PROTECTION_THRESHOLD = 2000.0  # default $2,000 per strategy
+DRAWDOWN_PROTECTION_THRESHOLD = 2000.0  # default $2,000 (global, applied to all strategies)
+
+# Per-position hard stop — closes a single position if its unrealised loss hits 15% of $10,000
+HARD_STOP_PCT    = 0.15
+HARD_STOP_AMOUNT = HARD_STOP_PCT * STARTING_BALANCE  # $1,500
 
 # Runtime caches — refreshed once per run_tick call
 _regime_cache         = {'regime': 'unknown', 'adx': 0.0}
@@ -107,34 +111,32 @@ def _load_state() -> dict:
         except Exception:
             pass
 
-    # Add any strategies missing from state + migrate existing ones
+    # Add any strategies missing from state (migration)
     changed = False
     for s in STRATEGY_DEFS:
         sid = str(s['id'])
         if sid not in state:
             state[sid] = {
-                "id":                 s['id'],
-                "name":               s['name'],
-                "desc":               s['desc'],
-                "coins":              s['coins'],
-                "is_active":          True,
-                "balance":            STARTING_BALANCE,
-                "positions":          {},
-                "trades":             [],
-                "grid":               {},
-                "drawdown_threshold": DRAWDOWN_PROTECTION_THRESHOLD,
+                "id":        s['id'],
+                "name":      s['name'],
+                "desc":      s['desc'],
+                "coins":     s['coins'],
+                "is_active": True,
+                "balance":   STARTING_BALANCE,
+                "positions": {},
+                "trades":    [],
+                "grid":      {},
             }
             changed = True
-        else:
-            if 'drawdown_threshold' not in state[sid]:
-                state[sid]['drawdown_threshold'] = DRAWDOWN_PROTECTION_THRESHOLD
-                changed = True
-    # Migrate top-level volatile pause settings
+    # Migrate top-level settings
     if 'volatile_pause_settings' not in state:
         state['volatile_pause_settings'] = {
             'enabled': False,
             'hours':   VOLATILE_PAUSE_HOURS_DEFAULT,
         }
+        changed = True
+    if 'global_drawdown_threshold' not in state:
+        state['global_drawdown_threshold'] = DRAWDOWN_PROTECTION_THRESHOLD
         changed = True
     if changed:
         _save_state_unlocked(state)
@@ -176,7 +178,6 @@ def get_all_stats() -> list:
             "pause_reason":           s.get('pause_reason', None),
             "drawdown_warning":       s.get('balance', STARTING_BALANCE) < 9000,
             "drawdown_protection_active": s.get('drawdown_protection_blocked_until') == today_str,
-            "drawdown_threshold":     float(s.get('drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD)),
             "balance":                round(s.get('balance', STARTING_BALANCE), 2),
             "total_trades": n,
             "wins":         len(wins),
@@ -1156,6 +1157,19 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
         except Exception:
             pass
 
+        # ── 15% per-position hard stop (skip Grid S6 and DCA S18) ────────────
+        strat_id = pos.get('strategy_id', 0)
+        if strat_id not in {6, 18}:
+            if pos['side'] == 'BUY':
+                unrealised = (price - pos['entry_price']) * pos['quantity']
+            else:
+                unrealised = (pos['entry_price'] - price) * pos['quantity']
+            if unrealised < -HARD_STOP_AMOUNT:
+                sname = next((d['name'] for d in STRATEGY_DEFS if d['id'] == strat_id), f'Strategy {strat_id}')
+                print(f'[{sname}] HARD STOP — position loss ${unrealised:.2f} exceeded 15% limit (${HARD_STOP_AMOUNT:.0f}). Position closed.')
+                to_close.append((pos_key, 'hard_stop'))
+                continue
+
         # ── Trailing stop update ─────────────────────────────────────────────
         strat_id = pos.get('strategy_id', 0)
         if strat_id not in TRAILING_SKIP_IDS:
@@ -1444,16 +1458,13 @@ def set_volatile_pause_hours(hours: float) -> dict:
     return settings
 
 
-def set_drawdown_threshold(strategy_id: int, threshold: float) -> dict:
-    """Set the drawdown protection threshold for a specific strategy."""
+def set_global_drawdown_threshold(threshold: float) -> dict:
+    """Set the global drawdown protection threshold applied to all 20 strategies."""
     with _state_lock:
         state = _load_state()
-        sid   = str(strategy_id)
-        if sid not in state:
-            return {'error': 'Strategy not found'}
-        state[sid]['drawdown_threshold'] = max(100.0, float(threshold))
+        state['global_drawdown_threshold'] = max(100.0, float(threshold))
         _save_state(state)
-    return {'id': strategy_id, 'drawdown_threshold': state[sid]['drawdown_threshold']}
+    return {'global_drawdown_threshold': state['global_drawdown_threshold']}
 
 
 def _check_volatile_market(vp_settings: dict):
@@ -1493,40 +1504,6 @@ def _is_volatile_paused() -> bool:
     return datetime.now() < _volatile_pause_until
 
 
-def _widen_sl_on_atr_spike(s_state: dict, symbol: str, current_atr):
-    """If ATR doubled vs entry ATR, widen the position's SL by 50% to avoid noise stop-out."""
-    if not current_atr or current_atr <= 0:
-        return
-    for pos_key, pos in list(s_state.get('positions', {}).items()):
-        if pos.get('symbol') != symbol:
-            continue
-        if pos.get('sl_widened') or pos.get('trailing_stop_activated'):
-            continue  # already widened or trailing is managing SL
-        entry_atr = pos.get('atr')
-        if not entry_atr or entry_atr <= 0:
-            continue
-        if current_atr <= 2.0 * entry_atr:
-            continue
-        # ATR doubled — widen SL by 50% of original entry-to-SL distance
-        entry_price  = pos['entry_price']
-        orig_sl_dist = abs(entry_price - pos['stop_loss'])
-        new_sl_dist  = orig_sl_dist * 1.5
-        old_sl       = pos['stop_loss']
-        if pos['side'] == 'BUY':
-            new_sl = round(entry_price - new_sl_dist, 4)
-            if new_sl >= pos['stop_loss']:
-                continue  # proposed SL is tighter or equal — skip
-        else:
-            new_sl = round(entry_price + new_sl_dist, 4)
-            if new_sl <= pos['stop_loss']:
-                continue  # proposed SL is tighter or equal — skip
-        pos['stop_loss'] = new_sl
-        pos['sl_widened'] = True
-        s_state['positions'][pos_key] = pos
-        sid  = pos.get('strategy_id', '?')
-        coin = symbol.replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
-        print(f'[StratLab] S{sid} ATR spike ({current_atr:.2f} > 2×{entry_atr:.2f}): widened SL {coin} {pos["side"]} {old_sl:.2f} → {new_sl:.2f}')
-
 
 def get_lab_risk_status() -> dict:
     """Return per-strategy drawdown protection status and volatile-pause settings."""
@@ -1536,6 +1513,8 @@ def get_lab_risk_status() -> dict:
     vp        = state.get('volatile_pause_settings', {'enabled': False, 'hours': VOLATILE_PAUSE_HOURS_DEFAULT})
     paused    = _is_volatile_paused()
 
+    global_threshold = float(state.get('global_drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD))
+
     strategies = []
     for s_def in STRATEGY_DEFS:
         sid = str(s_def['id'])
@@ -1544,10 +1523,10 @@ def get_lab_risk_status() -> dict:
             'id':                         s_def['id'],
             'drawdown_protection_active': s.get('drawdown_protection_blocked_until') == today_str,
             'unrealised_pnl':             _get_strategy_unrealised_pnl(s) if s.get('positions') else 0.0,
-            'drawdown_threshold':         float(s.get('drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD)),
         })
 
     return {
+        'global_drawdown_threshold':  global_threshold,
         'volatile_pause_enabled':     vp.get('enabled', False),
         'volatile_pause_hours':       vp.get('hours', VOLATILE_PAUSE_HOURS_DEFAULT),
         'volatile_pause_active':      paused,
@@ -1571,7 +1550,7 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
     # ── Drawdown protection: check unrealised loss across all open positions ──
     drawdown_blocked = (blocked_until == today_str)
     if not drawdown_blocked and s.get('positions'):
-        threshold  = float(s.get('drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD))
+        threshold  = float(state.get('global_drawdown_threshold', DRAWDOWN_PROTECTION_THRESHOLD))
         unrealised = _get_strategy_unrealised_pnl(s)
         if unrealised < -threshold:
             sname = s_def['name']
@@ -1618,9 +1597,7 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
 
             _check_sl_tp_hold(s, symbol, current_price, max_hours, max_mins)
 
-            # ATR spike widening — runs regardless of drawdown/pause state
             current_atr = compute_atr(symbol)
-            _widen_sl_on_atr_spike(s, symbol, current_atr)
 
             # Strategy 9: close on F&G normalise
             if strategy_id == 9 and symbol in s.get('positions', {}):
