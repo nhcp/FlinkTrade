@@ -43,6 +43,24 @@ STAT_ARB_MAX_HRS  = 12
 _rf_training_started = False
 _gb_training_started = False
 
+# Trailing stop (applies to all strategies except S4, S12, S18, S20)
+TRAILING_TRIGGER_MULT = 1.5   # activate after profit >= 1.5x ATR
+TRAILING_DIST_MULT    = 1.0   # trail SL at 1x ATR behind current price
+TRAILING_SKIP_IDS     = {4, 12, 18, 20}
+
+# Market regime — ADX(14) on 1H BTC
+REGIME_TRENDING   = {1, 2, 3, 5, 7, 8, 10, 11, 13, 17, 19}
+REGIME_RANGING    = {4, 6, 12, 18}
+REGIME_TRANSITION = {1, 6, 8, 14, 15, 16}
+REGIME_ALWAYS     = {9, 20}   # run regardless of regime
+
+# Correlation filter — skip ETH/SOL trade if BTC correlation exceeds threshold
+CORR_THRESHOLD = 0.8
+
+# Runtime caches — refreshed once per run_tick call
+_regime_cache = {'regime': 'unknown', 'adx': 0.0}
+_corr_cache   = {'btc_eth': 0.5, 'btc_sol': 0.5}
+
 STRATEGY_DEFS = [
     # ── Original 10 ──────────────────────────────────────────────────────────
     {"id": 1,  "name": "Conservative ML+Rules",  "desc": "Both A+B must agree. BTC only.",             "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
@@ -1097,13 +1115,16 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
 
 def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
                       max_hours: int | None, max_mins: int | None):
-    to_close = []
-    for pos_key, pos in s_state['positions'].items():
+    to_close  = []
+    to_update = {}
+
+    for pos_key, pos in list(s_state['positions'].items()):
         if pos.get('symbol') != symbol:
             continue
+
+        # ── Time limit ───────────────────────────────────────────────────────
         try:
-            entry_time = datetime.fromisoformat(pos['entry_time'])
-            elapsed    = (datetime.now() - entry_time).total_seconds()
+            elapsed = (datetime.now() - datetime.fromisoformat(pos['entry_time'])).total_seconds()
             if max_mins  and elapsed / 60   >= max_mins:
                 to_close.append((pos_key, 'max_duration'))
                 continue
@@ -1112,6 +1133,52 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
                 continue
         except Exception:
             pass
+
+        # ── Trailing stop update ─────────────────────────────────────────────
+        strat_id = pos.get('strategy_id', 0)
+        if strat_id not in TRAILING_SKIP_IDS:
+            atr_val = pos.get('atr') or (price * 0.005)
+            trigger = atr_val * TRAILING_TRIGGER_MULT
+            dist    = atr_val * TRAILING_DIST_MULT
+            changed = False
+
+            if pos['side'] == 'BUY':
+                profit = price - pos['entry_price']
+                if profit >= trigger:
+                    new_trail = round(price - dist, 4)
+                    if not pos.get('trailing_stop_activated'):
+                        pos['trailing_stop_activated'] = True
+                        pos['trailing_stop_price']     = new_trail
+                        changed = True
+                    elif new_trail > pos.get('trailing_stop_price', 0):
+                        pos['trailing_stop_price'] = new_trail
+                        changed = True
+            else:
+                profit = pos['entry_price'] - price
+                if profit >= trigger:
+                    new_trail = round(price + dist, 4)
+                    if not pos.get('trailing_stop_activated'):
+                        pos['trailing_stop_activated'] = True
+                        pos['trailing_stop_price']     = new_trail
+                        changed = True
+                    elif new_trail < pos.get('trailing_stop_price', float('inf')):
+                        pos['trailing_stop_price'] = new_trail
+                        changed = True
+
+            if changed:
+                to_update[pos_key] = pos
+
+        # ── Check trailing stop hit ──────────────────────────────────────────
+        if pos.get('trailing_stop_activated'):
+            ts = pos['trailing_stop_price']
+            if pos['side'] == 'BUY'  and price <= ts:
+                to_close.append((pos_key, 'trailing_stop'))
+                continue
+            if pos['side'] == 'SELL' and price >= ts:
+                to_close.append((pos_key, 'trailing_stop'))
+                continue
+
+        # ── Regular SL / TP ──────────────────────────────────────────────────
         sl = pos.get('stop_loss')
         tp = pos.get('take_profit')
         if pos['side'] == 'BUY':
@@ -1124,6 +1191,12 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
                 to_close.append((pos_key, 'stop_loss'))
             elif tp and price <= tp:
                 to_close.append((pos_key, 'take_profit'))
+
+    closing_keys = {pk for pk, _ in to_close}
+    for pos_key, updated_pos in to_update.items():
+        if pos_key not in closing_keys:
+            s_state['positions'][pos_key] = updated_pos
+
     for pos_key, reason in to_close:
         _close_position(s_state, pos_key, price, reason)
 
@@ -1256,6 +1329,58 @@ def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str
 
 # ── Main tick ─────────────────────────────────────────────────────────────────
 
+def _update_market_regime():
+    """Calculate ADX(14) on 1H BTC candles; update _regime_cache."""
+    global _regime_cache
+    try:
+        from app.fetcher import get_candles
+        df = get_candles('PI_XBTUSD', '1h', 50)
+        if df is None or len(df) < 20:
+            return
+        adx_df  = ta.adx(df['high'], df['low'], df['close'], length=14)
+        adx_col = next((c for c in adx_df.columns if c.startswith('ADX_')), None)
+        if adx_col is None:
+            return
+        adx = float(adx_df[adx_col].iloc[-1])
+        if pd.isna(adx):
+            return
+        regime = 'trending' if adx > 25 else ('ranging' if adx < 20 else 'transition')
+        _regime_cache = {'regime': regime, 'adx': round(adx, 2)}
+    except Exception as e:
+        print(f'[StratLab] Regime update error: {e}')
+
+
+def _update_correlations():
+    """Calculate 24h BTC/ETH and BTC/SOL price correlations; update _corr_cache."""
+    global _corr_cache
+    try:
+        import numpy as np
+        from app.fetcher import get_candles
+        n   = 288  # 5m candles = 24h
+        btc = get_candles('PI_XBTUSD', '5m', n)
+        eth = get_candles('PI_ETHUSD', '5m', n)
+        sol = get_candles('PF_SOLUSD', '5m', n)
+        if btc is None or eth is None or sol is None:
+            return
+        length = min(len(btc), len(eth), len(sol))
+        if length < 50:
+            return
+        bc = btc['close'].iloc[-length:].values
+        ec = eth['close'].iloc[-length:].values
+        sc = sol['close'].iloc[-length:].values
+        _corr_cache = {
+            'btc_eth': round(float(np.corrcoef(bc, ec)[0, 1]), 4),
+            'btc_sol': round(float(np.corrcoef(bc, sc)[0, 1]), 4),
+        }
+    except Exception as e:
+        print(f'[StratLab] Correlation update error: {e}')
+
+
+def get_regime() -> dict:
+    """Return current market regime info for the UI."""
+    return dict(_regime_cache)
+
+
 def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
     from app.fetcher import get_current_price, compute_atr
     s           = state[sid]
@@ -1300,6 +1425,25 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             if symbol in s.get('positions', {}):
                 continue
 
+            # ── Market regime filter ─────────────────────────────────────────
+            if strategy_id not in REGIME_ALWAYS:
+                regime = _regime_cache.get('regime', 'unknown')
+                if regime == 'trending'   and strategy_id not in REGIME_TRENDING:
+                    continue
+                if regime == 'ranging'    and strategy_id not in REGIME_RANGING:
+                    continue
+                if regime == 'transition' and strategy_id not in REGIME_TRANSITION:
+                    continue
+
+            # ── Correlation filter (ETH/SOL only) ───────────────────────────
+            if symbol in ('PI_ETHUSD', 'PF_SOLUSD'):
+                btc_pos = s.get('positions', {}).get('PI_XBTUSD')
+                if btc_pos:
+                    corr_key = 'btc_eth' if symbol == 'PI_ETHUSD' else 'btc_sol'
+                    corr     = _corr_cache.get(corr_key, 0.5)
+                    if corr >= CORR_THRESHOLD:
+                        continue  # too correlated with existing BTC position
+
             atr = compute_atr(symbol)
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
 
@@ -1318,12 +1462,19 @@ def run_tick():
     """Called from bot.py every 30s. Runs all 20 active strategies."""
     from app.fetcher import get_fear_greed_index
 
+    # Refresh global caches once per tick (not per strategy)
+    _update_market_regime()
+    _update_correlations()
+
     with _state_lock:
         state = _load_state()
 
+    # Persist current regime so UI can read it
+    state['current_regime'] = _regime_cache.copy()
+
     try:
-        fg    = get_fear_greed_index()
-        fg_v  = fg.get('value', 50)
+        fg     = get_fear_greed_index()
+        fg_v   = fg.get('value', 50)
         fg_lbl = fg.get('label', 'Neutral')
     except Exception:
         fg_v, fg_lbl = 50, 'Neutral'

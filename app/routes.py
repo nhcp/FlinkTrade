@@ -937,6 +937,12 @@ def api_strategy_lab_stats():
     from app.strategy_lab import get_all_stats
     return jsonify(get_all_stats())
 
+@bp.route('/api/strategy-lab/regime')
+@login_required
+def api_strategy_lab_regime():
+    from app.strategy_lab import get_regime
+    return jsonify(get_regime())
+
 @bp.route('/api/strategy-lab/toggle/<int:strategy_id>', methods=['POST'])
 @login_required
 def api_strategy_lab_toggle(strategy_id):

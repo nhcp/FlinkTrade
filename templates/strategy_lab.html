@@ -7,9 +7,10 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
     <div>
       <h1 class="text-xl font-bold text-white">Strategy Lab</h1>
-      <p class="text-gray-500 text-sm mt-0.5">10 simultaneous paper strategies — each with a $10,000 balance</p>
+      <p class="text-gray-500 text-sm mt-0.5">20 simultaneous paper strategies — each with a $10,000 balance</p>
     </div>
     <div class="flex items-center gap-3">
+      <span id="regime-badge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full border"></span>
       <span class="text-xs text-gray-600" id="lab-last-update">Updating…</span>
       <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
     </div>
@@ -19,7 +20,7 @@
   <div id="hint-banner" class="hidden mb-5 bg-blue-950/40 border border-blue-800/40 rounded-xl px-4 py-3 flex items-start gap-3">
     <svg class="w-4 h-4 text-blue-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
     <div class="flex-1 text-sm text-blue-300">
-      <strong class="text-white">All 10 strategies are running.</strong>
+      <strong class="text-white">All 20 strategies are running.</strong>
       They check market conditions every 30 seconds and open a position when their signal fires.
       Click any strategy name to see its full detail, or wait for the first trade — usually within a few hours.
     </div>
@@ -253,13 +254,31 @@ function updateSummary(strategies) {
   if (upd) upd.textContent = 'Updated ' + new Date().toLocaleTimeString();
 }
 
+async function refreshRegime() {
+  try {
+    const r = await fetch('/api/strategy-lab/regime').then(r => r.json());
+    const badge = document.getElementById('regime-badge');
+    if (!badge) return;
+    const regime = r.regime || 'unknown';
+    const adx    = r.adx ? ` · ADX ${r.adx}` : '';
+    const cfg = {
+      trending:   { label: '📈 Trending' + adx,   cls: 'bg-green-500/15 border-green-500/40 text-green-400' },
+      ranging:    { label: '↔ Ranging' + adx,      cls: 'bg-yellow-500/15 border-yellow-500/40 text-yellow-400' },
+      transition: { label: '⚡ Transition' + adx,  cls: 'bg-blue-500/15 border-blue-500/40 text-blue-400' },
+      unknown:    { label: 'Regime: —',             cls: 'bg-gray-500/15 border-gray-500/40 text-gray-400' },
+    }[regime] || { label: regime, cls: 'bg-gray-500/15 border-gray-500/40 text-gray-400' };
+    badge.textContent = cfg.label;
+    badge.className   = `text-xs font-semibold px-2.5 py-1 rounded-full border ${cfg.cls}`;
+    badge.classList.remove('hidden');
+  } catch {}
+}
+
 async function refreshStats() {
   try {
     const data = await fetch('/api/strategy-lab/stats').then(r => r.json());
     renderTable(data);
     renderCards(data);
     updateSummary(data);
-    // Show first-visit hint when no trades yet and not dismissed
     const totalTrades = data.reduce((a, s) => a + s.total_trades, 0);
     const banner = document.getElementById('hint-banner');
     if (banner && totalTrades === 0 && !localStorage.getItem('lab_hint_dismissed')) {
@@ -271,6 +290,8 @@ async function refreshStats() {
 }
 
 refreshStats();
+refreshRegime();
 setInterval(refreshStats, 30000);
+setInterval(refreshRegime, 30000);
 </script>
 {% endblock %}
