@@ -10,7 +10,7 @@
 #    SHORT: MACD line crosses BELOW signal line  (current or previous candle)
 #
 #  Layer 3 — Momentum Confirmation (5m chart):
-#    RSI between 40–60  (not overbought, not oversold)
+#    RSI between 35–65  (not overbought, not oversold)
 #    Volume >= 1.5x 20-candle rolling average
 #
 #  All 3 layers must agree — otherwise HOLD.
@@ -125,12 +125,6 @@ def get_signal(symbol: str = None) -> dict:
         "vol_ratio":     None,
     }
 
-    # ── Hard time filters ─────────────────────────────────────────────────────
-    allowed, block = _check_trading_allowed()
-    if not allowed:
-        result["blocked_reason"] = block
-        return result
-
     # ── Fetch candles ─────────────────────────────────────────────────────────
     # 1H — need 210 candles so EMA 200 is fully warmed up
     df_1h = get_candles(symbol, "1h", 210)
@@ -214,7 +208,7 @@ def get_signal(symbol: str = None) -> dict:
     result["layer2_cross"] = bull_cross or bear_cross
 
     # ── Layer 3: Momentum confirmation (5m) ───────────────────────────────────
-    rsi_in_range = (40 <= rsi <= 60)
+    rsi_in_range = (35 <= rsi <= 65)
     vol_ok       = (vol_ratio is not None) and (vol_ratio >= config.VOLUME_SPIKE_MULT)
 
     result["layer3_rsi_ok"] = rsi_in_range

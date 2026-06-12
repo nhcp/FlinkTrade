@@ -124,16 +124,17 @@ def generate_signal(latest: dict) -> dict:
 def _version_a(ml: dict, rules: dict) -> dict:
     """
     ML first, Rules confirm.
-    ML must predict BUY/SELL with >= ML_CONFIDENCE_THRESHOLD (65%).
+    ML must predict BUY/SELL with >= 62% confidence (S1/S2 threshold).
     Rules must output the SAME direction.
     """
+    _VERSION_A_THRESHOLD = 0.62
     # ML must be confident and directional
     if ml.get("error"):
         return {"signal": "HOLD", "reason": f"ML error: {ml['error']}"}
     if ml["raw_signal"] == "HOLD":
         return {"signal": "HOLD", "reason": "ML predicts HOLD"}
-    if ml["confidence"] < config.ML_CONFIDENCE_THRESHOLD:
-        return {"signal": "HOLD", "reason": f"ML confidence {ml['confidence']:.0%} < {config.ML_CONFIDENCE_THRESHOLD:.0%}"}
+    if ml["confidence"] < _VERSION_A_THRESHOLD:
+        return {"signal": "HOLD", "reason": f"ML confidence {ml['confidence']:.0%} < {_VERSION_A_THRESHOLD:.0%}"}
 
     ml_dir = ml["raw_signal"]   # "BUY" or "SELL"
 
