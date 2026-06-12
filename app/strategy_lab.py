@@ -25,7 +25,7 @@ GRID_LEVELS  = 10
 GRID_STEP    = 0.005
 GRID_TP_PCT  = 0.004
 GRID_SL_PCT  = 0.010
-GRID_SIZE    = 50.0
+GRID_SIZE    = 25.0
 
 # DCA constants (Strategy 18)
 DCA_INTERVAL_HOURS = 4
@@ -95,7 +95,7 @@ STRATEGY_DEFS = [
     {"id": 3,  "name": "EMA Trend Following",     "desc": "EMA 9/21 cross on 1H + EMA 200 filter.",    "coins": ["PI_XBTUSD"],                              "max_hours": 12,  "max_mins": None},
     {"id": 4,  "name": "Mean Reversion",          "desc": "RSI <28 BUY, >72 SELL on 5m. ATR SL/TP.",  "coins": ["PI_XBTUSD"],                              "max_hours": 4,   "max_mins": None},
     {"id": 5,  "name": "Momentum Scalping",       "desc": "MACD+vol 2x+RSI 45-55 on 1m. 20min max.",  "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": 20},
-    {"id": 6,  "name": "Grid Trading",            "desc": "20 grid levels ±0.5%. $50/position.",      "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": None},
+    {"id": 6,  "name": "Grid Trading",            "desc": "20 grid levels ±0.5%. $25/position.",      "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": None},
     {"id": 7,  "name": "Momentum Only",           "desc": "MACD+vol 1.3x+RSI 40-60 on 5m. No ML.",    "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 6,   "max_mins": None},
     {"id": 8,  "name": "ML Only",                 "desc": "Pure ML ≥58% confidence. No rules.",        "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
     {"id": 9,  "name": "Sentiment Contrarian",    "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",     "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 16,  "max_mins": None},
