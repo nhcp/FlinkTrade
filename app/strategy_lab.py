@@ -64,9 +64,8 @@ VOLATILE_PAUSE_HOURS_DEFAULT = 4      # default pause duration when toggle is ON
 # Per-strategy drawdown protection — closes all open positions if unrealised loss exceeds threshold
 DRAWDOWN_PROTECTION_THRESHOLD = 2000.0  # default $2,000 (global, applied to all strategies)
 
-# Per-position hard stop — closes a single position if its unrealised loss hits 15% of $10,000
-HARD_STOP_PCT    = 0.15
-HARD_STOP_AMOUNT = HARD_STOP_PCT * STARTING_BALANCE  # $1,500
+# Per-position hard stop — closes a single position if unrealised loss exceeds 2× the intended max loss per trade
+HARD_STOP_AMOUNT = 400.0  # $200 intended max (2% risk) × 2 = $400
 
 # Runtime caches — refreshed once per run_tick call
 _regime_cache         = {'regime': 'unknown', 'adx': 0.0}
@@ -851,7 +850,7 @@ def _sig_rf_ml(symbol: str) -> dict:
 
 
 def _sig_ensemble_ml(symbol: str) -> dict:
-    """Strategy 15: XGBoost + RF + GB must all predict the same direction."""
+    """Strategy 15: XGBoost + RF + GB unanimous + average confidence ≥62%."""
     _ensure_rf_model()
     _ensure_gb_model()
     from app.ml_model import get_signal as _xgb_sig
@@ -862,7 +861,13 @@ def _sig_ensemble_ml(symbol: str) -> dict:
     rf_s   = rf.get('signal', 'HOLD')
     gb_s   = gb.get('signal', 'HOLD')
     if xgb_s == rf_s == gb_s and xgb_s in ('BUY', 'SELL'):
-        return {'signal': xgb_s, 'reason': f'XGB+RF+GB unanimous: {xgb_s}'}
+        xgb_conf = xgb.get('confidence', 0.0)
+        rf_conf  = rf.get('confidence', 0.0)
+        gb_conf  = gb.get('confidence', 0.0)
+        avg_conf = (xgb_conf + rf_conf + gb_conf) / 3
+        if avg_conf >= 0.62:
+            return {'signal': xgb_s, 'reason': f'XGB+RF+GB unanimous: {xgb_s} avg_conf={avg_conf:.0%}'}
+        return {'signal': 'HOLD', 'reason': f'Unanimous {xgb_s} but avg_conf={avg_conf:.0%} < 62%'}
     return {'signal': 'HOLD', 'reason': f'No consensus (XGB={xgb_s}, RF={rf_s}, GB={gb_s})'}
 
 
@@ -1051,8 +1056,8 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
     risk_amt = balance * RISK_PER_TRADE
 
     if atr and atr > 0:
-        if strategy_id == 4:              # Mean Reversion: 1x SL, 1.5x TP
-            sl_dist, tp_dist = atr * 1.0, atr * 1.5
+        if strategy_id == 4:              # Mean Reversion: 1.5x SL, 3x TP (wider room for oversold snap-back; smaller qty limits gap losses)
+            sl_dist, tp_dist = atr * 1.5, atr * 3.0
         elif strategy_id == 5:            # Scalping: 0.5x/1x
             sl_dist, tp_dist = atr * 0.5, atr * 1.0
         elif strategy_id in (12, 17):     # BB+RSI, WaveTrend: 1.5x SL
@@ -1166,7 +1171,7 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
                 unrealised = (pos['entry_price'] - price) * pos['quantity']
             if unrealised < -HARD_STOP_AMOUNT:
                 sname = next((d['name'] for d in STRATEGY_DEFS if d['id'] == strat_id), f'Strategy {strat_id}')
-                print(f'[{sname}] HARD STOP — position loss ${unrealised:.2f} exceeded 15% limit (${HARD_STOP_AMOUNT:.0f}). Position closed.')
+                print(f'[{sname}] HARD STOP — position loss ${unrealised:.2f} exceeded ${HARD_STOP_AMOUNT:.0f} limit. Position closed.')
                 to_close.append((pos_key, 'hard_stop'))
                 continue
 
