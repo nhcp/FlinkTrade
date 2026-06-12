@@ -159,7 +159,7 @@ async function loadPortfolioPage() {
   ]);
 
   // Account card
-  document.getElementById('p-starting').textContent  = '$' + (10000).toLocaleString();
+  document.getElementById('p-starting').textContent  = '$' + (1000).toLocaleString();
   document.getElementById('p-balance').textContent   = '$' + portfolio.balance.toLocaleString();
 
   const pnlEl = document.getElementById('p-pnl');
@@ -222,8 +222,8 @@ async function loadPortfolioPage() {
 
   // Equity curve
   const ctx1 = document.getElementById('equity-chart').getContext('2d');
-  const balanceHistory = [10000];
-  let running = 10000;
+  const balanceHistory = [1000];
+  let running = 1000;
   const timeLabels = ['Start'];
   trades.slice().reverse().forEach(t => {
     running += t.pnl;

@@ -25,7 +25,7 @@ TIMEFRAME_1H = "1h"   # trend filter timeframe
 CANDLE_LIMIT = 200    # how many candles to fetch
 
 # ── Risk Management ───────────────────────────
-STARTING_BALANCE    = 10000
+STARTING_BALANCE    = 1000
 RISK_PER_TRADE      = float(os.getenv("RISK_PER_TRADE", "0.01"))   # 1% per trade
 MAX_DAILY_LOSS      = float(os.getenv("MAX_DAILY_LOSS", "0.03"))    # 3% daily max loss
 MAX_WEEKLY_LOSS     = float(os.getenv("MAX_WEEKLY_LOSS", "0.08"))   # 8% weekly max loss

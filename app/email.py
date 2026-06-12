@@ -115,7 +115,7 @@ def send_welcome_email(to: str, username: str) -> bool:
 <p style="margin:0 0 8px;color:#374151;line-height:1.6;">Hi {username},</p>
 <p style="margin:0 0 20px;color:#374151;line-height:1.6;">
   Your account is verified. Your paper trading bot is now active with
-  <strong>$10,000 virtual balance</strong>.
+  <strong>$1,000 virtual balance</strong>.
 </p>
 <ul style="margin:0 0 20px;padding-left:20px;color:#374151;line-height:2.2;">
   <li>Your bot monitors BTC/USD 24/7</li>

@@ -16,7 +16,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAB_DIR  = os.path.join(BASE_DIR, 'data', 'strategy_lab')
 LAB_FILE = os.path.join(LAB_DIR, 'state.json')
 
-STARTING_BALANCE = 10_000
+STARTING_BALANCE = 1_000
 RISK_PER_TRADE   = 0.02      # 2% of balance per trade
 _state_lock      = threading.Lock()
 
@@ -62,10 +62,10 @@ VOLATILE_MOVE_THRESHOLD      = 0.03   # 3%
 VOLATILE_PAUSE_HOURS_DEFAULT = 4      # default pause duration when toggle is ON
 
 # Per-strategy drawdown protection — closes all open positions if unrealised loss exceeds threshold
-DRAWDOWN_PROTECTION_THRESHOLD = 2000.0  # default $2,000 (global, applied to all strategies)
+DRAWDOWN_PROTECTION_THRESHOLD = 200.0   # default $200 (global, applied to all strategies)
 
 # Per-position hard stop — closes a single position if unrealised loss exceeds 2× the intended max loss per trade
-HARD_STOP_AMOUNT = 400.0  # $200 intended max (2% risk) × 2 = $400
+HARD_STOP_AMOUNT = 40.0   # $20 intended max (2% risk) × 2 = $40
 
 # Runtime caches — refreshed once per run_tick call
 _regime_cache         = {
@@ -191,7 +191,7 @@ def get_all_stats() -> list:
             "coins":        s_def['coins'],
             "is_active":              s.get('is_active', True),
             "pause_reason":           s.get('pause_reason', None),
-            "drawdown_warning":       s.get('balance', STARTING_BALANCE) < 9000,
+            "drawdown_warning":       s.get('balance', STARTING_BALANCE) < 900,
             "drawdown_protection_active": s.get('drawdown_protection_blocked_until') == today_str,
             "balance":                round(s.get('balance', STARTING_BALANCE), 2),
             "total_trades": n,
