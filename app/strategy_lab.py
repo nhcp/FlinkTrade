@@ -31,7 +31,7 @@ GRID_SIZE    = 100.0
 DCA_INTERVAL_HOURS = 4
 DCA_FIXED_AMOUNT   = 100.0
 DCA_EXIT_PROFIT    = 0.02
-DCA_EXIT_LOSS      = 0.015
+DCA_EXIT_LOSS      = 0.03
 
 # Stat Arb constants (Strategy 20)
 STAT_ARB_LOOKBACK = 20
@@ -53,7 +53,7 @@ STRATEGY_DEFS = [
     {"id": 6,  "name": "Grid Trading",            "desc": "10 grid levels ±0.5%. $100/position.",      "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": None},
     {"id": 7,  "name": "Momentum Only",           "desc": "MACD+vol 1.3x+RSI 40-60 on 5m. No ML.",    "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 6,   "max_mins": None},
     {"id": 8,  "name": "ML Only",                 "desc": "Pure ML ≥58% confidence. No rules.",        "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
-    {"id": 9,  "name": "Sentiment Contrarian",    "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",     "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 48,  "max_mins": None},
+    {"id": 9,  "name": "Sentiment Contrarian",    "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",     "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 16,  "max_mins": None},
     {"id": 10, "name": "Aggressive Multi-Coin",   "desc": "A or B fires. ML 50%, vol 1.1x, RSI 35-65.","coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 6,   "max_mins": None},
     # ── New 10 ───────────────────────────────────────────────────────────────
     {"id": 11, "name": "SuperTrend + EMA",        "desc": "SuperTrend(10,3) + EMA21 + vol spike 5m.",  "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
@@ -996,14 +996,16 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
     risk_amt = balance * RISK_PER_TRADE
 
     if atr and atr > 0:
-        if strategy_id == 4:              # Mean Reversion: tight SL
-            sl_dist, tp_dist = atr * 1.0, atr * 0.5
+        if strategy_id == 4:              # Mean Reversion: 1x SL, 1.5x TP
+            sl_dist, tp_dist = atr * 1.0, atr * 1.5
         elif strategy_id == 5:            # Scalping: 0.5x/1x
             sl_dist, tp_dist = atr * 0.5, atr * 1.0
         elif strategy_id in (12, 17):     # BB+RSI, WaveTrend: 1.5x SL
             sl_dist, tp_dist = atr * 1.5, atr * 3.0
-        elif strategy_id in (13, 19):     # VWAP, Vol Breakout: 1x SL
+        elif strategy_id == 13:           # VWAP: 1x SL
             sl_dist, tp_dist = atr * 1.0, atr * 3.0
+        elif strategy_id == 19:           # Vol Breakout: 1.5x SL (volatile entry)
+            sl_dist, tp_dist = atr * 1.5, atr * 3.0
         else:
             sl_dist, tp_dist = atr * 2.0, atr * 4.0
     else:
