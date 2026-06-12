@@ -65,9 +65,10 @@ VOLATILE_MOVE_THRESHOLD  = 0.03     # 3%
 VOLATILE_PAUSE_MINUTES   = 30
 
 # Runtime caches — refreshed once per run_tick call
-_regime_cache       = {'regime': 'unknown', 'adx': 0.0}
-_corr_cache         = {'btc_eth': 0.5, 'btc_sol': 0.5}
-_volatile_pause_until = None          # datetime | None
+_regime_cache            = {'regime': 'unknown', 'adx': 0.0}
+_corr_cache              = {'btc_eth': 0.5, 'btc_sol': 0.5}
+_volatile_pause_until    = None          # datetime | None
+_cb_logged_date          = None          # log circuit breaker trigger once per UTC day
 
 STRATEGY_DEFS = [
     # ── Original 10 ──────────────────────────────────────────────────────────
@@ -1410,9 +1411,13 @@ def _get_combined_daily_pnl(state: dict) -> float:
 
 def _is_global_circuit_broken(state: dict) -> bool:
     """True if combined daily P&L across all strategies < -$1,500."""
+    global _cb_logged_date
     daily_pnl = _get_combined_daily_pnl(state)
     if daily_pnl < GLOBAL_CB_DAILY_LIMIT:
-        print(f'[StratLab] GLOBAL CIRCUIT BREAKER — combined daily loss ${daily_pnl:.2f} exceeds ${GLOBAL_CB_DAILY_LIMIT:.0f}. All new entries halted until UTC midnight.')
+        today = datetime.now().date()
+        if _cb_logged_date != today:
+            print(f'[StratLab] GLOBAL CIRCUIT BREAKER — combined daily loss ${daily_pnl:.2f} exceeds ${GLOBAL_CB_DAILY_LIMIT:.0f}. All new entries halted until UTC midnight.')
+            _cb_logged_date = today
         return True
     return False
 

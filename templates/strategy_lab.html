@@ -27,6 +27,12 @@
     <button onclick="this.closest('#hint-banner').classList.add('hidden'); localStorage.setItem('lab_hint_dismissed','1')" class="text-blue-600 hover:text-blue-400 flex-shrink-0 text-lg leading-none">&times;</button>
   </div>
 
+  <!-- Risk management alert: circuit breaker / volatile pause -->
+  <div id="risk-banner" class="hidden mb-5 rounded-xl border px-4 py-3 flex items-start gap-3">
+    <div id="risk-banner-icon" class="flex-shrink-0 mt-0.5"></div>
+    <p id="risk-banner-text" class="flex-1 text-sm"></p>
+  </div>
+
   <!-- Summary bar -->
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
     <div class="bg-gray-900 rounded-xl border border-gray-800 px-4 py-3">
@@ -295,9 +301,46 @@ async function refreshStats() {
   } catch {}
 }
 
+const SHIELD_ICON = `<svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
+const CLOCK_ICON  = `<svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+
+async function refreshRiskStatus() {
+  try {
+    const d   = await fetch('/api/risk-status').then(r => r.json());
+    const lab = d.lab || {};
+    const banner  = document.getElementById('risk-banner');
+    const icon    = document.getElementById('risk-banner-icon');
+    const textEl  = document.getElementById('risk-banner-text');
+    if (!banner) return;
+
+    if (lab.global_circuit_broken) {
+      const loss = lab.combined_daily_pnl !== undefined ? '$' + Math.abs(lab.combined_daily_pnl).toFixed(2) : '$1,500+';
+      banner.className  = 'mb-5 rounded-xl border border-red-800/50 bg-red-950/40 px-4 py-3 flex items-start gap-3';
+      icon.innerHTML    = SHIELD_ICON;
+      textEl.className  = 'flex-1 text-sm text-red-300';
+      textEl.innerHTML  = `<strong class="text-white">Circuit Breaker Active</strong> — Combined daily loss of ${loss} has exceeded the $1,500 limit. No new entries until UTC midnight. Existing positions are still being managed.`;
+      banner.classList.remove('hidden');
+    } else if (lab.volatile_pause_active) {
+      let resumeStr = '—';
+      if (lab.volatile_pause_resuming_at) {
+        try { resumeStr = new Date(lab.volatile_pause_resuming_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); } catch {}
+      }
+      banner.className  = 'mb-5 rounded-xl border border-orange-800/50 bg-orange-950/40 px-4 py-3 flex items-start gap-3';
+      icon.innerHTML    = CLOCK_ICON;
+      textEl.className  = 'flex-1 text-sm text-orange-300';
+      textEl.innerHTML  = `<strong class="text-white">Volatile Market Pause</strong> — BTC moved more than 3% in 15 minutes. New entries are paused for 30 minutes. Resumes at <strong class="text-white">${resumeStr}</strong>. Existing positions continue running.`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  } catch {}
+}
+
 refreshStats();
 refreshRegime();
+refreshRiskStatus();
 setInterval(refreshStats, 30000);
 setInterval(refreshRegime, 30000);
+setInterval(refreshRiskStatus, 30000);
 </script>
 {% endblock %}
