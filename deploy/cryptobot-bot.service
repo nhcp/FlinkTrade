@@ -8,6 +8,7 @@ Type=simple
 User=cryptobot
 WorkingDirectory=/opt/cryptobot
 Environment="PATH=/opt/cryptobot/venv/bin"
+Environment="PYTHONUNBUFFERED=1"
 EnvironmentFile=/opt/cryptobot/.env
 ExecStart=/opt/cryptobot/venv/bin/python bot.py
 Restart=always

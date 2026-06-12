@@ -1345,7 +1345,6 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
     # ── 4H regime gate — pause new entries when BTC trending ────────────────
     btc_adx_4h    = _regime_cache.get('adx_4h', {}).get('PI_XBTUSD', 0.0)
     was_paused    = grid.get('regime_paused', False)
-    print(f'[Grid] tick — 4H ADX={btc_adx_4h:.1f} paused={was_paused}')
     is_paused_now = btc_adx_4h > 25.0
     if is_paused_now != was_paused:
         if is_paused_now:
