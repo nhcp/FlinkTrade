@@ -1364,8 +1364,12 @@ def _update_correlations():
 
 
 def get_regime() -> dict:
-    """Return current market regime info for the UI."""
-    return dict(_regime_cache)
+    """Return current market regime from state.json (written by bot process)."""
+    try:
+        state = _load_state()
+        return state.get('current_regime', {'regime': 'unknown', 'adx': 0.0})
+    except Exception:
+        return {'regime': 'unknown', 'adx': 0.0}
 
 
 def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):

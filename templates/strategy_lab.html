@@ -247,7 +247,7 @@ function updateSummary(strategies) {
 
   const el = (id) => document.getElementById(id);
   if (el('lab-total-trades'))  el('lab-total-trades').textContent  = totalTrades;
-  if (el('lab-active-count'))  el('lab-active-count').textContent  = activeCount + ' / 10';
+  if (el('lab-active-count'))  el('lab-active-count').textContent  = activeCount + ' / ' + strategies.length;
   if (el('lab-best-strategy')) el('lab-best-strategy').textContent = best && best.total_pnl > 0 ? best.name : '—';
 
   const pnlEl = el('lab-combined-pnl');
