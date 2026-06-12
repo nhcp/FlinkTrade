@@ -1345,6 +1345,7 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
     # ── 4H regime gate — pause new entries when BTC trending ────────────────
     btc_adx_4h    = _regime_cache.get('adx_4h', {}).get('PI_XBTUSD', 0.0)
     was_paused    = grid.get('regime_paused', False)
+    print(f'[Grid] tick — 4H ADX={btc_adx_4h:.1f} paused={was_paused}')
     is_paused_now = btc_adx_4h > 25.0
     if is_paused_now != was_paused:
         if is_paused_now:
@@ -1462,8 +1463,19 @@ def _update_market_regime():
                         v = float(a4h_df[a4h_col].iloc[-1])
                         if not pd.isna(v):
                             adx_4h_map[sym] = round(v, 2)
-            except Exception:
-                pass  # keep previous value
+                        else:
+                            print(f'[StratLab] 4H ADX NaN for {sym} — keeping previous {adx_4h_map.get(sym, 0.0)}')
+                    else:
+                        print(f'[StratLab] 4H ADX column missing for {sym}')
+                else:
+                    # Fetch failed or insufficient data — fall back to 1H ADX for BTC to avoid unsafe 0.0 default
+                    print(f'[StratLab] 4H candles unavailable for {sym} (got {len(df4h) if df4h is not None else 0} rows)')
+                    if sym == 'PI_XBTUSD' and adx_4h_map.get(sym, 0.0) == 0.0:
+                        adx_4h_map[sym] = round(adx_1h_btc, 2)  # conservative fallback
+            except Exception as e:
+                print(f'[StratLab] 4H ADX error for {sym}: {e}')
+                if sym == 'PI_XBTUSD' and adx_4h_map.get(sym, 0.0) == 0.0:
+                    adx_4h_map[sym] = round(adx_1h_btc, 2)  # conservative fallback
 
             # 1H ATR ratio — reuse BTC df already fetched
             try:
@@ -1475,8 +1487,8 @@ def _update_market_regime():
                     avg    = float(atr_ma.iloc[-1])
                     if not pd.isna(cur) and not pd.isna(avg) and avg > 0:
                         atr_ratio_map[sym] = round(cur / avg, 3)
-            except Exception:
-                pass  # keep previous value
+            except Exception as e:
+                print(f'[StratLab] 1H ATR ratio error for {sym}: {e}')
 
         _regime_cache = {
             'regime':       regime,
