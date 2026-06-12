@@ -159,9 +159,12 @@ function renderTable(strategies) {
         <span class="text-xs ${s.open_count > 0 ? 'text-blue-400 font-semibold' : 'text-gray-600'}">${s.open_count > 0 ? s.open_count + ' open' : '—'}</span>
       </td>
       <td class="px-4 py-3 text-center">
-        <span class="text-xs px-2 py-0.5 rounded-full ${s.is_active ? 'bg-green-900/50 text-green-400' : s.pause_reason === 'paused_drawdown' ? 'bg-red-900/50 text-red-400' : 'bg-gray-800 text-gray-500'}">
-          ${s.is_active ? 'Active' : s.pause_reason === 'paused_drawdown' ? 'Drawdown' : 'Paused'}
-        </span>
+        <div class="flex flex-col items-center gap-1">
+          <span class="text-xs px-2 py-0.5 rounded-full ${s.is_active ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-500'}">
+            ${s.is_active ? 'Active' : 'Paused'}
+          </span>
+          ${s.drawdown_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40">Drawdown</span>' : ''}
+        </div>
       </td>
       <td class="px-4 py-3 text-center">
         <div class="flex items-center justify-center gap-1.5">
@@ -200,9 +203,12 @@ function renderCards(strategies) {
           </div>
           <p class="text-gray-600 text-xs mt-0.5">${coins}</p>
         </a>
-        <span class="text-xs px-2 py-0.5 rounded-full ml-2 flex-shrink-0 ${s.is_active ? 'bg-green-900/50 text-green-400' : s.pause_reason === 'paused_drawdown' ? 'bg-red-900/50 text-red-400' : 'bg-gray-800 text-gray-500'}">
-          ${s.is_active ? 'Active' : s.pause_reason === 'paused_drawdown' ? 'Drawdown' : 'Paused'}
-        </span>
+        <div class="flex flex-col items-end gap-1 ml-2 flex-shrink-0">
+          <span class="text-xs px-2 py-0.5 rounded-full ${s.is_active ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-500'}">
+            ${s.is_active ? 'Active' : 'Paused'}
+          </span>
+          ${s.drawdown_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40">Drawdown</span>' : ''}
+        </div>
       </div>
       <div class="grid grid-cols-3 gap-2 mt-3">
         <div>

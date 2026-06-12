@@ -151,9 +151,10 @@ def get_all_stats() -> list:
             "name":         s_def['name'],
             "desc":         s_def['desc'],
             "coins":        s_def['coins'],
-            "is_active":    s.get('is_active', True),
-            "pause_reason": s.get('pause_reason', None),
-            "balance":      round(s.get('balance', STARTING_BALANCE), 2),
+            "is_active":         s.get('is_active', True),
+            "pause_reason":      s.get('pause_reason', None),
+            "drawdown_warning":  s.get('balance', STARTING_BALANCE) < 9000,
+            "balance":           round(s.get('balance', STARTING_BALANCE), 2),
             "total_trades": n,
             "wins":         len(wins),
             "losses":       n - len(wins),
@@ -1083,20 +1084,6 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
     s_state['trades'].append(closed)
     s_state['balance'] = round(s_state['balance'] + pnl, 2)
     del s_state['positions'][pos_key]
-
-    # Auto-pause on drawdown
-    if s_state['balance'] < 9000 and s_state.get('is_active', True):
-        s_state['is_active']    = False
-        s_state['pause_reason'] = 'paused_drawdown'
-        try:
-            from app.notifications import push as _push
-            sid   = pos.get('strategy_id', 0)
-            sname = next((d['name'] for d in STRATEGY_DEFS if d['id'] == sid), f'Strategy {sid}')
-            _push(title=f"{sname} auto-paused",
-                  body=f"Balance hit ${s_state['balance']:,.2f} — drawdown limit reached",
-                  type_='info', link=f'/strategy-lab/{sid}')
-        except Exception:
-            pass
 
     try:
         from app.notifications import push as _push
