@@ -731,6 +731,39 @@ Before writing any v2 code:
 
 ---
 
+# PART 9 — LIVE OBSERVATIONS
+
+## Observation — June 13 2026
+
+**S14/S15/S16 fee bleed pattern confirmed**
+
+S14 (RF), S15 (Ensemble), S16 (GB) all losing at similar rates despite different algorithms:
+- S14 Random Forest: 58.6% WR, -$132.77 (70 trades)
+- S15 Ensemble: 56.9% WR, -$151.20 (51 trades)
+- S16 Gradient Boosting: 54.7% WR, -$112.89 (64 trades)
+
+Hypothesis: problem is fee structure and R:R ratio, not model quality. If models were broken, different algorithms would diverge. Similarity suggests all three are profitable before costs but costs are eating the edge.
+
+Estimated fee burden per strategy at 0.075% × 2 sides × ~$1,000:
+- S14: ~$105 on 70 trades
+- S15: ~$77 on 51 trades
+- S16: ~$96 on 64 trades
+
+Implication for v2: fixing SL/TP simulation label and measuring real costs in backtester (Prompts 6 and 7) should fix all three simultaneously without algorithm changes.
+
+**S8 gate progress**
+
+S8 at 160 trades (up from 103 in roadmap snapshot) — v2 gate (500 trades) estimated ~3 more weeks at current rate.
+
+**Market regime**
+
+ADX dropped to 19.69 — ranging market returned.
+Regime filters working correctly — trend strategies (S3, S5) correctly firing 0 trades.
+S4 Mean Reversion win rate improved 61.9% → 64.0%.
+S6 Grid resumed with 81.8% win rate in ranging conditions.
+
+---
+
 *File: FlinkTrade_Roadmap.md*
 *Last updated: June 2026*
 *Version: 4.0 — fully specific, all sections have exact files, code, and numbers*
