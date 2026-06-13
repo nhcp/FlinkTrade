@@ -5,14 +5,16 @@
 ---
 
 ## BEFORE RUNNING ANY PROMPT — Prerequisites checklist
-- [ ] S8 has ~500 paper trades (currently ~103)
-- [ ] A/B deployment done
-- [ ] OI collection cron job running (data/oi_funding_history.csv exists)
-- [ ] You have run the OI prompt (Prompt 0) already
+- [ ] S8 has ~500 paper trades (currently 219 as of June 13 — est. ~2 weeks)
+- [ ] A/B deployment done (deferred — lower priority)
+- [x] OI collection cron job running — data/oi_funding_history.csv confirmed June 13 2026
+- [x] Prompt 0 completed June 13 2026 (scripts/collect_oi_funding.py)
+- [x] Prompt 1 effectively completed — 7,799 samples (NaN fixes gave enough without 90-day extension)
+- [x] Prompt 2 completed June 13 2026 — temporal split + feature importance deployed, honest baseline: 18.87%
 
 ---
 
-## Prompt 0 — Start OI + Funding Collection (run TODAY, not when v2 starts)
+## Prompt 0 — Start OI + Funding Collection ✅ COMPLETED June 13 2026
 *This needs 90 days to accumulate — start now*
 
 ```
@@ -96,8 +98,8 @@ Do NOT touch retrain.py, bot.py, or any strategy files.
 
 ---
 
-## Prompt 1 — P1a: Extend Training to 90 Days
-*Gate: run only after S8 has ~500 paper trades*
+## Prompt 1 — P1a: Extend Training to 90 Days ✅ EFFECTIVELY COMPLETED June 13 2026
+*Note: NaN bug fixes (chunk boundary + vol_ratio) gave 7,799 samples from 28 days — walk-forward threshold (4,032) cleared without needing 90-day extension. 90-day extension still recommended for more data diversity but is no longer blocking.*
 *File: retrain.py*
 *Lines touched: 51, 52*
 
@@ -143,8 +145,8 @@ Show me lines 48-60 and the chunk loop after changes.
 
 ---
 
-## Prompt 2 — P1b: Walk-Forward Validation + Feature Importance Logging
-*Run immediately after Prompt 1 is confirmed*
+## Prompt 2 — P1b: Walk-Forward Validation + Feature Importance Logging ✅ COMPLETED June 13 2026
+*Result: honest baseline 18.87% (temporal 75/25, train 5,849 / test 1,950). Model NOT saved (below 55% threshold). Feature importances logged to data/retrain_log.json. Key finding: day_of_week (0.097) and hour (0.090) ranked above real market indicators — model learned calendar patterns.*
 *File: retrain.py*
 *Lines touched: 254-256, 286, 322-327*
 
@@ -210,6 +212,54 @@ Show me the full changed sections after edits.
 - Feature importance extraction added after model.fit()
 - metrics dict extended with 9 new fields
 - retrain.py NOT yet run
+
+---
+
+## Prompt 2.5 — Locked Holdout Partition
+*Run BEFORE starting P2a label overhaul*
+*Gate: S8 ~500 trades AND S27/S28 show direction (est. 3 weeks from June 13)*
+*Purpose: prevent research overfitting / multiple hypothesis bias (ChatGPT critical finding)*
+*File: retrain.py*
+
+```
+Read retrain.py fully before changing anything.
+
+Context: We have run 28 strategies with dozens of parameter tweaks against
+the same data. ChatGPT flagged this as multiple hypothesis bias — some
+strategies will look profitable by pure chance. To get a clean final
+evaluation, we must lock away a holdout partition NOW before any P2a changes.
+
+TASK — Add holdout split to retrain.py:
+
+After the data is fetched and cleaned (after dropna, before any training),
+add this block:
+
+# ── Locked holdout partition ──────────────────────────────────────────────
+# Reserve last 20% of data — NEVER touch until v2 is complete.
+# This prevents overfitting to the full dataset during P2a/P2b/P3 development.
+holdout_idx = int(len(df_clean) * 0.80)
+df_dev   = df_clean.iloc[:holdout_idx].copy()   # use for all training/validation
+df_hold  = df_clean.iloc[holdout_idx:].copy()   # never use until final eval
+print(f"[retrain] Dev set:     {len(df_dev)} rows")
+print(f"[retrain] Holdout set: {len(df_hold)} rows (LOCKED — do not use)")
+print(f"[retrain] Holdout period: {df_hold['time'].iloc[0]} to {df_hold['time'].iloc[-1]}")
+
+# Replace df_clean with df_dev for all subsequent training
+df_clean = df_dev
+
+After this change, ALL subsequent training (P2a, P2b, P3a) uses df_dev only.
+The holdout df_hold is printed but discarded — it stays in the raw CSV.
+The final evaluation (once v2 is complete) will re-fetch data and use the
+holdout period as the out-of-sample test.
+
+Do NOT run retrain.py yet.
+Show me the changed section after the edit.
+```
+
+**Expected output after this prompt:**
+- Holdout partition code added to retrain.py
+- Dev/holdout split printed on every retrain run
+- No training yet — confirm code before running
 
 ---
 
@@ -856,34 +906,38 @@ Gate: if OI features appear in top 5 importances AND net P&L improves → v3 is 
 
 ## Summary — Run Order
 
-| Prompt | When | File | What it does | Gate |
+| Prompt | Status | File | What it does | Gate |
 |---|---|---|---|---|
-| 0 | TODAY | scripts/collect_oi_funding.py | Start OI collection | None — do immediately |
-| 1 | After ~500 S8 trades | retrain.py line 51 | Extend to 90 days | S8 ~500 trades |
-| 2 | After Prompt 1 | retrain.py lines 254-256, 286, 322-327 | Walk-forward split + feature importance logging | Prompt 1 confirmed |
-| 3 | After Prompt 2 | Run retrain.py | Measure real baseline accuracy | Prompt 2 confirmed |
-| 4 | After Prompt 3 baseline >50% | retrain.py lines 202-215 | Terminal return label | Baseline >50% |
-| 5 | After Prompt 4 | retrain.py lines 60-66, 163 | EMA200 fix + ratio features + retrain | Prompt 4 confirmed |
-| 6 | After Prompt 5 | app/backtester.py | ML-aware backtester with fees | Prompt 5 confirmed |
-| 7 | After Prompt 6 | scripts/drift_monitor.py | Feature drift monitoring | Prompt 6 confirmed |
-| 8 | After 90 days OI data | retrain.py | Add OI + funding + MTF features | ≥25,000 OI rows |
+| 0 | ✅ DONE June 13 | scripts/collect_oi_funding.py | Start OI collection | — |
+| 1 | ✅ DONE June 13 | retrain.py line 51 | 90-day extension (achieved via NaN fixes) | — |
+| 2 | ✅ DONE June 13 | retrain.py lines 249-286 | Walk-forward split + feature importance | — |
+| 2.5 | ⏳ NEXT | retrain.py | Locked holdout partition | S8 ~500 trades + S27/S28 direction |
+| 3 | ⏳ NEXT | Run retrain.py | Measure baseline after P2a changes | After P2.5 + P4 label fix |
+| 4 | Pending | retrain.py lines 202-215 | Terminal return label (P2a) | Prompt 2.5 done |
+| 5 | Pending | retrain.py lines 60-66, 163 | Feature overhaul + retrain (P2b) | Prompt 4 confirmed |
+| 6 | Pending | app/backtester.py | ML-aware backtester with fees | Prompt 5 confirmed |
+| 7 | Pending | scripts/drift_monitor.py | Feature drift monitoring | Prompt 6 confirmed |
+| 8 | Sept 11 2026 | retrain.py | Add OI + funding + MTF features | ≥25,920 OI rows |
 
 ---
 
 ## Key Numbers to Track
 
-| Metric | Current | Target after v2 | How to measure |
+| Metric | Current (June 13) | Target after v2 | How to measure |
 |---|---|---|---|
-| Training samples | 1,436 | ≥4,300 | Print in retrain.py after Prompt 1 |
-| Walk-forward accuracy | Unknown (84.68% inflated) | Honest baseline after Prompt 3 | data/retrain_log.json |
+| Training samples | 7,799 ✅ | ≥7,799 (already met) | Print in retrain.py |
+| Walk-forward accuracy | 18.87% (honest baseline) | >55% after P2a | data/retrain_log.json |
+| Label distribution | HOLD 84%, BUY 7%, SELL 9% | ~33% each after P2a | retrain_log.json label_dist |
+| Top feature | day_of_week (0.097) 🚩 | Should be market structure feature | retrain_log.json feature_importances |
 | Net P&L after costs | Unknown | Positive | app/backtester.py after Prompt 6 |
-| Top feature | Unknown | Should be OI or funding after Prompt 8 | Feature importances in retrain_log.json |
 | PSI per feature | Not monitored | All <0.1 | data/drift_log.json after Prompt 7 |
-| S8 paper trades | ~103 | ~500 before starting | Strategy Lab UI |
+| S8 paper trades | 219 | ~500 before P2a | Strategy Lab UI |
+| OI rows collected | ~4 (June 13) | ≥25,920 (Sept 11) | wc -l data/oi_funding_history.csv |
+| Profit factor | Unknown | >1.3 | app/backtester.py |
 
 ---
 
 *File: FlinkTrade_V2_Prompts.md*
-*Last updated: June 2026*
-*All line numbers confirmed by Claude Code audit*
-*Ready to paste — do not modify prompts before using*
+*Last updated: June 13 2026*
+*Prompts 0, 1, 2 completed. Next: Prompt 2.5 after S8 reaches ~500 trades and S27/S28 show direction.*
+*Line numbers in Prompts 4–8 are approximate — re-read retrain.py before running each prompt.*
