@@ -113,7 +113,6 @@
       <table class="w-full text-sm">
         <thead>
           <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
-            <th class="px-2 py-2 w-6"></th>
             <th class="text-left px-4 py-2">#</th>
             <th class="text-left px-4 py-2">Symbol</th>
             <th class="text-left px-4 py-2">Side</th>
@@ -135,52 +134,35 @@
           {% set gross = t.gross_pnl | default(pnl) %}
           {% set costs = t.total_cost | default(0) %}
           {% set gc = 'text-green-400' if gross >= 0 else 'text-red-400' %}
-          <tr class="border-b border-gray-800/50 hover:bg-gray-800/20 {% if has_costs %}cursor-pointer select-none{% endif %}"
-              {% if has_costs %}onclick="toggleCost({{ loop.index }})"{% endif %}>
-            <td class="px-2 py-2.5 text-center text-gray-600 text-xs w-6">
-              {% if has_costs %}
-              <span id="chv-{{ loop.index }}" class="inline-block transition-transform duration-150">▶</span>
-              {% endif %}
-            </td>
+          {% if has_costs %}{% set notional = t.entry_price * t.quantity %}{% else %}{% set notional = 0 %}{% endif %}
+          <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
             <td class="px-4 py-2.5 text-gray-600 text-xs font-mono">{{ loop.revindex }}</td>
             <td class="px-4 py-2.5 text-white text-xs">{{ t.symbol.replace('PI_','').replace('USD','/USD') }}</td>
             <td class="px-4 py-2.5 text-xs font-semibold {{ 'text-green-400' if t.side == 'BUY' else 'text-red-400' }}">{{ 'LONG' if t.side == 'BUY' else 'SHORT' }}</td>
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.entry_price) }}</td>
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.exit_price) }}</td>
             <td class="px-4 py-2.5 text-right text-xs {{ gc }}">{{ '+' if gross >= 0 else '' }}${{ '{:.2f}'.format(gross) }}</td>
-            <td class="px-4 py-2.5 text-right text-xs text-orange-400" title="fees + slippage + spread + funding">-${{ '{:.2f}'.format(costs) }}</td>
+            <td class="px-4 py-2.5 text-right text-xs text-orange-400 cursor-pointer group"
+                onclick="openCostModal(this)"
+                data-trade="{{ loop.revindex }}"
+                data-has-costs="{{ 'true' if has_costs else 'false' }}"
+                data-fee="{{ '{:.4f}'.format(t.fee_cost | default(0)) }}"
+                data-slip="{{ '{:.4f}'.format(t.slip_cost | default(0)) }}"
+                data-spread="{{ '{:.4f}'.format(t.spread_cost | default(0)) }}"
+                data-funding="{{ '{:.4f}'.format(t.funding_cost | default(0)) }}"
+                data-total="{{ '{:.4f}'.format(costs) }}"
+                data-gross="{{ '{:.4f}'.format(gross) }}"
+                data-pnl="{{ '{:.4f}'.format(pnl) }}"
+                data-notional="{{ '{:.2f}'.format(notional) }}"
+                data-balance="{{ '{:.2f}'.format(s.balance) }}">
+              <span class="border-b border-dashed border-orange-400/50 group-hover:border-orange-400 transition-colors">-${{ '{:.2f}'.format(costs) }}</span>
+            </td>
             <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if pnl >= 0 else '' }}${{ '{:.2f}'.format(pnl) }}</td>
             <td class="px-4 py-2.5 text-right text-gray-500 text-xs">{{ t.duration_label or '—' }}</td>
             <td class="px-4 py-2.5 text-xs text-gray-400">{{ (t.close_reason or '—').replace('_',' ') }}</td>
             {% set et = t.exit_time or '' %}
             <td class="px-4 py-2.5 text-right text-gray-600 text-xs">{{ et[11:19] + ' ' + et[8:10] + '/' + et[5:7] + '/' + et[:4] + ' UTC' if et else '—' }}</td>
           </tr>
-          {% if has_costs %}
-          {% set notional = t.entry_price * t.quantity %}
-          <tr id="cost-{{ loop.index }}" class="hidden bg-gray-900/40">
-            <td colspan="12" class="px-8 py-3">
-              <div class="text-xs">
-                <div class="text-gray-400 font-semibold mb-2 uppercase tracking-wide">Cost Breakdown</div>
-                <div class="grid grid-cols-2 gap-x-12 gap-y-1 max-w-xs">
-                  <span class="text-gray-500">Fees (0.075% × 2)</span>
-                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.fee_cost) }}</span>
-                  <span class="text-gray-500">Slippage (0.05% × 2)</span>
-                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.slip_cost) }}</span>
-                  <span class="text-gray-500">Spread (0.02% × 2)</span>
-                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.spread_cost) }}</span>
-                  <span class="text-gray-500">Funding</span>
-                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.funding_cost) }}</span>
-                  <span class="text-gray-300 font-semibold border-t border-gray-700 pt-1 mt-1">Total costs</span>
-                  <span class="text-orange-400 font-semibold border-t border-gray-700 pt-1 mt-1">-${{ '{:.4f}'.format(t.total_cost) }}</span>
-                  <span class="text-gray-500 mt-2">Notional value</span>
-                  <span class="text-gray-300 mt-2">${{ '{:,.0f}'.format(notional) }}</span>
-                  <span class="text-gray-500">Leverage used</span>
-                  <span class="text-gray-300">{{ '{:.1f}'.format(notional / s.balance) }}×</span>
-                </div>
-              </div>
-            </td>
-          </tr>
-          {% endif %}
           {% endfor %}
         </tbody>
       </table>
@@ -194,22 +176,104 @@
   </div>
 
 </div>
+
+<!-- Cost Breakdown Modal -->
+<div id="cost-modal" class="fixed inset-0 z-50 hidden items-center justify-center" style="display:none">
+  <div class="absolute inset-0 bg-black/70" onclick="closeCostModal()"></div>
+  <div class="relative bg-gray-900 border border-gray-700 rounded-xl p-6 w-84 max-w-sm mx-4 shadow-2xl z-10">
+    <div class="flex items-center justify-between mb-5">
+      <h3 class="text-white font-semibold text-sm" id="modal-title">Cost Breakdown</h3>
+      <button onclick="closeCostModal()" class="text-gray-500 hover:text-white text-lg leading-none transition-colors">✕</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
 <script>
-function toggleCost(idx) {
-  var row = document.getElementById('cost-' + idx);
-  var chv = document.getElementById('chv-' + idx);
-  if (!row) return;
-  if (row.classList.contains('hidden')) {
-    row.classList.remove('hidden');
-    chv.style.transform = 'rotate(90deg)';
+function openCostModal(cell) {
+  var hasCosts = cell.dataset.hasCosts === 'true';
+  var modal    = document.getElementById('cost-modal');
+  var title    = document.getElementById('modal-title');
+  var body     = document.getElementById('modal-body');
+
+  title.textContent = 'Cost Breakdown — Trade #' + cell.dataset.trade;
+
+  if (!hasCosts) {
+    body.innerHTML = '<p class="text-gray-500 text-sm text-center py-3">Cost data not available for trades before June 13 2026</p>';
   } else {
-    row.classList.add('hidden');
-    chv.style.transform = '';
+    var fee      = parseFloat(cell.dataset.fee);
+    var slip     = parseFloat(cell.dataset.slip);
+    var spread   = parseFloat(cell.dataset.spread);
+    var funding  = parseFloat(cell.dataset.funding);
+    var total    = parseFloat(cell.dataset.total);
+    var gross    = parseFloat(cell.dataset.gross);
+    var pnl      = parseFloat(cell.dataset.pnl);
+    var notional = parseFloat(cell.dataset.notional);
+    var balance  = parseFloat(cell.dataset.balance);
+    var leverage = notional > 0 ? notional / balance : 0;
+
+    var fmt2 = function(n) { return n.toFixed(2); };
+    var fmt4 = function(n) { return n.toFixed(4); };
+    var fmtK = function(n) { return n.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0}); };
+    var sign = function(n) { return n >= 0 ? '+' : ''; };
+    var clr  = function(n) { return n >= 0 ? 'text-green-400' : 'text-red-400'; };
+
+    body.innerHTML = [
+      '<div class="space-y-1 text-sm">',
+      '  <div class="flex justify-between py-1">',
+      '    <span class="text-gray-500">Notional value</span>',
+      '    <span class="text-gray-300">$' + fmtK(notional) + '</span>',
+      '  </div>',
+      '  <div class="flex justify-between py-1 pb-3 border-b border-gray-800">',
+      '    <span class="text-gray-500">Leverage used</span>',
+      '    <span class="text-gray-300">' + leverage.toFixed(1) + '×</span>',
+      '  </div>',
+      '  <div class="flex justify-between pt-2">',
+      '    <span class="text-gray-500">Kraken fees (0.075% × 2)</span>',
+      '    <span class="text-orange-400">-$' + fmt4(fee) + '</span>',
+      '  </div>',
+      '  <div class="flex justify-between">',
+      '    <span class="text-gray-500">Slippage (0.05% × 2)</span>',
+      '    <span class="text-orange-400">-$' + fmt4(slip) + '</span>',
+      '  </div>',
+      '  <div class="flex justify-between">',
+      '    <span class="text-gray-500">Spread (0.02% × 2)</span>',
+      '    <span class="text-orange-400">-$' + fmt4(spread) + '</span>',
+      '  </div>',
+      '  <div class="flex justify-between pb-3 border-b border-gray-800">',
+      '    <span class="text-gray-500">Funding</span>',
+      '    <span class="text-orange-400">-$' + fmt4(funding) + '</span>',
+      '  </div>',
+      '  <div class="flex justify-between pt-2 font-semibold">',
+      '    <span class="text-gray-300">Total costs</span>',
+      '    <span class="text-orange-400">-$' + fmt2(total) + '</span>',
+      '  </div>',
+      '  <div class="flex justify-between">',
+      '    <span class="text-gray-500">Gross P&L</span>',
+      '    <span class="' + clr(gross) + '">' + sign(gross) + '$' + fmt2(gross) + '</span>',
+      '  </div>',
+      '  <div class="flex justify-between font-semibold pt-1 border-t border-gray-800 mt-1">',
+      '    <span class="text-gray-300">Net P&L</span>',
+      '    <span class="' + clr(pnl) + '">' + sign(pnl) + '$' + fmt2(pnl) + '</span>',
+      '  </div>',
+      '</div>'
+    ].join('');
   }
+
+  modal.style.display = 'flex';
 }
+
+function closeCostModal() {
+  document.getElementById('cost-modal').style.display = 'none';
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeCostModal();
+});
+
 // Equity curve
 {% if strategy.total_trades > 0 %}
 (function() {
