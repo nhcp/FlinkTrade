@@ -144,7 +144,8 @@
             <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if pnl >= 0 else '' }}${{ '{:.2f}'.format(pnl) }}</td>
             <td class="px-4 py-2.5 text-right text-gray-500 text-xs">{{ t.duration_label or '—' }}</td>
             <td class="px-4 py-2.5 text-xs text-gray-400">{{ (t.close_reason or '—').replace('_',' ') }}</td>
-            <td class="px-4 py-2.5 text-right text-gray-600 text-xs">{{ (t.exit_time or '')[:10] }}</td>
+            {% set et = t.exit_time or '' %}
+            <td class="px-4 py-2.5 text-right text-gray-600 text-xs">{{ et[11:19] + ' ' + et[8:10] + '/' + et[5:7] + '/' + et[:4] + ' UTC' if et else '—' }}</td>
           </tr>
           {% endfor %}
         </tbody>
