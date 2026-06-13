@@ -143,7 +143,7 @@ def fetch_and_accumulate() -> pd.DataFrame:
           .drop_duplicates(subset="time")
           .sort_values("time")
           .reset_index(drop=True)
-          .dropna(subset=["open", "high", "low", "close"])
+          .dropna(subset=["open", "high", "low", "close", "volume"])
     )
     combined.to_pickle(DATA_CACHE)
     span = (combined["time"].iloc[-1] - combined["time"].iloc[0]) if len(combined) > 1 else timedelta(0)
@@ -169,7 +169,7 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     df["macd_sig"]  = macd["MACDs_12_26_9"]
     df["macd_hist"] = macd["MACDh_12_26_9"]
 
-    df["vol_ma"]    = df["volume"].rolling(20).mean()
+    df["vol_ma"]    = df["volume"].rolling(20, min_periods=1).mean()
     df["vol_ratio"] = df["volume"] / df["vol_ma"]
 
     df["price_chg"]   = (df["close"] - df["open"]) / df["open"]
