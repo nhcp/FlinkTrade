@@ -142,8 +142,8 @@
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.entry_price) }}</td>
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.exit_price) }}</td>
             <td class="px-4 py-2.5 text-right text-xs {{ gc }}">{{ '+' if gross >= 0 else '' }}${{ '{:.2f}'.format(gross) }}</td>
-            <td class="px-4 py-2.5 text-right text-xs text-orange-400 cursor-pointer group"
-                onclick="openCostModal(this)"
+            <td class="px-4 py-2 text-right text-xs {% if has_costs %}cursor-pointer hover:bg-orange-500/5 group/cost{% endif %} transition-colors"
+                {% if has_costs %}onclick="openCostModal(this)"{% endif %}
                 data-trade="{{ loop.revindex }}"
                 data-has-costs="{{ 'true' if has_costs else 'false' }}"
                 data-fee="{{ '{:.4f}'.format(t.fee_cost | default(0)) }}"
@@ -155,7 +155,19 @@
                 data-pnl="{{ '{:.4f}'.format(pnl) }}"
                 data-notional="{{ '{:.2f}'.format(notional) }}"
                 data-balance="{{ '{:.2f}'.format(s.balance) }}">
-              <span class="border-b border-dashed border-orange-400/50 group-hover:border-orange-400 transition-colors">-${{ '{:.2f}'.format(costs) }}</span>
+              {% if has_costs %}
+              <div class="flex items-center justify-end gap-1.5">
+                <div>
+                  <div class="text-orange-400 font-medium tabular-nums">-${{ '{:.2f}'.format(costs) }}</div>
+                  <div class="text-gray-600 text-xs leading-none mt-0.5">tap for breakdown</div>
+                </div>
+                <svg class="w-3.5 h-3.5 text-gray-600 group-hover/cost:text-orange-400 transition-colors flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+                </svg>
+              </div>
+              {% else %}
+              <span class="text-gray-600 tabular-nums">-${{ '{:.2f}'.format(costs) }}</span>
+              {% endif %}
             </td>
             <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if pnl >= 0 else '' }}${{ '{:.2f}'.format(pnl) }}</td>
             <td class="px-4 py-2.5 text-right text-gray-500 text-xs">{{ t.duration_label or '—' }}</td>
