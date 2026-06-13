@@ -233,7 +233,6 @@ def train_and_save(df: pd.DataFrame) -> dict:
     Returns a metrics dict.
     """
     from sklearn.metrics import accuracy_score, classification_report
-    from sklearn.model_selection import train_test_split
 
     # Drop rows with any NaN in features or label
     df_clean = df.dropna(subset=FEATURE_COLS + ["label"]).copy()
@@ -247,17 +246,16 @@ def train_and_save(df: pd.DataFrame) -> dict:
     X = df_clean[FEATURE_COLS].values
     y = df_clean["label"].map(LABEL_MAP).values
 
-    # Held-out test set: last 2 weeks (~14*24*12 candles)
-    two_weeks = 14 * 24 * 12
-    if len(X) > two_weeks * 2:
-        X_train, y_train = X[:-two_weeks], y[:-two_weeks]
-        X_test,  y_test  = X[-two_weeks:], y[-two_weeks:]
-        log.info(f"Train: {len(X_train)}  Test (last 2 wks): {len(X_test)}")
-    else:
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42, stratify=y
-        )
-        log.info(f"Train: {len(X_train)}  Test (20% split): {len(X_test)}")
+    # Temporal split — train on first 75%, test on last 25%
+    # Eliminates leakage of future data into training
+    split_idx = int(len(X) * 0.75)
+    X_train = X[:split_idx]
+    X_test  = X[split_idx:]
+    y_train = y[:split_idx]
+    y_test  = y[split_idx:]
+    log.info(f"[retrain] Temporal split 75/25")
+    log.info(f"[retrain] Train: {len(X_train)} samples")
+    log.info(f"[retrain] Test:  {len(X_test)} samples")
 
     # Class weights — compensate for HOLD imbalance
     counts = Counter(y_train)
@@ -287,6 +285,12 @@ def train_and_save(df: pd.DataFrame) -> dict:
 
     log.info(f"Training {model_name} on {len(X_train)} samples…")
     model.fit(X_train, y_train, sample_weight=weights)
+
+    importances = dict(zip(FEATURE_COLS, model.feature_importances_))
+    sorted_imp  = sorted(importances.items(), key=lambda x: x[1], reverse=True)
+    log.info("[retrain] Feature importances:")
+    for feat, imp in sorted_imp:
+        log.info(f"  {feat}: {imp:.4f}")
 
     # Evaluate
     y_pred = model.predict(X_test)
@@ -323,10 +327,14 @@ def train_and_save(df: pd.DataFrame) -> dict:
     log.info(f"Model saved → {MODEL_PATH}")
 
     return {
-        "model_name": model_name,
-        "accuracy":   round(acc, 4),
-        "n_samples":  len(X_train),
-        "trained_at": bundle["trained_at"],
+        "model_name":          model_name,
+        "accuracy":            round(acc, 4),
+        "split_type":          "temporal_75_25",
+        "n_train_samples":     len(X_train),
+        "n_test_samples":      len(X_test),
+        "n_samples":           len(X_train),
+        "trained_at":          bundle["trained_at"],
+        "feature_importances": [[f, round(float(i), 4)] for f, i in sorted_imp],
     }
 
 
