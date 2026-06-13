@@ -113,6 +113,7 @@
       <table class="w-full text-sm">
         <thead>
           <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
+            <th class="px-2 py-2 w-6"></th>
             <th class="text-left px-4 py-2">#</th>
             <th class="text-left px-4 py-2">Symbol</th>
             <th class="text-left px-4 py-2">Side</th>
@@ -130,15 +131,22 @@
           {% for t in s.closed_trades %}
           {% set pnl = t.pnl | default(0) %}
           {% set tc = 'text-green-400' if pnl > 0 else 'text-red-400' %}
-          <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
+          {% set has_costs = 'gross_pnl' in t %}
+          {% set gross = t.gross_pnl | default(pnl) %}
+          {% set costs = t.total_cost | default(0) %}
+          {% set gc = 'text-green-400' if gross >= 0 else 'text-red-400' %}
+          <tr class="border-b border-gray-800/50 hover:bg-gray-800/20 {% if has_costs %}cursor-pointer select-none{% endif %}"
+              {% if has_costs %}onclick="toggleCost({{ loop.index }})"{% endif %}>
+            <td class="px-2 py-2.5 text-center text-gray-600 text-xs w-6">
+              {% if has_costs %}
+              <span id="chv-{{ loop.index }}" class="inline-block transition-transform duration-150">▶</span>
+              {% endif %}
+            </td>
             <td class="px-4 py-2.5 text-gray-600 text-xs font-mono">{{ loop.revindex }}</td>
             <td class="px-4 py-2.5 text-white text-xs">{{ t.symbol.replace('PI_','').replace('USD','/USD') }}</td>
             <td class="px-4 py-2.5 text-xs font-semibold {{ 'text-green-400' if t.side == 'BUY' else 'text-red-400' }}">{{ 'LONG' if t.side == 'BUY' else 'SHORT' }}</td>
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.entry_price) }}</td>
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.exit_price) }}</td>
-            {% set gross = t.gross_pnl | default(pnl) %}
-            {% set costs = t.total_cost | default(0) %}
-            {% set gc = 'text-green-400' if gross >= 0 else 'text-red-400' %}
             <td class="px-4 py-2.5 text-right text-xs {{ gc }}">{{ '+' if gross >= 0 else '' }}${{ '{:.2f}'.format(gross) }}</td>
             <td class="px-4 py-2.5 text-right text-xs text-orange-400" title="fees + slippage + spread + funding">-${{ '{:.2f}'.format(costs) }}</td>
             <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if pnl >= 0 else '' }}${{ '{:.2f}'.format(pnl) }}</td>
@@ -147,6 +155,32 @@
             {% set et = t.exit_time or '' %}
             <td class="px-4 py-2.5 text-right text-gray-600 text-xs">{{ et[11:19] + ' ' + et[8:10] + '/' + et[5:7] + '/' + et[:4] + ' UTC' if et else '—' }}</td>
           </tr>
+          {% if has_costs %}
+          {% set notional = t.entry_price * t.quantity %}
+          <tr id="cost-{{ loop.index }}" class="hidden bg-gray-900/40">
+            <td colspan="12" class="px-8 py-3">
+              <div class="text-xs">
+                <div class="text-gray-400 font-semibold mb-2 uppercase tracking-wide">Cost Breakdown</div>
+                <div class="grid grid-cols-2 gap-x-12 gap-y-1 max-w-xs">
+                  <span class="text-gray-500">Fees (0.075% × 2)</span>
+                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.fee_cost) }}</span>
+                  <span class="text-gray-500">Slippage (0.05% × 2)</span>
+                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.slip_cost) }}</span>
+                  <span class="text-gray-500">Spread (0.02% × 2)</span>
+                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.spread_cost) }}</span>
+                  <span class="text-gray-500">Funding</span>
+                  <span class="text-orange-400">-${{ '{:.4f}'.format(t.funding_cost) }}</span>
+                  <span class="text-gray-300 font-semibold border-t border-gray-700 pt-1 mt-1">Total costs</span>
+                  <span class="text-orange-400 font-semibold border-t border-gray-700 pt-1 mt-1">-${{ '{:.4f}'.format(t.total_cost) }}</span>
+                  <span class="text-gray-500 mt-2">Notional value</span>
+                  <span class="text-gray-300 mt-2">${{ '{:,.0f}'.format(notional) }}</span>
+                  <span class="text-gray-500">Leverage used</span>
+                  <span class="text-gray-300">{{ '{:.1f}'.format(notional / s.balance) }}×</span>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>
@@ -164,6 +198,18 @@
 
 {% block scripts %}
 <script>
+function toggleCost(idx) {
+  var row = document.getElementById('cost-' + idx);
+  var chv = document.getElementById('chv-' + idx);
+  if (!row) return;
+  if (row.classList.contains('hidden')) {
+    row.classList.remove('hidden');
+    chv.style.transform = 'rotate(90deg)';
+  } else {
+    row.classList.add('hidden');
+    chv.style.transform = '';
+  }
+}
 // Equity curve
 {% if strategy.total_trades > 0 %}
 (function() {
