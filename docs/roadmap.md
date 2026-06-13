@@ -751,6 +751,21 @@ Estimated fee burden per strategy at 0.075% × 2 sides × ~$1,000:
 
 Implication for v2: fixing SL/TP simulation label and measuring real costs in backtester (Prompts 6 and 7) should fix all three simultaneously without algorithm changes.
 
+**Two improvements deployed — June 13 2026**
+
+1. OI + funding collection started — `data/oi_funding_history.csv` now collecting every 5 minutes via crontab. Ready for Prompt 8 after 90 days (earliest September 11 2026).
+   Check: `wc -l data/oi_funding_history.csv` needs ≥25,920 rows before running Prompt 8.
+
+2. Realistic costs now applied to all trades:
+   - Taker fee: 0.075% per side
+   - Slippage: 0.05% per side
+   - Spread: 0.02% per side
+   - Funding: wall-clock elapsed ÷ 4h × rate
+   - Total round trip: ~0.30% per trade
+   - On $1,000 position: ~$3 per trade
+   Strategy detail page now shows Gross P&L / Total Costs / Net P&L.
+   Historical trades (pre June 13) show gross only — no cost data.
+
 **S8 gate progress**
 
 S8 at 160 trades (up from 103 in roadmap snapshot) — v2 gate (500 trades) estimated ~3 more weeks at current rate.
