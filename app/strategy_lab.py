@@ -24,6 +24,30 @@ TAKER_FEE_RATE = 0.00075   # Kraken taker fee per side (0.075%)
 SLIPPAGE_RATE  = 0.0005    # estimated market impact / slippage
 SPREAD_RATE    = 0.0002    # half-spread estimate
 
+# Per-strategy max notional (USD) — caps ATR-based sizing to control leverage
+MAX_NOTIONAL = {
+    1:  2000,   # Conservative ML+Rules — 2×
+    2:  2000,   # Multi-Coin Conservative — 2×
+    3:  3000,   # EMA Trend Following — 3×
+    4:  2000,   # Mean Reversion — 2× (can be wrong for long)
+    5:  3000,   # Momentum Scalping — 3×
+    6:  1000,   # Grid Trading — 1× (multi-position)
+    7:  3000,   # Momentum Only — 3×
+    8:  3000,   # ML Only — 3×
+    9:  2000,   # Sentiment Contrarian — 2×
+    10: 3000,   # Aggressive Multi-Coin — 3×
+    11: 3000,   # SuperTrend + EMA — 3×
+    12: 2000,   # Bollinger Bands + RSI — 2×
+    13: 3000,   # VWAP Crossover — 3×
+    14: 3000,   # Random Forest ML — 3×
+    15: 3000,   # Ensemble ML — 3×
+    16: 3000,   # Gradient Boosting ML — 3×
+    17: 3000,   # WaveTrend Oscillator — 3×
+    18: 1000,   # DCA Bot — 1× (multi-position)
+    19: 3000,   # Volatility Breakout — 3×
+    20: 2000,   # Stat Arb BTC/ETH — 2× (pair trade)
+}
+
 # Grid constants (Strategy 6)
 GRID_LEVELS  = 10
 GRID_STEP    = 0.005
@@ -1142,8 +1166,15 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
         sl_dist = price * 0.015
         tp_dist = price * 0.030
 
-    sl_dist = max(sl_dist, price * 0.001)
-    qty     = round(risk_amt / sl_dist, 6)
+    sl_dist  = max(sl_dist, price * 0.001)
+    qty      = round(risk_amt / sl_dist, 6)
+
+    # Cap notional to per-strategy maximum to prevent excessive leverage
+    notional    = qty * price
+    max_notional = MAX_NOTIONAL.get(strategy_id, 2000)
+    if notional > max_notional:
+        qty = round(max_notional / price, 6)
+        print(f"[S{strategy_id}] Position capped: would be ${notional:.0f}, capped to ${max_notional}")
 
     if side == 'BUY':
         sl = round(price - sl_dist, 4)
