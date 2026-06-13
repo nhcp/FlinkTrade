@@ -612,6 +612,50 @@ If gate is not cleared, diagnose why before adding complexity.
 
 ---
 
+# PART 13B — LIVE OBSERVATIONS (June 13 2026)
+
+## Fix — SL floor bug found and fixed
+File: app/strategy_lab.py line 1224
+Before: sl_dist = max(sl_dist, price * 0.001)
+After:  sl_dist = max(sl_dist, 0.50)
+
+Impact of bug:
+- SL was $64 away instead of $6.66 (4.8× too far)
+- R:R was 0.2:1 instead of intended 2:1
+- Required 83%+ win rate to break even
+- Was silently destroying P&L from day one
+
+Impact of fix:
+- SL now 2×ATR = ~$6.66 ✅
+- TP stays 4×ATR = ~$13.32 ✅
+- R:R restored to 2:1 ✅
+- Break-even win rate drops from 83% to 33%
+
+Note: This bug was present from the beginning.
+Not caught by any of the 4 AI reviewers until
+Claude Code spotted it in a live open position.
+
+## Incident — state.json reset (June 13 2026)
+Cause: bot restart during docs update overwrote state.json
+Lost: ~100 trades from today's session (03:00-22:00 UTC)
+Restored: backup from 03:00 UTC
+Recovery: 350 trades recovered, S8 back to +$26 profit
+Prevention needed: increase backup frequency from
+daily to every 6 hours
+
+## Prevention prompt for Claude Code
+```
+Change backup frequency from daily to every 6 hours.
+Current cron: 0 3 * * * (once daily at 03:00 UTC)
+New cron: 0 */6 * * * (every 6 hours: 00/06/12/18 UTC)
+File: deploy/backup_db.py
+Also backup data/strategy_lab/state.json specifically
+in addition to whatever it currently backs up.
+Keep last 7 days of backups to save disk space.
+```
+
+---
+
 # PART 14 — IMMEDIATE ACTION ITEMS
 
 - [x] OI collection running (June 13 2026) ✅
@@ -619,6 +663,9 @@ If gate is not cleared, diagnose why before adding complexity.
 - [x] Position sizing capped per strategy ✅
 - [x] Walk-forward split fixed ✅
 - [x] 28 strategies running ✅
+- [x] SL floor bug fixed — R:R restored to 2:1 ✅
+- [x] State.json restored from 03:00 backup ✅
+- [ ] Increase backup frequency to every 6 hours
 - [ ] S8 reaches 500 trades (currently 219 — ~2 weeks)
 - [ ] S27/S28 show 3-week comparison (timeframe decision)
 - [ ] Prompt 2.5 — locked holdout before any retraining

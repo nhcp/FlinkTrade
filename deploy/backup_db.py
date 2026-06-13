@@ -3,10 +3,10 @@
 deploy/backup_db.py — Daily database backup for FlinkTrade.
 
 Copies users.db and strategy_lab/state.json to /home/deploy/backups/
-with a timestamp in the filename. Deletes backups older than 30 days.
+with a timestamp in the filename. Deletes backups older than 7 days.
 
 Cron (installed by deploy/setup_cron.sh):
-  0 3 * * * cd /home/deploy/FlinkTrade && venv/bin/python deploy/backup_db.py >> logs/backup.log 2>&1
+  0 */6 * * * cd /home/deploy/FlinkTrade && venv/bin/python deploy/backup_db.py >> logs/backup.log 2>&1
 """
 
 import os
@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 PROJ       = "/home/deploy/FlinkTrade"
 BACKUP_DIR = "/home/deploy/backups"
 LOG_FILE   = os.path.join(PROJ, "logs", "backup.log")
-KEEP_DAYS  = 30
+KEEP_DAYS  = 7
 
 FILES = [
     os.path.join(PROJ, "data", "users.db"),
