@@ -1221,7 +1221,7 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
         sl_dist = price * 0.015
         tp_dist = price * 0.030
 
-    sl_dist  = max(sl_dist, price * 0.001)
+    sl_dist  = max(sl_dist, 0.50)
     qty      = round(risk_amt / sl_dist, 6)
 
     # Cap notional to per-strategy maximum to prevent excessive leverage
