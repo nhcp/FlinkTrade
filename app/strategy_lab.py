@@ -46,6 +46,15 @@ MAX_NOTIONAL = {
     18: 1000,   # DCA Bot — 1× (multi-position)
     19: 3000,   # Volatility Breakout — 3×
     20: 2000,   # Stat Arb BTC/ETH — 2× (pair trade)
+    # ── ML variants (IDs 21-28) ──────────────────────────────────────────────
+    21: 3000,   # ML 62% threshold — 3×
+    22: 3000,   # ML 65% threshold — 3×
+    23: 3000,   # ML 70% threshold — 3×
+    24: 1000,   # ML 58% threshold — 1×
+    25: 1000,   # ML 62% threshold — 1×
+    26: 1000,   # ML 65% threshold — 1×
+    27: 3000,   # ML 58% 1H signals — 3×
+    28: 3000,   # ML 58% 4H signals — 3×
 }
 
 # Grid constants (Strategy 6)
@@ -77,9 +86,9 @@ TRAILING_DIST_MULT    = 1.0   # trail SL at 1x ATR behind current price
 TRAILING_SKIP_IDS     = {4, 12, 18, 20}
 
 # Market regime — ADX(14) on 1H BTC
-REGIME_TRENDING   = {1, 2, 3, 5, 7, 8, 10, 11, 13, 17, 19}
+REGIME_TRENDING   = {1, 2, 3, 5, 7, 8, 10, 11, 13, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28}
 REGIME_RANGING    = {4, 6, 12, 18}
-REGIME_TRANSITION = {1, 6, 8, 14, 15, 16}
+REGIME_TRANSITION = {1, 6, 8, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28}
 REGIME_ALWAYS     = {9, 20}   # run regardless of regime
 
 # Correlation filter — skip ETH/SOL trade if BTC correlation exceeds threshold
@@ -139,6 +148,15 @@ STRATEGY_DEFS = [
     {"id": 18, "name": "DCA Bot",                 "desc": "$100 BUY every 4h. Exit at +2% or -1.5%.",  "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": None},
     {"id": 19, "name": "Volatility Breakout",     "desc": "ATR spike 2x avg + 4H high/low break.",     "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 3,   "max_mins": None},
     {"id": 20, "name": "Stat Arb BTC/ETH",        "desc": "BTC/ETH ratio ±2σ pairs mean reversion.",   "coins": ["PI_XBTUSD", "PI_ETHUSD"],                 "max_hours": None,"max_mins": None},
+    # ── ML Variants ──────────────────────────────────────────────────────────
+    {"id": 21, "name": "ML Only 62%",   "desc": "Pure ML ≥62% confidence. No rules.",          "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    {"id": 22, "name": "ML Only 65%",   "desc": "Pure ML ≥65% confidence. No rules.",          "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    {"id": 23, "name": "ML Only 70%",   "desc": "Pure ML ≥70% confidence. No rules.",          "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    {"id": 24, "name": "ML Only 58% 1×","desc": "Pure ML ≥58% confidence. 1× position size.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    {"id": 25, "name": "ML Only 62% 1×","desc": "Pure ML ≥62% confidence. 1× position size.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    {"id": 26, "name": "ML Only 65% 1×","desc": "Pure ML ≥65% confidence. 1× position size.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    {"id": 27, "name": "ML Only 1H",    "desc": "ML ≥58% on 1H candles. Model trained on 5m — approx only.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    {"id": 28, "name": "ML Only 4H",    "desc": "ML ≥58% on 4H candles. Model trained on 5m — approx only.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
 ]
 
 
@@ -489,7 +507,7 @@ def _sig_momentum_only(symbol: str) -> dict:
     return {'signal': 'HOLD', 'reason': 'No MACD crossover'}
 
 
-def _sig_ml_only(symbol: str) -> dict:
+def _sig_ml_only(symbol: str, threshold: float = 0.58) -> dict:
     if symbol != 'PI_XBTUSD':
         return {'signal': 'HOLD', 'reason': 'ML not trained for this coin'}
     from app.ml_model import get_signal as _ml
@@ -498,9 +516,46 @@ def _sig_ml_only(symbol: str) -> dict:
         return {'signal': 'HOLD', 'reason': f"ML error: {ml['error']}"}
     if ml['raw_signal'] == 'HOLD':
         return {'signal': 'HOLD', 'reason': 'ML predicts HOLD'}
-    if ml['confidence'] >= 0.58:
+    if ml['confidence'] >= threshold:
         return {'signal': ml['raw_signal'], 'reason': f"ML {ml['confidence']:.0%} conf → {ml['raw_signal']}"}
-    return {'signal': 'HOLD', 'reason': f"ML conf {ml['confidence']:.0%} < 58%"}
+    return {'signal': 'HOLD', 'reason': f"ML conf {ml['confidence']:.0%} < {threshold:.0%}"}
+
+
+def _sig_ml_on_tf(symbol: str, timeframe: str, n_candles: int, threshold: float) -> dict:
+    """Run XGBoost model on a non-default timeframe. Model was trained on 5m — approximate only."""
+    if symbol != 'PI_XBTUSD':
+        return {'signal': 'HOLD', 'reason': 'ML not trained for this coin'}
+    model_path = os.path.join(BASE_DIR, 'data', 'ml_model.pkl')
+    if not os.path.exists(model_path):
+        return {'signal': 'HOLD', 'reason': 'Model not found'}
+    try:
+        import joblib
+        from app.fetcher  import get_candles
+        from app.ml_model import _build_features
+        bundle = joblib.load(model_path)
+        df = get_candles(symbol, timeframe, n_candles)
+        if df is None or len(df) < 50:
+            return {'signal': 'HOLD', 'reason': f'Insufficient {timeframe} data'}
+        df           = _build_features(df, symbol)
+        feature_cols = bundle.get('features', [])
+        df_clean     = df.dropna(subset=feature_cols)
+        if len(df_clean) == 0:
+            return {'signal': 'HOLD', 'reason': 'Features have NaN'}
+        row       = df_clean.iloc[-1][feature_cols].values.reshape(1, -1)
+        model     = bundle['model']
+        label_map = bundle.get('label_map', {'SELL': 0, 'HOLD': 1, 'BUY': 2})
+        inv_map   = {v: k for k, v in label_map.items()}
+        proba     = model.predict_proba(row)[0]
+        best_idx  = int(proba.argmax())
+        best_cls  = inv_map.get(best_idx, 'HOLD')
+        best_prob = float(proba[best_idx])
+        if best_cls == 'HOLD':
+            return {'signal': 'HOLD', 'reason': f'ML({timeframe}) predicts HOLD'}
+        if best_prob >= threshold:
+            return {'signal': best_cls, 'reason': f"ML({timeframe}) {best_prob:.0%} conf → {best_cls}"}
+        return {'signal': 'HOLD', 'reason': f"ML({timeframe}) conf {best_prob:.0%} < {threshold:.0%}"}
+    except Exception as e:
+        return {'signal': 'HOLD', 'reason': f'ML({timeframe}) error: {e}'}
 
 
 def _sig_sentiment(symbol: str, fg_value: int, fg_label: str) -> dict:
@@ -1517,6 +1572,15 @@ def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str
         if strategy_id == 16:       return _sig_gb_ml(symbol)
         if strategy_id == 17:       return _sig_wavetrend(symbol)
         if strategy_id == 19:       return _sig_volatility_breakout(symbol)
+        # ── ML variants ───────────────────────────────────────────────────────
+        if strategy_id == 21:       return _sig_ml_only(symbol, threshold=0.62)
+        if strategy_id == 22:       return _sig_ml_only(symbol, threshold=0.65)
+        if strategy_id == 23:       return _sig_ml_only(symbol, threshold=0.70)
+        if strategy_id == 24:       return _sig_ml_only(symbol, threshold=0.58)
+        if strategy_id == 25:       return _sig_ml_only(symbol, threshold=0.62)
+        if strategy_id == 26:       return _sig_ml_only(symbol, threshold=0.65)
+        if strategy_id == 27:       return _sig_ml_on_tf(symbol, '1h',  250, 0.58)
+        if strategy_id == 28:       return _sig_ml_on_tf(symbol, '4h',  250, 0.58)
     except Exception as e:
         return {'signal': 'HOLD', 'reason': f'Error: {e}'}
     return {'signal': 'HOLD', 'reason': 'Unknown strategy'}
