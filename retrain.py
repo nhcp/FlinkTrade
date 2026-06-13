@@ -170,7 +170,8 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     df["macd_hist"] = macd["MACDh_12_26_9"]
 
     df["vol_ma"]    = df["volume"].rolling(20, min_periods=1).mean()
-    df["vol_ratio"] = df["volume"] / df["vol_ma"]
+    # Guard against zero-volume windows (0/0 = NaN); fill with 1.0 (neutral)
+    df["vol_ratio"] = (df["volume"] / df["vol_ma"].replace(0, np.nan)).fillna(1.0)
 
     df["price_chg"]   = (df["close"] - df["open"]) / df["open"]
     df["price_chg_3"] = df["close"].pct_change(3)
