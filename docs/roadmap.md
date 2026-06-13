@@ -1,929 +1,640 @@
-# FlinkTrade Development Roadmap v4.0
-*Quad-reviewed: Claude Code (full codebase audit) + Claude/Anthropic + ChatGPT + Gemini — June 13 2026*
-*Version 4.0 — all sections specific with exact files, line context, code, and numbers*
+# FlinkTrade Development Roadmap v5.0
+*Verified by: Claude Code (codebase audit) + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking*
+*Version 5.0 — Updated June 13 2026 with all session findings*
 
 ---
 
-# PART 1 — WHERE WE ARE NOW (v1)
+# PART 1 — CURRENT STATE (v1)
 
-## What is live on the server
-- Server: Hetzner 167.233.85.154, user: deploy, path: /home/deploy/FlinkTrade
-- Process: bot.py via systemd service flinktrade-bot
-- Nginx + Gunicorn + Cloudflare + Fail2ban
+## Server
+- Hetzner 167.233.85.154, user: deploy, path: /home/deploy/FlinkTrade
+- Stack: Python Flask + Gunicorn + Nginx + Cloudflare + Fail2ban + systemd
 - GitHub: github.com/nhcp/FlinkTrade (private)
 - URL: flinktrade.com/strategy-lab
+- Memory: 25% of 37GB used — plenty of headroom
+- Bot: bot.py via flinktrade-bot.service, ticks every 30 seconds
 
-## 28 paper strategies — $1,000 each (S21–S28 added June 13 2026)
-| # | Name | Coins | Status | P&L (scaled) | Notes |
-|---|---|---|---|---|---|
-| 1 | Conservative ML+Rules | BTC | Active | $0 | Fixed Jun 2026 — was blocked 56% hours |
-| 2 | Multi-Coin Conservative | BTC/ETH/SOL | Active | $0 | ETH/SOL slots dead — Version A BTC only |
-| 3 | EMA Trend Following | BTC | Active | $0 | No signal in ranging market |
-| 4 | Mean Reversion | BTC | Active | -$93.27 | SL fixed to 1.5×ATR, TP to 3×ATR Jun 2026 |
-| 5 | Momentum Scalping | BTC | Active | $0 | No signal in current conditions |
-| 6 | Grid Trading | BTC | Active | +$0.29 | 20 levels, $25/level, paused ADX>25 |
-| 7 | Momentum Only | BTC/ETH/SOL | Active | -$47.73 | HTF 1H filter added Jun 2026 |
-| 8 | ML Only ★ | BTC | Active | -$663.00 | XGBoost ≥58% confidence — 219 trades, 51.6% WR, DRAWDOWN ($336.96) |
-| 9 | Sentiment Contrarian | BTC/ETH/SOL | Active | +$30.17 | F&G + MACD, 4H RSI filter added |
-| 10 | Aggressive Multi-Coin | BTC/ETH/SOL | Active | -$9.23 | 50% size when 1H ATR ratio >2.0 |
-| 11 | SuperTrend + EMA | BTC | Active | -$21.94 | 1H SuperTrend filter added |
-| 12 | Bollinger Bands + RSI | BTC | PAUSED | -$124.61 | 0% win rate — regime filter needed |
-| 13 | VWAP Crossover | BTC | Active | +$32.02 | 1H EMA filter added |
-| 14 | Random Forest ML | BTC | Active | -$142.18 | 70% WR but negative P&L — R:R problem |
-| 15 | Ensemble ML | BTC | Active | -$131.31 | 62% avg confidence floor added Jun 2026 |
-| 16 | Gradient Boosting ML | BTC | Active | -$127.63 | 48% WR at 70%+ confidence — miscalibrated |
-| 17 | WaveTrend Oscillator | BTC/ETH/SOL | Active | $0 | No signal yet |
-| 18 | DCA Bot | BTC | Active | $0 | RSI-based buy sizing active |
-| 19 | Volatility Breakout | BTC/ETH/SOL | Active | -$47.94 | 1H ATR expansion filter added |
-| 20 | Stat Arb BTC/ETH | BTC/ETH | Active | +$7.94 | Correlation gate ≥0.7 active |
-| 21 | ML Only 62% | BTC | Active | — | Pure ML ≥62% confidence, 3× notional ($3,000 cap) |
-| 22 | ML Only 65% | BTC | Active | — | Pure ML ≥65% confidence, 3× notional |
-| 23 | ML Only 70% | BTC | Active | — | Pure ML ≥70% confidence, 3× notional |
-| 24 | ML Only 58% 1× | BTC | Active | — | Pure ML ≥58% confidence, 1× notional ($1,000 cap) |
-| 25 | ML Only 62% 1× | BTC | Active | — | Pure ML ≥62% confidence, 1× notional |
-| 26 | ML Only 65% 1× | BTC | Active | — | Pure ML ≥65% confidence, 1× notional |
-| 27 | ML Only 1H | BTC | Active | — | ML ≥58% on 1H candles, 3× notional — testing timeframe |
-| 28 | ML Only 4H | BTC | Active | — | ML ≥58% on 4H candles, 3× notional — testing timeframe |
+## Cron jobs on server
+- Every Sunday 01:00 UTC: retrain.py
+- Every 1st month 00:01 UTC: billing_cron.py
+- Every day 08:00 UTC: check_payments.py
+- Every day 03:00 UTC: deploy/backup_db.py
+- Every 5 minutes: scripts/collect_oi_funding.py ← STARTED JUNE 13 2026
+
+## 28 paper strategies — $1,000 each
+*Note: S8 P&L updated to current as of June 13 2026*
+
+| # | Name | Coins | Trades | Win% | P&L | Status | Notes |
+|---|---|---|---|---|---|---|---|
+| 1 | Conservative ML+Rules | BTC | 0 | — | $0 | Active | Fixed Jun 2026 — time gate removed |
+| 2 | Multi-Coin Conservative | BTC/ETH/SOL | 0 | — | $0 | Paused | ETH/SOL dead — Version A BTC only |
+| 3 | EMA Trend Following | BTC | 0 | — | $0 | Paused | No signal |
+| 4 | Mean Reversion | BTC | 29 | 62.1% | -$123.26 | Active | SL 1.5×ATR, TP 3×ATR fixed |
+| 5 | Momentum Scalping | BTC | 0 | — | $0 | Active | No signal |
+| 6 | Grid Trading | BTC | 11 | 81.8% | +$0.34 | Active | 20 levels $25/level, pauses ADX>25 |
+| 7 | Momentum Only | BTC/ETH/SOL | 6 | 50% | -$47.73 | Active | 1H EMA filter added |
+| 8 | ML Only ★ | BTC | 219 | 51.6% | -$663.00 | Active/Drawdown | XGBoost ≥58% — leaky model running |
+| 9 | Sentiment Contrarian | BTC/ETH/SOL | 100 | 53% | -$9.24 | Active | F&G+MACD, 4H RSI filter |
+| 10 | Aggressive Multi-Coin | BTC/ETH/SOL | 3 | 66.7% | -$3.13 | Active | 50% size when ATR ratio >2 |
+| 11 | SuperTrend + EMA | BTC | 13 | 30.8% | -$82.39 | Active | 1H SuperTrend filter |
+| 12 | Bollinger Bands + RSI | BTC | 7 | 14.3% | -$154.39 | Active | Was paused — now active |
+| 13 | VWAP Crossover ★ | BTC | 2 | 50% | +$32.02 | Active | Leading strategy |
+| 14 | Random Forest ML | BTC | 74 | 58.1% | -$148.99 | Active/Drawdown | R:R problem |
+| 15 | Ensemble ML | BTC | 51 | 56.9% | -$151.20 | Active/Drawdown | 62% avg confidence floor |
+| 16 | Gradient Boosting ML | BTC | 67 | 55.2% | -$118.09 | Active/Drawdown | Miscalibrated |
+| 17 | WaveTrend Oscillator | BTC/ETH/SOL | 0 | — | $0 | Active | No signal |
+| 18 | DCA Bot | BTC | 0 | — | $0 | Active | 11 open positions |
+| 19 | Volatility Breakout | BTC/ETH/SOL | 6 | 33.3% | -$47.95 | Active | 1H ATR expansion filter |
+| 20 | Stat Arb BTC/ETH | BTC/ETH | 14 | 50% | +$12.05 | Active | Correlation gate ≥0.7 |
+| 21 | ML Only 62% | BTC | 2 | 0% | -$21.70 | Active | Testing 62% threshold |
+| 22 | ML Only 65% | BTC | 2 | 0% | -$18.93 | Active | Testing 65% threshold |
+| 23 | ML Only 70% | BTC | 0 | — | $0 | Active | Testing 70% threshold |
+| 24 | ML Only 58% 1x | BTC | 2 | 0% | -$7.24 | Active | Testing 1× sizing |
+| 25 | ML Only 62% 1x | BTC | 2 | 0% | -$7.19 | Active | Testing 62% + 1× |
+| 26 | ML Only 65% 1x | BTC | 2 | 0% | -$6.26 | Active | Testing 65% + 1× |
+| 27 | ML Only 1H | BTC | 0 | — | $0 | Active | Testing 1H timeframe |
+| 28 | ML Only 4H | BTC | 0 | — | $0 | Active | Testing 4H timeframe |
+
+## What S21-S28 are testing (results in 3 weeks)
+| Question | Strategies | Answer comes from |
+|---|---|---|
+| Does higher confidence fix S8? | S21(62%) S22(65%) S23(70%) vs S8(58%) | Better net P&L despite fewer trades? |
+| Does lower leverage help? | S24(1×) S25(62%+1×) S26(65%+1×) vs S8(3×) | Cost $2.90 vs $8.70 — which wins? |
+| Does 1H/4H timeframe fix fees? | S27(1H) S28(4H) vs S8(5m) | Gemini's structural argument confirmed? |
 
 ## Risk management — live settings
-- Hard stop per position: $40 (4% of $1,000) — file: app/strategy_lab.py HARD_STOP_AMOUNT
-- Drawdown protection per strategy: $200 (20% of $1,000) — file: app/strategy_lab.py DRAWDOWN_PROTECTION_THRESHOLD
-- Volatile pause: 4 hours after 3% BTC move in 15min — toggle OFF during testing
-- Drawdown warning threshold: $900 — file: app/strategy_lab.py line with `< 900`
-- Circuit breaker: removed — conflicts with data collection philosophy
+- Hard stop: $40 per position (4% of $1,000) — HARD_STOP_AMOUNT in strategy_lab.py
+- Drawdown protection: $200 per strategy (20%) — DRAWDOWN_PROTECTION_THRESHOLD
+- Volatile pause: 4h after 3% BTC move in 15min — toggle OFF during testing
+- Circuit breaker: REMOVED — conflicts with data collection philosophy
+- Position caps (MAX_NOTIONAL): S6/S18=1× S1/S2/S4/S9/S12/S20=2× All ML/trend=3×
 
-## ML models — 3 files
-| File | Algorithm | Strategy | Accuracy | Training date |
-|---|---|---|---|---|
-| data/ml_model.pkl | XGBoost | S8 ML Only | 84.68%* | 2026-06-10 10:47 UTC |
-| data/rf_model.pkl | RandomForest | S14 Random Forest | unknown | unknown |
-| data/gb_model.pkl | GradientBoosting | S16 Gradient Boosting | unknown | unknown |
-
-84.68% was inflated by random split leakage. Walk-forward (temporal 75/25) = 18.87% — below 55% threshold, model NOT saved. Old leaky model still live on S8.
-
-## Current 15 features — all 5m candles only
-| Feature | File | Calculation | Problem |
-|---|---|---|---|
-| rsi | retrain.py | RSI(14) on 5m close | OK |
-| ema9 | retrain.py | EMA(9) on 5m close | Should be ratio: ema9/ema21 |
-| ema21 | retrain.py | EMA(21) on 5m close | Should be ratio: ema21/ema50 |
-| ema50 | retrain.py | EMA(50) on 5m close | OK as ratio denominator |
-| ema200 | retrain.py | EMA(200) on 5m — 1,000min lookback | WRONG: should be 1H EMA200 = 12,000min |
-| macd | retrain.py | MACD line (12/26/9) | Should be normalised: macd/close |
-| macd_sig | retrain.py | MACD signal line | Should be normalised: macd_sig/close |
-| macd_hist | retrain.py | MACD histogram | Should be normalised: macd_hist/close |
-| vol_ma | retrain.py | Volume 20-period rolling mean | OK |
-| vol_ratio | retrain.py | volume / vol_ma | OK — already a ratio |
-| price_chg | retrain.py | (close − open) / open | OK |
-| price_chg_3 | retrain.py | 3-candle % change | OK |
-| hour | retrain.py | Hour of day 0–23 | OK |
-| day_of_week | retrain.py | Day of week 0=Mon | OK |
-| current_funding_rate | retrain.py + fetcher.py | Raw from /derivatives/api/v3/tickers | Needs zscore transformation |
-| funding_rate_ma | retrain.py | 5-period rolling mean | Weak — needs zscore_24h, zscore_7d |
-
-## Training pipeline — exact state
-- File: retrain.py
-- Training cache: data/training_data.pkl (97 KB)
-- Training log: data/retrain_log.json (last 100 runs)
-- Fetch: get_candles('PI_XBTUSD', '5m') — 28 days, 7-day chunks, Kraken API cap ~2,000/request
-- Raw candles: ~8,064 → 7,799 clean samples ✅ (chunk boundary + vol_ratio NaN fixes applied June 13; was 1,436 before)
-- Split: temporal 75/25 ✅ FIXED June 13 2026 (Train: rows 0–5,849 / Test: rows 5,850–7,799)
-- Walk-forward threshold: if len(X) >= 4032 — ✅ NOW TRIGGERED (7,799 > 4,032) — temporal split active
-- Label: "first move ±0.5% in next 6 candles (30min) — first event wins" — SPIKE BIAS
-- Label classes: SELL=0, HOLD=1, BUY=2
-- Backtester: app/backtester.py (211 lines) — tests rules engine only, NOT XGBoost
+## Real trading costs — live from June 13 2026
+- Kraken taker fee: 0.075% per side
+- Slippage: 0.05% per side (30s tick lag)
+- Spread: 0.02% per side (PI_XBTUSD typical)
+- Funding: wall-clock hours ÷ 4 × rate × notional
+- Total round trip: ~0.30%
+- At $3,000 notional (S8): ~$8.70 per trade
+- At $1,000 notional (S24-S26): ~$2.90 per trade
+- Historical trades (before June 13): gross P&L only — no cost deduction
+- Strategy detail page: click Total Costs cell → popup breakdown
 
 ---
 
-# PART 2 — 6 CONFIRMED PROBLEMS (SPECIFIC)
+# PART 2 — ML PIPELINE (CURRENT STATE)
 
-## Problem 1 — Random Split Causes Temporal Leakage ✅ RESOLVED June 13 2026
-**Severity: CRITICAL → RESOLVED**
-**File: retrain.py**
-**Fix: temporal 75/25 split deployed — see known_issues.md R2**
+## Three model files
+| File | Algorithm | Strategy | Accuracy | Reality |
+|---|---|---|---|---|
+| data/ml_model.pkl | XGBoost | S8 ML Only | 84.68% → 18.87% honest | LEAKY model still serving S8 |
+| data/rf_model.pkl | RandomForest | S14 | Unknown | Unknown |
+| data/gb_model.pkl | GradientBoosting | S16 | Unknown | Unknown |
 
-What is happening: candles from June 10 appear in training while candles from June 8 appear in test. Model sees the future during training. Accuracy is artificially inflated.
+## Training pipeline — exact state after June 13 2026 fixes
+- File: retrain.py
+- Lookback: 28 days (FETCH_DAYS = 28, line 51)
+- Raw candles: ~8,000 per run
+- Clean samples: 7,799 (NOT 1,436 — that was a stale myth)
+- Split: TEMPORAL 75/25 — fixed June 13 2026
+  Train: rows 0-5,849 | Test: rows 5,850-7,799
+- Walk-forward threshold (4,032): NOW CROSSED ✅
+- Label: "first event wins ±0.5% in 6 candles" — STILL BROKEN (fix in P2a)
+- Honest walk-forward accuracy: 18.87% (first real measurement)
+- Old leaky model (84.68%): still in data/ml_model.pkl, still serving S8
+- New 18.87% model: NOT saved — failed 55% minimum threshold
+- Retraining: cron every Sunday 01:00 UTC
 
-Real numbers:
-- Reported accuracy: 84.68% in data/retrain_log.json
-- Real walk-forward accuracy: estimated 55–65% (unknown until fixed)
-- Every metric in data/retrain_log.json is unreliable
+## Current 15 features — problems identified
+| Feature | Status | Problem | Fix in |
+|---|---|---|---|
+| rsi | Keep | OK | — |
+| ema9 | REMOVE | Raw non-stationary value | P2a |
+| ema21 | REMOVE | Raw non-stationary value | P2a |
+| ema50 | REMOVE | Raw non-stationary value | P2a |
+| ema200 | REMOVE | 5m proxy = 1,000min ≠ 1H = 12,000min | P2a |
+| macd | REMOVE | Raw non-stationary | P2a |
+| macd_sig | REMOVE | Raw non-stationary | P2a |
+| macd_hist | REMOVE | Raw non-stationary | P2a |
+| vol_ratio | Keep | OK — already ratio | — |
+| price_chg | Keep | OK | — |
+| price_chg_3 | Keep | OK — rename return_15m | P2a |
+| hour | Keep | OK | — |
+| day_of_week | Keep | OK but ranked 4th — calendar learning | Watch |
+| current_funding_rate | REMOVE | 0.0 importance — funding near zero | P2a |
+| funding_rate_ma | REMOVE | 0.0 importance | P2a |
 
-Cannot fix alone: needs Problem 2 fixed first (need 4,032+ samples before walk-forward is meaningful).
+## Honest walk-forward retrain results (June 13 2026)
+- Test accuracy: 18.87% (below random 33% for 3 classes)
+- Label distribution: HOLD 83.8%, SELL 9%, BUY 6.9%
+- Feature importances ranked:
+  1. ema21: 0.108 (raw — non-stationary)
+  2. ema9: 0.108 (raw — non-stationary)
+  3. ema50: 0.104 (raw — non-stationary)
+  4. day_of_week: 0.097 ← RED FLAG: learning calendar
+  5. hour: 0.090 ← RED FLAG: learning time patterns
+  6. ema200: 0.086 (5m proxy — wrong timeframe)
+  7-10. macd_hist/sig/line/rsi: 0.069-0.072
+  11-13. price_chg/vol_ratio/price_chg_3: 0.034-0.056
+  14. current_funding_rate: 0.000 (useless)
+  15. funding_rate_ma: 0.000 (useless)
+- SELL precision 0.08, recall 0.76 — predicting SELL for everything
+- HOLD precision 0.86, recall 0.14 — barely predicts HOLD
+- BUY precision 0.07, recall 0.08 — essentially noise
+- Model NOT saved: failed 55% threshold
 
-Fix (apply after Problem 2):
+---
+
+# PART 3 — CONFIRMED PROBLEMS
+
+## Problem 1 — "First event wins" label (CRITICAL — fix in P2a)
+File: retrain.py lines 202-215
+Constants: LABEL_THRESHOLD=0.005 (line 56), LABEL_HORIZON=6 (line 57)
+
+What's wrong: label captures first volatility spike direction, not sustained direction.
+Example: BTC +0.5% at candle 2 → label=BUY, but BTC -1.5% at candle 6 → real loss.
+Result: 84% HOLD labels, model learns noise not signal.
+
+Fix (P2a):
 ```python
-# retrain.py — replace random split with temporal split
-# REMOVE this:
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)
-# ADD this:
-split_idx = int(len(X) * 0.75)
-X_train = X.iloc[:split_idx]
-X_test  = X.iloc[split_idx:]
-y_train = y.iloc[:split_idx]
-y_test  = y.iloc[split_idx:]
-```
-
-## Problem 2 — Sample Count Myth ✅ RESOLVED June 13 2026
-**Severity: CRITICAL → RESOLVED**
-**File: retrain.py**
-**Reality: 7,799 clean samples (not 1,436) — see known_issues.md R1, R3, R4**
-
-What is happening:
-- 28 days × 288 candles/day = 8,064 raw candles
-- Minus EMA200 warmup (250 candles) = 7,814 rows
-- Minus last 6 rows (no future for labels) = 7,808 rows
-- Minus NaN rows from other indicators = ~1,436 clean samples
-- Walk-forward needs 4,032 minimum — 1,436 is 35% of minimum
-- Walk-forward code exists at "if len(X) >= 4032" — NEVER REACHED
-
-Fix (do this FIRST — before Problem 1):
-```python
-# retrain.py — change lookback from 28 to 90 days
-# CHANGE: days=28 → days=90
-# Result: ~25,920 raw candles → ~4,300+ clean samples
-# Walk-forward threshold (4,032) will now be crossed
-
-# Also check chunk fetching loop — Kraken caps at ~2,000 candles/request
-# Current: 4 chunks of 7 days
-# Needed: 13 chunks of 7 days for 90 days
-# Verify the chunk loop in retrain.py handles this correctly
-```
-
-## Problem 3 — "First Event Wins" Label Creates Spike Bias
-**Severity: HIGH**
-**File: retrain.py**
-**Search for: 0.005 or threshold or label generation block**
-
-What is happening:
-- Candle t: BTC = $100,000
-- Candle t+2: BTC = $100,505 — label = BUY (0.5% threshold crossed)
-- Candle t+6: BTC = $98,000 — trade was actually a loss
-- Model learned to predict spike direction, not sustained direction
-- Explains gap: 84.68% training accuracy vs 58.8% real paper win rate
-
-Fix Stage 1 — immediate (one-line change):
-```python
-# retrain.py — replace "first event wins" with terminal return
-# REMOVE current logic (approximate):
-for i in range(1, 7):
-    if close[t+i] >= close[t] * 1.005:
-        label = 2; break  # BUY
-    elif close[t+i] <= close[t] * 0.995:
-        label = 0; break  # SELL
-else:
-    label = 1  # HOLD
-
-# ADD terminal return:
 future_return = (close[t+6] - close[t]) / close[t]
-if future_return >= 0.005:
-    label = 2   # BUY
-elif future_return <= -0.005:
-    label = 0   # SELL
-else:
-    label = 1   # HOLD
+if future_return >= 0.005: label = 'BUY'
+elif future_return <= -0.005: label = 'SELL'
+else: label = 'HOLD'
+```
+Expected: HOLD drops from 84% to ~33%
+
+## Problem 2 — Raw non-stationary features (HIGH — fix in P2a)
+File: retrain.py feature engineering
+Problem: ema9=63,646 at BTC $64k vs ema9=30,000 at BTC $30k. Model can't compare.
+Fix: use distances and ratios (scale-invariant)
+
+## Problem 3 — 5m timeframe structural fee problem (HIGH — testing via S27/S28)
+Gemini finding: avg alpha on 5m BTC = 5-10 basis points, cost = 30 basis points.
+Costs are 3-6× expected alpha. Mathematically impossible to profit at 5m with taker orders.
+Evidence: S8 gross +$262 across 166 trades, estimated costs -$464, net -$201.
+Test: S27 (1H) and S28 (4H) running to confirm. Results in 3 weeks.
+
+## Problem 4 — Research overfitting risk (ChatGPT finding)
+20 strategies + dozens of parameter tweaks = multiple hypothesis bias.
+Some combinations will look profitable by pure chance after enough testing.
+Fix: Prompt 2.5 — locked holdout partition (reserve Nov-Dec 2026, never touch)
+
+## Problem 5 — Class imbalance 84% HOLD
+Root cause: ±0.5% threshold rarely triggered in 30 minutes.
+Fix: terminal return label in P2a collapses to ~33% HOLD.
+
+## Problem 6 — Backtester never tested XGBoost (HIGH)
+File: app/backtester.py (211 lines)
+Tests rules engine only — XGBoost profitability never measured with real costs.
+Fix: P3a — ML-aware backtester with fees/slippage/funding.
+
+---
+
+# PART 4 — WHAT WAS FIXED TODAY (June 13 2026)
+
+## Fix 1 — Chunk boundary NaN gaps
+File: retrain.py fetch_and_accumulate()
+Change: t = t_end → t = t_end - 300 (overlap chunks by 1 candle)
+Result: NaN rows from gaps reduced significantly
+
+## Fix 2 — vol_ratio zero division
+File: retrain.py
+Change: volume / vol_ma → (volume / vol_ma.replace(0, np.nan)).fillna(1.0)
+Result: 583 scattered NaN → 0. Clean samples: 7,273 → 7,799
+
+## Fix 3 — Walk-forward temporal split
+File: retrain.py lines 254-256
+Removed: train_test_split(random_state=42) — was causing temporal leakage
+Added: temporal 75/25 split preserving time order
+Result: Honest 18.87% accuracy revealed (was fake 84.68%)
+
+## Fix 4 — Feature importance logging
+File: retrain.py after line 286
+Added: extract feature_importances_ after model.fit()
+Added to retrain_log.json: split_type, n_train, n_test, feature_importances, label_dist
+
+## Fix 5 — Position sizing 20× leverage bug
+File: app/strategy_lab.py
+Problem: 0.1% minimum SL floor created $19,000 notional on $910 balance
+Added: MAX_NOTIONAL dict per strategy. S8 capped at $3,000 (3× leverage)
+Result: costs $55/trade → $8.70/trade for new positions
+Cap confirmation in logs: "[S8] Position capped: would be $X, capped to $3,000"
+
+## Fix 6 — Realistic trading costs
+File: app/strategy_lab.py _close_position()
+Added: fees (0.075%×2) + slippage (0.05%×2) + spread (0.02%×2) + funding
+Added: get_funding_rate() public wrapper in app/fetcher.py
+Added: cost_breakdown dict stored per trade (gross_pnl, fee_cost, slip_cost, spread_cost, funding_cost, total_cost)
+Added: cost breakdown modal in strategy_detail.html (click Total Costs cell)
+Added: historical disclaimer in strategy_lab.html
+Added: cost_summary in /api/strategy-lab/<id>/detail response
+
+## Fix 7 — OI + funding data collection
+File: scripts/collect_oi_funding.py (new)
+Cron: */5 * * * * (every 5 minutes)
+Output: data/oi_funding_history.csv
+Fields: timestamp_utc, open_interest, funding_rate, mark_price, last_price
+Started: June 13 2026 13:08 UTC
+Ready for training: September 11 2026 (90 days minimum)
+Check readiness: wc -l data/oi_funding_history.csv — needs ≥25,920 rows
+
+## Fix 8 — S21-S28 variant strategies
+File: app/strategy_lab.py
+Added: 8 new ML variant strategies to test confidence thresholds and timeframes
+State migration: automatic via _load_state() on restart
+
+---
+
+# PART 5 — V2 PLAN (SPECIFIC)
+
+## Architecture decision
+v2 = ONE strong XGBoost model with correct validation + better features
+NOT meta model (moved to v3)
+NOT specialist agents (moved to v3)
+
+## Timeline
+- Calendar time: 6-9 months (part-time, baby July 2026, bootcamp)
+- Actual working time: 3-4 months
+- Most likely start: October 2026
+
+## Gate to start v2
+- [ ] S8 reaches ~500 paper trades (currently 219 — est. 2-3 more weeks)
+- [ ] S27/S28 show 3-week comparison vs S8 (timeframe decision)
+- [ ] OI collection confirmed running (✅ done June 13 2026)
+- [ ] A/B deployment done (Bot A vs Bot B with ATR SL)
+
+## V2 FEATURE PLAN — ChatGPT Ideal V1 (19 features total)
+
+### REMOVE from current 15 features (9 removed):
+- ema9, ema21, ema50 — raw non-stationary values
+- ema200 — wrong timeframe (5m proxy)
+- macd, macd_sig, macd_hist — raw non-stationary
+- current_funding_rate — 0.0 importance
+- funding_rate_ma — 0.0 importance
+
+### KEEP from current 15 features (6 kept):
+- rsi — OK
+- vol_ratio — OK (already ratio)
+- price_chg — OK
+- price_chg_3 — OK (rename return_15m)
+- hour — OK
+- day_of_week — OK (watch importance ranking)
+
+### ADD 13 new features:
+
+**Trend (EMA distances — scale invariant):**
+```python
+df['ema20_dist'] = (df['close'] - df['ema20']) / df['ema20']
+df['ema50_dist'] = (df['close'] - df['ema50']) / df['ema50']
+df['ema200_1h_dist'] = (df['close'] - df['ema200_1h']) / df['ema200_1h']
+# Fetch 1H candles for ema200_1h — align with merge_asof
 ```
 
-Fix Stage 2 — end goal (SL/TP simulation label):
+**Momentum:**
 ```python
-# "Does price hit ATR×4 TP before ATR×2 SL in next N candles?"
-# Requires ATR pre-computation at every training bar (see below)
-atr_at_t = df['atr'].iloc[t]   # ATR(14) pre-computed for every bar
-sl = close[t] - (atr_at_t * 2)
-tp = close[t] + (atr_at_t * 4)
-label = 1  # default HOLD
-for i in range(1, 13):  # 13 candles = 65 minutes
-    if high[t+i] >= tp:
-        label = 2; break   # BUY — TP hit first
-    elif low[t+i] <= sl:
-        label = 0; break   # SELL — SL hit first
-
-# Pre-computation needed in feature engineering:
-df['atr'] = pandas_ta.atr(df['high'], df['low'], df['close'], length=14)
-# This requires 14 candles warmup before first usable label
+df['macd_hist_norm'] = df['macd_hist'] / df['close']
+df['return_1h'] = df['close'].pct_change(12)   # 12×5m = 1 hour
+df['return_1m'] = df['close'].pct_change(1)    # 1 candle
 ```
 
-## Problem 4 — EMA200 on 5m Is Wrong Signal
-**Severity: HIGH**
-**File: retrain.py**
-**Feature: ema200 — pandas_ta.ema(close_5m, length=200)**
-
-What is happening:
-- EMA200 on 5m = 200 × 5min = 1,000min = 16.7 hours lookback
-- EMA200 on 1H = 200 × 60min = 12,000min = 8.3 days lookback
-- These are completely different signals
-- 5m EMA200 flips multiple times per day — measures intraday noise
-- 1H EMA200 flips once per several days — measures real trend
-- Real 1H trend direction is not represented anywhere in current 15 features
-
-Also: raw EMA values (ema9=63,646, ema21=63,458) are not stationary.
-At BTC $30k the values are 30,000. At BTC $100k the values are 100,000.
-XGBoost learned from $30k–$100k price range — model degrades as price moves.
-Fix: use ratios (ema9/ema21) which are scale-invariant across price regimes.
-
-Fix:
+**Volatility:**
 ```python
-# retrain.py — replace raw EMA200 with 1H EMA200 ratio
-# Step 1: fetch 1H candles alongside 5m
-candles_1h = get_candles('PI_XBTUSD', '1h', days=90)
-ema200_1h = pandas_ta.ema(candles_1h['close'], length=200)
+df['atr_ratio'] = df['atr'] / df['close']
+df['realized_vol'] = df['close'].pct_change().rolling(20).std()
+```
 
-# Step 2: align to 5m index (forward-fill, no lookahead)
-df_1h = candles_1h[['timestamp']].assign(ema200_1h=ema200_1h)
-df_5m = pd.merge_asof(df_5m, df_1h, on='timestamp', direction='backward')
+**Volume:**
+```python
+# vol_ratio kept from existing
+df['vol_spike'] = (df['volume'] > df['vol_ma'] * 3).astype(int)
+```
 
-# Step 3: replace raw value with ratio (scale-invariant)
-df_5m['ema200_1h_ratio'] = df_5m['close'] / df_5m['ema200_1h']
+**Market structure (ChatGPT + Gemini recommended):**
+```python
+# Fetch daily candles — align to 5m with merge_asof
+df['daily_high_dist'] = (df['daily_high'] - df['close']) / df['close']
+df['daily_low_dist']  = (df['close'] - df['daily_low']) / df['close']
+df['breakout_flag']   = (df['close'] > df['prev_daily_high']).astype(int)
+```
 
-# Step 4: also fix other raw EMAs to ratios
-df_5m['ema9_21_ratio']  = df_5m['ema9']  / df_5m['ema21']   # trend direction
-df_5m['ema21_50_ratio'] = df_5m['ema21'] / df_5m['ema50']   # momentum
+**Bollinger Band position:**
+```python
+df['bb_position'] = (df['close'] - df['bb_lower']) / (df['bb_upper'] - df['bb_lower'])
+# 0 = at lower band, 0.5 = middle, 1 = at upper band
+```
 
-# Step 5: also normalise MACD values
-df_5m['macd_hist_norm'] = df_5m['macd_hist'] / df_5m['close']
+**ADX trend strength:**
+```python
+df['adx_norm'] = df['adx_14'] / 100
+# Already computed in regime cache — zero new API calls
+```
 
-# Step 6: update FEATURES list — remove raw, add ratios
-FEATURES = [
-    'rsi', 'ema9_21_ratio', 'ema21_50_ratio', 'ema200_1h_ratio',
-    'macd_hist_norm', 'vol_ratio', 'price_chg', 'price_chg_3',
-    'hour', 'day_of_week', 'funding_zscore_24h', 'funding_rate_ma'
+**Session flag:**
+```python
+# 0=Asian(00-08 UTC), 1=European(08-16 UTC), 2=US(16-24 UTC)
+df['session'] = pd.cut(df['hour'], bins=[0,8,16,24], labels=[0,1,2]).astype(int)
+```
+
+### Final FEATURE_COLS for P2a (19 features):
+```python
+FEATURE_COLS = [
+    # Trend
+    'ema20_dist', 'ema50_dist', 'ema200_1h_dist',
+    # Momentum
+    'rsi', 'macd_hist_norm', 'return_1h', 'return_1m',
+    # Volatility
+    'atr_ratio', 'realized_vol',
+    # Volume
+    'vol_ratio', 'vol_spike',
+    # Market structure
+    'daily_high_dist', 'daily_low_dist', 'breakout_flag', 'bb_position',
+    # Trend strength
+    'adx_norm',
+    # Time
+    'hour', 'day_of_week', 'session',
 ]
 ```
 
-## Problem 5 — Backtester Does Not Test XGBoost
-**Severity: HIGH**
-**File: app/backtester.py (211 lines)**
+## V2 PRIORITY ORDER — STRICT, DO NOT REORDER
 
-What is happening:
-- Backtester uses rules engine signals (EMA200 trend + MACD crossover + RSI + volume)
-- XGBoost model (data/ml_model.pkl) is never loaded or called in backtester.py
-- No fees, slippage, or funding simulated
-- S8 ML Only shows +$150.80 paper P&L — but real net P&L after costs is unknown
+### COMPLETED ✅
+- P0: OI collection cron job (June 13 2026)
+- P1a: Walk-forward temporal split (June 13 2026)
+- P1b: Feature importance logging (June 13 2026)
+- P1c: NaN fixes — chunk boundary + vol_ratio (June 13 2026)
 
-Real cost impact on S8 (103 trades, ~$1,000 positions):
-- Kraken taker fee: 0.075% × 2 sides × $1,000 × 103 trades = $154.50 in fees
-- Slippage estimate: 0.05% × 2 × $1,000 × 103 = $103.00
-- Total estimated cost: ~$257.50
-- If gross P&L is +$150.80, net P&L after costs is approximately -$107
+### NEXT — Prompt 2.5 (do before any retraining)
+**Locked holdout partition — prevents research overfitting**
+Reserve last 20% of available data — NEVER touch until final v2 evaluation.
+This is the single most important control missing from the current plan.
+Example: if training on Jan-Aug 2026, lock Sep-Oct as holdout.
+Only evaluate against holdout ONCE when v2 is "complete".
 
-This means S8 may currently be UNPROFITABLE after real costs — unknown until backtested.
+### P2a — Terminal return label + 19 new features
+File: retrain.py
+When: After S8 hits 500 trades AND S27/S28 show 3-week data
 
-Fix — add to app/backtester.py:
+Step 1 — Fix label (lines 202-215):
 ```python
-def backtest_ml_model(
-    model_path='data/ml_model.pkl',
-    feature_df=None,
-    price_df=None,
-    confidence_threshold=0.58,
-    fee_rate=0.00075,       # Kraken taker 0.075%
-    slippage_rate=0.0005,   # 0.05% slippage estimate
-    funding_interval_h=4    # Kraken funding every 4 hours
-):
-    import joblib
-    model = joblib.load(model_path)
-    probs = model.predict_proba(feature_df)
-    pred_classes = probs.argmax(axis=1)
-    confidences = probs.max(axis=1)
-
-    trades = []
-    position = None
-
-    for i in range(len(feature_df)):
-        price = price_df['close'].iloc[i]
-        funding = price_df['funding_rate'].iloc[i]
-        signal = pred_classes[i]
-        conf = confidences[i]
-
-        # Only trade above confidence threshold
-        if conf < confidence_threshold:
-            signal = 1  # force HOLD
-
-        if signal == 2 and position is None:  # BUY entry
-            entry = price * (1 + slippage_rate)
-            position = {
-                'entry': entry,
-                'entry_fee': entry * fee_rate,
-                'bars': 0,
-                'funding_paid': 0.0
-            }
-
-        elif signal == 0 and position is not None:  # SELL exit
-            exit_p = price * (1 - slippage_rate)
-            exit_fee = exit_p * fee_rate
-            funding_cost = (position['bars'] / (funding_interval_h * 12)) * abs(funding) * price
-            gross = exit_p - position['entry']
-            net = gross - position['entry_fee'] - exit_fee - funding_cost
-            trades.append({
-                'gross_pnl': gross,
-                'net_pnl': net,
-                'fees': position['entry_fee'] + exit_fee,
-                'funding': funding_cost,
-                'bars_held': position['bars']
-            })
-            position = None
-
-        if position:
-            position['bars'] += 1
-
-    # Metrics
-    net_pnls = [t['net_pnl'] for t in trades]
-    wins = [p for p in net_pnls if p > 0]
-    losses = [p for p in net_pnls if p <= 0]
-    total_pnl = sum(net_pnls)
-    win_rate = len(wins) / len(trades) if trades else 0
-    avg_win = sum(wins) / len(wins) if wins else 0
-    avg_loss = sum(losses) / len(losses) if losses else 0
-    profit_factor = abs(sum(wins) / sum(losses)) if losses else float('inf')
-    sharpe = (sum(net_pnls) / (pd.Series(net_pnls).std() + 1e-9)) * (252 ** 0.5)
-
-    return {
-        'total_trades': len(trades),
-        'win_rate': win_rate,
-        'total_net_pnl': total_pnl,
-        'profit_factor': profit_factor,
-        'sharpe_ratio': sharpe,
-        'avg_win': avg_win,
-        'avg_loss': avg_loss,
-        'total_fees': sum(t['fees'] for t in trades),
-        'total_funding': sum(t['funding'] for t in trades),
-        'trades': trades
-    }
+# REMOVE "first event wins" loop
+# ADD terminal return:
+future_return = (close[t+6] - close[t]) / close[t]
+if future_return >= 0.005: label = 'BUY'
+elif future_return <= -0.005: label = 'SELL'
+else: label = 'HOLD'
 ```
 
-## Problem 6 — No Open Interest Data
-**Severity: HIGH**
-**File: retrain.py — no OI fetch anywhere**
-**File: app/fetcher.py — no OI endpoint called**
-**Available but unused: /derivatives/api/v3/tickers returns openInterest field**
+Step 2 — Add new features (see feature plan above)
 
-What is happening:
-- OI tells you if a BTC move is a real trend or a squeeze
-- Price ↑ + OI ↑ = new longs entering = real trend
-- Price ↑ + OI ↓ = shorts covering = squeeze, likely reverses
-- Price ↓ + OI ↑ = new shorts entering = bearish conviction
-- Price ↓ + OI ↓ = profit taking = trend weakening
-- Without OI the model cannot distinguish real trends from temporary squeezes
-- Every professional BTC futures model uses OI as a primary feature
+Step 3 — Update FEATURE_COLS (see 19 features above)
 
-Blocker: /derivatives/api/v3/tickers returns LIVE OI only — no historical data.
-Training requires 90 days of 5m historical OI — does not exist.
-
-Resolution — start collecting NOW (free, takes 90 days):
+Step 4 — Add metrics to retrain_log.json:
 ```python
-# Add to bot.py — runs every 5 minutes alongside existing bot loop
-# OR add as separate cron job: */5 * * * * /home/deploy/FlinkTrade/venv/bin/python collect_oi.py
-
-import requests, csv
-from datetime import datetime
-from pathlib import Path
-
-def collect_oi_and_funding():
-    """Collect OI and funding rate every 5 minutes to data/oi_funding_history.csv"""
-    try:
-        r = requests.get(
-            'https://futures.kraken.com/derivatives/api/v3/tickers',
-            timeout=10
-        )
-        data = r.json()
-        for ticker in data.get('tickers', []):
-            if ticker['symbol'] == 'PI_XBTUSD':
-                row = [
-                    datetime.utcnow().isoformat(),
-                    ticker.get('openInterest', ''),
-                    ticker.get('fundingRate', ''),
-                    ticker.get('markPrice', ''),
-                    ticker.get('last', '')
-                ]
-                csv_path = Path('data/oi_funding_history.csv')
-                write_header = not csv_path.exists()
-                with open(csv_path, 'a', newline='') as f:
-                    writer = csv.writer(f)
-                    if write_header:
-                        writer.writerow(['timestamp', 'open_interest',
-                                        'funding_rate', 'mark_price', 'last_price'])
-                    writer.writerow(row)
-                break
-    except Exception as e:
-        print(f'OI collection error: {e}')
+# After model evaluation add:
+wins = (y_pred == y_test).sum()
+losses = (y_pred != y_test).sum()
+prediction_accuracy_ratio = round(float(wins/losses) if losses > 0 else float('inf'), 3)
+# Also add: sharpe_ratio, max_drawdown_test, monthly_return_estimate
 ```
 
-Resolution — source historically (fast, costs money):
-- Coinalyze.net — has Kraken historical OI at 5m resolution, reasonable price
-- Glassnode — institutional grade, more expensive
-- Budget: 1–2 weeks for sourcing, cleaning, and aligning to existing 5m candle index
+### P3a — ML-aware backtester
+File: app/backtester.py
+Add: backtest_ml_model() function
+Include: fees 0.075%, slippage 0.05%, funding payments
+Purpose: First time XGBoost real profitability will be known
 
-OI features to build once 90 days of data collected:
+### P3b — SQLite trade journal
+Replace: state.json trade history with SQLite database
+Store per trade: timestamp, features_at_entry, prediction, confidence,
+                 gross_pnl, net_pnl, cost_breakdown
+This becomes training dataset for v2 meta model
+
+### P3c — Feature drift monitor
+New file: scripts/drift_monitor.py
+Method: Population Stability Index (PSI) per feature
+Alert: PSI > 0.2 = model likely degraded
+Cron: daily at 02:00 UTC
+Log: data/drift_log.json
+Alert: Resend email when threshold crossed
+
+### P4 — OI + funding features
+When: September 2026 (after 90 days collection)
+Check: wc -l data/oi_funding_history.csv — needs ≥25,920 rows
+Features:
 ```python
-# In retrain.py feature engineering:
-df['oi_change_5m']       = df['open_interest'].diff(1)              # 5min delta
-df['oi_change_1h']       = df['open_interest'].diff(12)             # 1hr delta (12×5m)
-df['oi_acceleration']    = df['oi_change_5m'].diff(1)               # rate of change
-df['oi_ratio']           = df['open_interest'] / df['open_interest'].rolling(12).mean()
-
-# Key signal: OI vs price divergence
-df['price_dir']          = np.sign(df['close'].diff(1))
-df['oi_dir']             = np.sign(df['oi_change_5m'])
-df['oi_price_divergence'] = df['price_dir'] * df['oi_dir']
-# +1 = price and OI moving same direction = trend confirmation
-# -1 = price and OI moving opposite = squeeze or reversal signal
-
-# Funding transformation (works on existing data — no historical gap):
-df['funding_zscore_24h'] = (
-    (df['funding_rate'] - df['funding_rate'].rolling(288).mean())
-    / (df['funding_rate'].rolling(288).std() + 1e-9)
-)  # 288 = 24h × 12 bars/hour
-df['funding_zscore_7d']  = (
-    (df['funding_rate'] - df['funding_rate'].rolling(2016).mean())
-    / (df['funding_rate'].rolling(2016).std() + 1e-9)
-)  # 2016 = 7d × 288
-df['funding_momentum']   = df['funding_rate'].diff(12)  # 1hr momentum
-df['funding_extreme']    = (df['funding_zscore_24h'].abs() > 2).astype(int)
+df['oi_change_5m'] = df['open_interest'].diff(1)
+df['oi_change_1h'] = df['open_interest'].diff(12)
+df['oi_acceleration'] = df['oi_change_5m'].diff(1)
+df['oi_price_divergence'] = np.sign(df['close'].diff(1)) * np.sign(df['oi_change_5m'])
+df['funding_zscore_24h'] = (df['funding_rate'] - df['funding_rate'].rolling(288).mean()) / df['funding_rate'].rolling(288).std()
+df['funding_zscore_7d'] = (df['funding_rate'] - df['funding_rate'].rolling(2016).mean()) / df['funding_rate'].rolling(2016).std()
+df['funding_momentum'] = df['funding_rate'].diff(12)
+df['funding_extreme'] = (df['funding_zscore_24h'].abs() > 2).astype(int)
 ```
 
 ---
 
-# PART 3 — V2 PLAN (SPECIFIC)
+# PART 6 — V2 GATES
 
-## Architecture decision — confirmed by Claude Code AND ChatGPT
-**Meta model removed from v2. Moved to v3.**
-
-Three specialist models each need own historical features, own valid labels,
-own walk-forward validation = 3× pipeline work before any of them can be tested.
-Fix single model first. Meta model only after single model proves real edge.
-
-v2 = one strong XGBoost model + 90 days data + walk-forward validation + ML-aware backtester.
-
-## Timeline — honest
-- Calendar time: 6–9 months (part-time, baby arriving July 2026, Ironhack bootcamp)
-- Actual working time: 3–4 months
-- Longest delay risk: OI historical data sourcing (unpredictable, 1–4 weeks)
-- Second longest: debugging leakage issues after walk-forward shows lower accuracy
-
-## Gate to start v2
-- [ ] S8 reaches ~500 paper trades (currently 219 as of June 13 — est. ~2 weeks)
-- [ ] A/B deployment complete (Bot A no SL vs Bot B with ATR SL)
-- [ ] Decision made on OI historical data source
-- [x] OI/funding collection script running — scripts/collect_oi_funding.py, cron */5, started June 13 2026
-
-## Fix order — STRICT — do not reorder
-
-### P1a — Extend training to 90 days (do first — enables everything else)
-- File: retrain.py
-- Change: lookback 28 days → 90 days
-- Check: chunk fetching loop handles 13 chunks (not 4)
-- Result: ~4,300+ clean samples — walk-forward becomes possible
-- Verify: print(f"Clean samples: {len(X)}") must show ≥4,032
-
-### P1b — Walk-forward validation ✅ COMPLETED June 13 2026
-- File: retrain.py
-- Change: replace train_test_split with temporal split (code in Problem 1 above)
-- Measure: print real S8 walk-forward Sharpe to data/retrain_log.json
-- Expected: accuracy will drop from 84.68% — this is correct, not a failure
-- This number becomes the official baseline that v2 must beat
-
-### P1c — Feature importance logging ✅ COMPLETED June 13 2026
-- File: retrain.py
-- Add after model.fit():
-```python
-importances = dict(zip(FEATURES, model.feature_importances_))
-sorted_imp = sorted(importances.items(), key=lambda x: x[1], reverse=True)
-# Append to retrain_log.json alongside accuracy
-log_entry['feature_importances'] = sorted_imp
+## Gate to proceed after P2a retrain:
 ```
-- This tells you which of the 15 features actually matter
-- If ema200 (5m proxy) ranks high it confirms it's overfitting to wrong signal
-
-### P2.5 — Locked holdout partition (run BEFORE any P2 retraining)
-- File: retrain.py
-- Reserve last 20% of data as untouchable holdout (est. Nov–Dec 2026 candles)
-- Never include in training or validation during development
-- Only evaluate against holdout ONCE — when v2 is complete
-- Prevents research overfitting / multiple hypothesis bias (ChatGPT critical finding)
-
-**Wait for:** S8 ~500 trades (currently 219) AND S27/S28 1H/4H direction confirmed (3 weeks)
-
-### P2a — Terminal return label (after P2.5 and wait gates cleared)
-- File: retrain.py
-- Change: replace "first event wins" with close[t+6] vs close[t] (code in Problem 3 above)
-- Expect: class distribution will change — more HOLD labels likely
-
-### P2b — EMA200 and ratio fixes (after P2a confirmed)
-- File: retrain.py
-- Changes: ema200_1h_ratio, ema9_21_ratio, ema21_50_ratio, macd_hist_norm (code in Problem 4 above)
-- Update FEATURES list — remove raw values, add ratios
-
-### P2c — Regime-based training validation (ChatGPT addition)
-- File: retrain.py
-- After building training set, verify it contains all three regimes:
-```python
-# Check regime coverage in training and test sets
-from app.strategy_lab import _regime_cache
-# Map each training bar's timestamp to its regime
-# Ensure train set has bull + bear + sideways samples
-# Ensure test set has all three regimes
-# BTC is regime-driven — a test set of only ranging bars
-# cannot validate trending performance
-print(f"Train regime distribution: {train_regime_counts}")
-print(f"Test regime distribution: {test_regime_counts}")
-# If test set has <10% of any regime, flag as incomplete validation
+Accuracy < 50%    → diagnose features/data before continuing
+Accuracy 50-55%   → add OI features (P4), retest
+Accuracy > 55%    → 
+  + net P&L positive → SUCCESS — proceed to v3
+  + net P&L negative → PIVOT to 1H timeframe
+                        (S27 data will confirm this direction)
 ```
 
-### P3a — ML-aware backtester (after P2 confirmed)
-- File: app/backtester.py
-- Add: backtest_ml_model() function (full code in Problem 5 above)
-- Run on data/ml_model.pkl with 90-day feature DataFrame
-- Report: total net P&L after fees (0.075%), slippage (0.05%), funding
-- This is the first time real profitability will be known
+## Profit factor gate (ChatGPT):
+- Profit factor > 1.3 before building v2 meta model
+- Profit factor > 1.5 before live trading
+- Formula: gross_wins / abs(gross_losses)
+- A 45% win rate with PF=1.7 makes money
+- A 70% win rate with PF=0.9 loses money
 
-### P3b — Position sizing validation (ChatGPT addition — add with P3a)
-- File: app/backtester.py
-- Add to backtest_ml_model():
-```python
-# Check: does sizing survive volatile regimes?
-# Current: 2% risk per trade, ATR-based SL
-# Add: max simultaneous exposure check
-# Add: regime-conditional position scaling
-# If ADX > 30 (trending) → reduce size to 50% of normal
-# If ATR_ratio > 1.5 (volatile) → reduce size to 75% of normal
-# Prevents correlated losses when multiple strategies fire simultaneously
-```
-
-### P3c — Feature drift monitoring (ChatGPT addition — add before going live)
-- New file: app/drift_monitor.py
-- Purpose: detect when live feature distributions diverge from training distributions
-```python
-# Population Stability Index (PSI) per feature
-# Run every 24 hours, compare last 7 days of live features
-# to training feature distributions
-# Alert threshold: PSI > 0.2 for any feature = model likely degraded
-# Log to data/drift_log.json
-# Send Resend email alert when threshold crossed
-def compute_psi(expected, actual, buckets=10):
-    breakpoints = np.percentile(expected, np.linspace(0, 100, buckets+1))
-    expected_pcts = np.histogram(expected, bins=breakpoints)[0] / len(expected)
-    actual_pcts = np.histogram(actual, bins=breakpoints)[0] / len(actual)
-    psi = np.sum((actual_pcts - expected_pcts) * np.log((actual_pcts + 1e-6) / (expected_pcts + 1e-6)))
-    return psi
-```
-
-### P4 — New features (only after P1–P3 confirmed and OI data collected)
-- Add to retrain.py FEATURES list:
-  - oi_change_5m, oi_change_1h, oi_acceleration, oi_price_divergence (need historical OI)
-  - funding_zscore_24h, funding_zscore_7d, funding_momentum, funding_extreme (can do now)
-  - rsi_1h, bb_pos_4h, atr_ratio_4h, regime_encoded (already in regime cache — zero new API calls)
-
-## Gate to v3
-The improved single model (after all P1–P4 fixes) must beat original S8 in:
-- Walk-forward Sharpe ratio (vs baseline measured in P1b)
-- ML-aware backtest net P&L after all costs (vs ~-$107 estimated current)
-
-If it does not beat baseline: diagnose before adding complexity.
+## Live trading gate:
+- Walk-forward Sharpe positive for 3+ consecutive months
+- Profit factor > 1.5 sustained
+- Max drawdown < 10%
+- ML-aware backtest shows positive net P&L after ALL costs
+- Kill switch tested and working
+- Feature drift monitoring active
+- Start with €1,000 maximum real capital
+- Scale only after 3 profitable live months
 
 ---
 
-# PART 4 — V3 PLAN (SPECIFIC)
+# PART 7 — V3 PLAN
 
-**Timeline: 12–18 months calendar**
-**Gate from v2: single model walk-forward Sharpe confirmed positive**
+## Timeline: 12-18 months calendar
+## Gate: single model walk-forward Sharpe confirmed positive + PF > 1.3
 
-## Meta model architecture — 3 specialists + 1 arbiter
+## Meta model — 3 specialists + 1 arbiter
+Only build AFTER single model proves edge.
 
-### Model A — Trend specialist
-- File: data/model_trend.pkl
-- Algorithm: LightGBM (faster than XGBoost for sequential features)
-- Features: ema9_21_ratio, ema21_50_ratio, ema200_1h_ratio, macd_hist_norm, adx_4h, price_chg, rsi_1h
-- Label: same walk-forward SL/TP simulation label as v2
-- Question: "Will the current trend continue for the next 30 minutes?"
+**Model A — Trend specialist**
+File: data/model_trend.pkl | Algorithm: LightGBM
+Features: ema20_dist, ema50_dist, ema200_1h_dist, macd_hist_norm, adx_norm, return_1h, rsi
+Question: Will the trend continue for the next 30 minutes?
 
-### Model B — Funding/OI specialist
-- File: data/model_fundingoi.pkl
-- Algorithm: XGBoost
-- Features: funding_zscore_24h, funding_zscore_7d, funding_momentum, funding_extreme, oi_change_5m, oi_change_1h, oi_acceleration, oi_price_divergence
-- Requires: 90 days of historical OI + funding (Gap 1 and Gap 2 resolved)
-- Question: "Is the market overcrowded or is new conviction entering?"
+**Model B — Funding/OI specialist**
+File: data/model_fundingoi.pkl | Algorithm: XGBoost
+Features: funding_zscore_24h/7d, funding_momentum, funding_extreme,
+          oi_change_5m/1h, oi_acceleration, oi_price_divergence
+Requires: 90 days OI history (collecting from June 13 2026)
+Question: Is the market overcrowded or is new conviction entering?
 
-### Model C — Volatility specialist
-- File: data/model_volatility.pkl
-- Algorithm: XGBoost
-- Features: atr_ratio_4h, vol_ratio, bb_pos_4h, regime_encoded, funding_extreme, oi_acceleration
-- Question: "Is volatility expanding or contracting in the next 30 minutes?"
+**Model C — Volatility specialist**
+File: data/model_volatility.pkl | Algorithm: XGBoost
+Features: atr_ratio, realized_vol, vol_ratio, vol_spike, bb_position, regime_encoded
+Question: Is volatility expanding or contracting?
 
-### Meta arbiter
-- File: data/model_meta.pkl
-- Algorithm: XGBoost
-- Inputs: [modelA_signal, modelA_conf, modelB_signal, modelB_conf, modelC_signal, modelC_conf, regime_encoded, atr_ratio_4h, adx_4h]
-- Output: final_direction (0/1/2) + confidence
-- Training: walk-forward on outputs of A+B+C — NOT on raw features
-- Question: "Given what all three specialists say, what should I do?"
+**Meta arbiter**
+File: data/model_meta.pkl | Algorithm: XGBoost
+Inputs: signals + confidences from A, B, C + adx_norm + session
+Question: Which specialist should I trust right now?
 
 ## New data sources for v3
-- Order book: Kraken WebSocket API wss://futures.kraken.com/ws/v1
-  - Top 10 bid/ask levels every 5 seconds
-  - Features: imbalance_10 (bids vs asks), depth_ratio, spread_bps
-- Liquidations: Kraken /derivatives/api/v3/leveragebuybacks or exchange liquidation feed
-  - Features: long_liq_pressure_1h, short_liq_pressure_1h, liq_cluster_score
-- Trade flow: Kraken trade feed via WebSocket
-  - Features: aggressive_buy_ratio_5m, buy_sell_delta_5m
+- Order book: Kraken WebSocket wss://futures.kraken.com/ws/v1
+  Features: imbalance_10, depth_ratio, spread_bps
+- Liquidations: Kraken futures endpoint
+  Features: long_liq_pressure_1h, short_liq_pressure_1h
+- Trade flow: Kraken WebSocket
+  Features: aggressive_buy_ratio_5m, buy_sell_delta_5m
+- PostgreSQL + TimescaleDB: permanent historical storage
+- MLflow: experiment tracking, model versions, metrics
+- SQLite → PostgreSQL migration for trade journal
 
-## Infrastructure additions for v3
-- PostgreSQL + TimescaleDB: replace state.json for trade history
-  - Table: strategy_trades (id, strategy_id, entry_time, exit_time, pnl, features_at_entry)
-  - Table: model_predictions (timestamp, model, signal, confidence, actual_outcome)
-  - Table: feature_history (timestamp, feature_name, value) — enables drift monitoring
-- MLflow: track all experiments
-  - Log: model version, training dates, features used, walk-forward metrics, hyperparameters
-  - Compare: v2 baseline vs v3 specialists vs v3 meta
-
-## Gate to v4
-- Multi-agent walk-forward Sharpe > v2 single model Sharpe
-- Optuna hyperparameter tuning run on all 4 models before proceeding
-- Feature drift monitoring active and validated
+## Note on algorithms
+Order Flow Agent: LightGBM — NOT Transformer
+Transformers excel at token sequences. For tabular financial features,
+XGBoost/LightGBM consistently outperform. Confirmed by Claude Code audit.
 
 ---
 
-# PART 5 — V4 PLAN
+# PART 8 — V4 PLAN
 
-**Timeline: 2–3 years**
-**Gate from v3: 3+ months positive paper trading Sharpe**
+## Timeline: 2-3 years
+## Gate: v3 shows 3+ months positive paper Sharpe
 
-## Execution infrastructure
-- FastAPI replaces Flask — async, faster, better suited for high-frequency signals
-- Redis — cache latest signal per strategy, avoid recomputing on every request
-- Docker — containerise bot, strategy lab, data pipeline separately
-- Kubernetes — orchestrate containers, auto-restart on failure
-- Bybit and OKX — multi-exchange via ccxt (already installed in venv)
-- Next.js — replace Flask Jinja2 templates with proper React frontend
+## Infrastructure
+- FastAPI replaces Flask
+- Redis signal caching
+- Docker + Kubernetes
+- Bybit + OKX (ccxt already installed)
+- Next.js frontend replaces Flask templates
+- Grafana + Prometheus monitoring
 
-## Reinforcement learning
-- PPO via Stable Baselines 3:
-  - Responsibility: position sizing per trade, capital allocation per strategy
-  - Input state: [signal, confidence, regime, atr_ratio, current_drawdown, portfolio_exposure]
-  - Action space: [position_size_multiplier 0.0–2.0]
-  - Reward: risk-adjusted return (Sharpe increment per step)
-  - Training: requires 100,000+ episodes — only viable with v1–v3 paper trade history
-- SAC via Stable Baselines 3:
-  - Responsibility: dynamic SL/TP adjustment, scaling in/out
-  - Input state: [open_position_pnl, current_atr, bars_held, regime, oi_divergence]
-  - Action space: [sl_multiplier 0.5–3.0, tp_multiplier 1.0–6.0, hold/scale/exit]
-  - Walk-forward RL validation required — same discipline as ML models
-
-## Gate to live trading
-All of the following must be true:
-- v3 walk-forward Sharpe positive for 3+ consecutive months
-- ML-aware backtester shows positive expectancy after fees (0.075%), slippage (0.05%), funding
-- Latency impact measured and below 100ms for signal-to-order
-- Partial fill rate estimated and position sizing adjusted
-- Liquidation risk modelled — maximum leverage validated against ATR regime
-- Kill switch tested: stops all positions within 30 seconds
-- Emergency shutdown tested: disconnects from exchange safely
-- Feature drift monitoring active with email alerts
-- Maximum live capital: start with €1,000 real, scale only after 3 profitable live months
+## Reinforcement learning (last — not first)
+- PPO: position sizing, capital allocation
+  Needs 100,000+ training episodes — only viable with v1-v3 paper history
+- SAC: dynamic SL/TP, scaling in/out
+- Walk-forward RL validation required
 
 ---
 
-# PART 6 — KEY PRINCIPLES
+# PART 9 — 4-REVIEWER COMPARISON
 
-1. Fix foundation before adding features — leaky validation gives false confidence
-2. Edge = better data + correct validation + realistic cost simulation — not more models
-3. Walk-forward only — never random split on time-series data
-4. Gate every version — no automatic progression without measurable improvement
-5. OI is the highest-value missing signal — resolve historical gap FIRST (start collecting NOW)
-6. RL is last — needs hundreds of thousands of training episodes and proven signal quality
-7. Accuracy is not profitability — always measure P&L after fees (0.075%), slippage (0.05%), funding
-8. Transformer is wrong for tabular financial data — use XGBoost or LightGBM
-9. Meta model needs working single model first — do not coordinate broken signals
-10. Complexity kills — adding agents before proving edge makes debugging impossible
-11. Ratios not raw values — ema9/ema21 not raw ema9 — scale-invariant across BTC price regimes
-12. Regime coverage — training and test sets must include bull, bear, and sideways conditions
-
----
-
-# PART 7 — BIGGEST RISK
-
-**Increasing system complexity before proving edge exists.**
-
-Confirmed independently by Claude Code and ChatGPT.
-
-Symptoms:
-- Adding OI features before fixing walk-forward split
-- Adding meta model before single model is validated
-- Adding specialist agents before meta model is validated
-- Adding RL before any of the above
-
-Why it kills projects:
-- Complexity increases variance — harder to tell what is working
-- Debugging becomes impossible — too many moving parts
-- False confidence grows — "surely this new feature will fix it"
-- You never isolate what actually works
-
-The discipline rule: never proceed to the next phase without clearing the gate.
-If the gate is not cleared, diagnose why before adding complexity.
-
----
-
-# PART 8 — IMMEDIATE ACTION ITEMS
-
-Before writing any v2 code:
-
-- [x] OI/funding collection started June 13 2026 — scripts/collect_oi_funding.py, cron */5, confirmed 4 rows at 13:15 UTC
-      Ready for Prompt 8: September 11 2026 (≥25,920 rows)
-
-- [x] Decided on OI source: collecting own data (free, scripts/collect_oi_funding.py) — Coinalyze not needed
-
-- [ ] Wait for S8 ~500 paper trades — currently 219 (June 13), need ~281 more (est. ~2 weeks)
-
-- [ ] Complete A/B deployment:
-      Bot A (flinktrade.com): current bot, no ATR SL
-      Bot B (b.flinktrade.com): same code + ATR SL enabled
-      Compare after 3–4 weeks
-
-- [x] P1b walk-forward split deployed June 13 2026 — honest baseline: 18.87% (temporal 75/25)
-      Old leaky model still on S8 — new model failed 55% threshold, will replace after P2a
-
-- [ ] Wait for S27/S28 (1H/4H) to show direction before starting P2a (est. 3 weeks)
-
-- [ ] After gates cleared: run P2.5 (locked holdout) then P2a (label + feature overhaul)
-
----
-
-# PART 9 — LIVE OBSERVATIONS
-
-## Observation — June 13 2026
-
-**S14/S15/S16 fee bleed pattern confirmed**
-
-S14 (RF), S15 (Ensemble), S16 (GB) all losing at similar rates despite different algorithms:
-- S14 Random Forest: 58.6% WR, -$132.77 (70 trades)
-- S15 Ensemble: 56.9% WR, -$151.20 (51 trades)
-- S16 Gradient Boosting: 54.7% WR, -$112.89 (64 trades)
-
-Hypothesis: problem is fee structure and R:R ratio, not model quality. If models were broken, different algorithms would diverge. Similarity suggests all three are profitable before costs but costs are eating the edge.
-
-Estimated fee burden per strategy at 0.075% × 2 sides × ~$1,000:
-- S14: ~$105 on 70 trades
-- S15: ~$77 on 51 trades
-- S16: ~$96 on 64 trades
-
-Implication for v2: fixing SL/TP simulation label and measuring real costs in backtester (Prompts 6 and 7) should fix all three simultaneously without algorithm changes.
-
-**Two improvements deployed — June 13 2026**
-
-1. OI + funding collection started — `data/oi_funding_history.csv` now collecting every 5 minutes via crontab. Ready for Prompt 8 after 90 days (earliest September 11 2026).
-   Check: `wc -l data/oi_funding_history.csv` needs ≥25,920 rows before running Prompt 8.
-
-2. Realistic costs now applied to all trades:
-   - Taker fee: 0.075% per side
-   - Slippage: 0.05% per side
-   - Spread: 0.02% per side
-   - Funding: wall-clock elapsed ÷ 4h × rate
-   - Total round trip: ~0.30% per trade
-   - On $1,000 position: ~$3 per trade
-   Strategy detail page now shows Gross P&L / Total Costs / Net P&L.
-   Historical trades (pre June 13) show gross only — no cost data.
-
-**S8 gate progress**
-
-S8 at 219 trades — v2 gate (500 trades) estimated ~2 weeks at current rate. Balance: $336.96. Drawdown badge showing.
-
-**Market regime**
-
-ADX dropped to 19.69 — ranging market returned.
-Regime filters working correctly — trend strategies (S3, S5) correctly firing 0 trades.
-S4 Mean Reversion win rate improved 61.9% → 64.0%.
-S6 Grid resumed with 81.8% win rate in ranging conditions.
-
----
-
-## Observation — June 13 2026 (continued)
-
-**Honest baseline established**
-
-Walk-forward (temporal 75/25) accuracy: 18.87%
-- Train: 5,849 samples, Test: 1,950 samples
-- Label distribution: HOLD 83.8%, SELL 9.0%, BUY 6.9%
-- Model NOT saved — failed 55% minimum threshold
-- Old leaky model (84.68% fake) still running on S8
-
-Feature importances confirm two structural problems:
-- day_of_week (0.097) and hour (0.090) rank above real indicators → model learned calendar patterns
-- current_funding_rate (0.000) and funding_rate_ma (0.000) completely useless features
-- Raw EMAs (ema21: 0.108, ema9: 0.108) not stationary across BTC price regimes
-
-**Real trading costs confirmed**
-
-Cost structure validated on all new trades from June 13:
-- Taker fee: 0.075% per side (Kraken rate)
-- Slippage: 0.05% per side (30-second tick lag)
-- Spread: 0.02% per side (PI_XBTUSD typical)
-- Funding: wall-clock elapsed ÷ 4h × rate × notional
-- Round trip at $3,000 notional: ~$8.70/trade (S8, S21–S28)
-- Round trip at $1,000 notional: ~$2.90/trade (S24, S25, S26)
-- Historical trades (pre June 13) show gross only — cost modal shows "not available"
-
-**S21–S28 variant strategies launched**
-
-Deployed to answer three questions in 3 weeks:
-- Q1 (S21–S23 vs S8): Does higher ML confidence threshold fix S8?
-- Q2 (S24–S26 vs S8): Does 1× position sizing outperform 3×?
-- Q3 (S27–S28 vs S8): Does 1H/4H timeframe avoid the 5m fee problem?
-
-Early readings (June 13, 2–3 trades each):
-- S21 (62%): -$21.70, S22 (65%): -$18.93 — higher threshold not helping yet
-- S24 (58% 1×): -$7.24, S25 (62% 1×): -$7.19 — lower costs but still losing
-- S27 (1H): 0 trades — 1H candles fire less frequently (expected)
-- S28 (4H): 0 trades — same
-
----
-
-# PART 10 — 4-REVIEWER COMPARISON
-
-*Sources: Claude Code (CC), Claude/Anthropic (C), ChatGPT (GPT), Gemini (G) — June 13 2026*
-
-| Issue | CC | C | GPT | G |
+| Issue | Claude Code | Claude | ChatGPT | Gemini |
 |---|---|---|---|---|
 | Random split leakage | ✅ | ✅ | ✅ | ✅ |
-| OI missing signal | ✅ | ✅ | ✅ | — |
+| OI missing | ✅ | ✅ | ✅ | — |
 | Label spike bias | ✅ | ✅ | ✅ | ✅ |
 | EMA200 wrong timeframe | ✅ | ✅ | — | — |
-| 5m fee structure impossible | — | — | — | ✅ |
+| 5m taker fee impossible | — | — | — | ✅ |
 | Triple-barrier label | — | — | — | ✅ |
-| Pivot to 1H/4H timeframe | — | — | partial | ✅ |
-| Research overfitting risk | — | — | ✅ | — |
-| Locked holdout partition | — | — | ✅ | — |
+| Switch to 1H/4H | — | — | partial | ✅ |
+| Research overfitting | — | — | ✅ | — |
+| Locked holdout | — | — | ✅ | — |
 | Time fragmentation risk | — | — | ✅ | ✅ |
 | Profit factor metric | — | — | ✅ | — |
 | Market structure features | — | — | ✅ | — |
-| SQLite vs JSON at scale | — | — | ✅ | ✅ |
-| Raw EMA non-stationarity | ✅ | ✅ | ✅ | — |
-
-**Consensus score by issue:**
-- Random split + OI + label bias: all 4 reviewers agree → highest priority
-- 5m timeframe problem: only Gemini flagged → testing via S27/S28
-- Research overfitting: only ChatGPT flagged → added as P2.5
+| SQLite vs JSON | — | — | ✅ | ✅ |
+| Session features | — | — | ✅ | — |
+| ADX as feature | — | — | ✅ | — |
+| BB position as feature | — | — | ✅ | — |
 
 ---
 
-# PART 11 — UPDATED GATES
+# PART 10 — COST ESTIMATES
 
-## Gate to start P2a
-- [ ] S8 reaches ~500 trades (currently 219 — est. 2 weeks)
-- [ ] S27/S28 (1H/4H) show direction — confirms whether to pivot timeframe (3 weeks)
-- [x] OI collection confirmed running (June 13 2026)
-- [ ] P2.5 locked holdout partition created FIRST (before any retraining)
+| Version | Monthly server | Data feeds | Total/month |
+|---|---|---|---|
+| v1 now | €5-9 | Free | €5-9 |
+| v2 | €5-9 | Free | €5-9 |
+| v3 | €15-25 | €20-50 (Coinalyze OI) | €35-75 |
+| v4 | €40-80 | €20-50 | €60-130 |
 
-## Gate to v3
-- [ ] Walk-forward accuracy > 55% after P2a (currently 18.87%)
-- [ ] Profit factor > 1.3 (ChatGPT gate)
-- [ ] Net P&L positive in ML-aware backtest (P3a)
-- [ ] If accuracy > 55% but P&L negative → pivot to 1H timeframe (S27/S28 will confirm)
+Live trading cost: ~0.30% round-trip per trade (~€3 per €1,000 position at 1×)
 
-## Decision tree after P2a retrain
-| Accuracy | P&L | Action |
+---
+
+# PART 11 — REALISTIC RETURN TARGETS
+
+| Target | Timeline | Requirements |
 |---|---|---|
-| < 50% | any | Diagnose features/data quality first |
-| 50–55% | any | Add OI features, retest |
-| > 55% | positive | Proceed to v3 |
-| > 55% | negative | Pivot to 1H timeframe (S27/S28 results guide this) |
-
-## Gate to live trading
-- [ ] 3+ months positive paper Sharpe (sustained, not one lucky month)
-- [ ] Profit factor > 1.5 sustained
-- [ ] Max drawdown < 10%
-- [ ] ML-aware backtester shows positive net P&L after all costs
-- [ ] Kill switch tested (stops all positions in < 30 seconds)
-- [ ] Feature drift monitor active and validated (PSI < 0.1 for all features)
-- [ ] Start with €1,000 real — scale only after 3 profitable live months
+| Break even | 3-4 months | P2a label fix + 1H pivot confirmed |
+| 5-10% monthly | 6-9 months | v2 full + OI features |
+| 10-20% monthly | 12-18 months | v3 meta model |
+| 20-30% monthly | 2+ years | v4 optimized |
+| 50% monthly | Not realistic consistently | Best quant funds average 20-30% ANNUALLY |
 
 ---
 
-# PART 12 — REALISTIC RETURN TARGETS
+# PART 12 — KEY PRINCIPLES
 
-*Based on 4-reviewer consensus — June 13 2026*
-
-| Timeline | Target | Gate |
-|---|---|---|
-| 3–4 months | Break even | P2a + 1H timeframe pivot |
-| 6–9 months | 5–10% monthly | v2 + OI features |
-| 12–18 months | 10–20% monthly | v3 + meta model |
-| 2+ years | 20–30% monthly | v4 optimised |
-
-**Context:** Best quant hedge funds average 20–30% **annually**. 50% monthly is not realistic consistently. Target break-even first.
-
----
-
-# PART 13 — PENDING NON-TECHNICAL TASKS
-
-- [ ] Reddit launch post for FlinkTrade
-- [ ] IC Markets IB registration
-- [ ] SEO meta tags for flinktrade.com
-- [ ] Bildungsgutschein Bewilligungsbescheid from Herr Frömel (Ironhack bootcamp)
-- [ ] Niederlassungserlaubnis — case with Holger Lörner, resubmitted April 2026
+1. Fix foundation before adding features — leaky validation = false confidence
+2. Edge = better data + correct validation + realistic costs — not more models
+3. Walk-forward only — never random split on time-series data
+4. Gate every version — no automatic progression without measurable improvement
+5. OI is highest-value missing signal — collecting since June 13 2026
+6. RL is last — needs 100,000+ episodes and proven signal quality
+7. Accuracy is not profitability — measure P&L after fees, slippage, funding
+8. Transformer wrong for tabular financial data — use XGBoost/LightGBM
+9. Meta model needs working single model first — don't coordinate broken signals
+10. Complexity kills — adding agents before proving edge makes debugging impossible
+11. Ratios not raw values — ema20_dist not raw ema20 (scale-invariant)
+12. Regime coverage — training and test must include bull, bear, sideways
+13. Profit factor > win rate — 45% WR + PF 1.7 beats 70% WR + PF 0.9
+14. Research overfitting — locked holdout prevents finding edge by chance
 
 ---
 
-*File: FlinkTrade_Roadmap.md*
+# PART 13 — BIGGEST RISK
+
+"Increasing system complexity before proving edge exists."
+Confirmed independently by all 4 reviewers.
+
+Never proceed to next phase without clearing the gate.
+If gate is not cleared, diagnose why before adding complexity.
+
+---
+
+# PART 14 — IMMEDIATE ACTION ITEMS
+
+- [x] OI collection running (June 13 2026) ✅
+- [x] Real costs applied to all new trades ✅
+- [x] Position sizing capped per strategy ✅
+- [x] Walk-forward split fixed ✅
+- [x] 28 strategies running ✅
+- [ ] S8 reaches 500 trades (currently 219 — ~2 weeks)
+- [ ] S27/S28 show 3-week comparison (timeframe decision)
+- [ ] Prompt 2.5 — locked holdout before any retraining
+- [ ] A/B deployment (Bot A vs Bot B)
+- [ ] September 2026: check OI ≥25,920 rows
+- [ ] Update docs in GitHub docs/ folder
+
+## Non-technical pending
+- Reddit launch post for FlinkTrade
+- IC Markets IB registration
+- SEO meta tags
+- Bildungsgutschein Bewilligungsbescheid from Herr Frömel
+- Niederlassungserlaubnis — case with Holger Lörner
+
+---
+
 *Last updated: June 13 2026*
-*Version: 4.1 — updated with honest walk-forward baseline, 28 strategies, 4-reviewer findings*
-*Sources: Claude Code (full codebase audit), Claude/Anthropic, ChatGPT, Gemini*
+*Version: 5.0 — complete overhaul with all June 13 session findings*
+*Sources: Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking*
