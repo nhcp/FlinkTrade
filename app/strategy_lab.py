@@ -10,7 +10,7 @@ import pickle
 import threading
 import pandas_ta as ta
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timezone
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAB_DIR  = os.path.join(BASE_DIR, 'data', 'strategy_lab')
@@ -19,6 +19,10 @@ LAB_FILE = os.path.join(LAB_DIR, 'state.json')
 STARTING_BALANCE = 1_000
 RISK_PER_TRADE   = 0.02      # 2% of balance per trade
 _state_lock      = threading.Lock()
+
+TAKER_FEE_RATE = 0.00075   # Kraken taker fee per side (0.075%)
+SLIPPAGE_RATE  = 0.0005    # estimated market impact / slippage
+SPREAD_RATE    = 0.0002    # half-spread estimate
 
 # Grid constants (Strategy 6)
 GRID_LEVELS  = 10
@@ -232,7 +236,22 @@ def get_strategy_detail(strategy_id: int) -> dict | None:
     positions = list(s.get('positions', {}).values())
     wins      = [t for t in trades if t.get('pnl', 0) > 0]
     n         = len(trades)
-    total_pnl = sum(t.get('pnl', 0) for t in trades)
+    total_pnl    = sum(t.get('pnl',        0) for t in trades)
+    total_gross  = sum(t.get('gross_pnl',  0) for t in trades)
+    total_fees   = sum(t.get('fee_cost',   0) for t in trades)
+    total_slip   = sum(t.get('slip_cost',  0) for t in trades)
+    total_spread = sum(t.get('spread_cost',0) for t in trades)
+    total_fund   = sum(t.get('funding_cost',0) for t in trades)
+    total_costs  = sum(t.get('total_cost', 0) for t in trades)
+    cost_summary = {
+        'gross_pnl':    round(total_gross,  2),
+        'total_costs':  round(total_costs,  2),
+        'fees':         round(total_fees,   2),
+        'slippage':     round(total_slip,   2),
+        'spread':       round(total_spread, 2),
+        'funding':      round(total_fund,   2),
+        'net_pnl':      round(total_pnl,    2),
+    }
 
     durations = []
     for t in trades:
@@ -273,6 +292,7 @@ def get_strategy_detail(strategy_id: int) -> dict | None:
         'equity':        equity,
         'positions':     positions,
         'closed_trades': list(reversed(sorted_trades)),
+        'cost_summary':  cost_summary,
     }
 
 
@@ -1166,14 +1186,52 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
     pos = s_state['positions'].get(pos_key)
     if not pos:
         return
+
+    # Gross P&L (no costs)
     if pos['side'] == 'BUY':
-        pnl = (price - pos['entry_price']) * pos['quantity']
+        gross_pnl = (price - pos['entry_price']) * pos['quantity']
     else:
-        pnl = (pos['entry_price'] - price) * pos['quantity']
-    closed = {**pos, 'exit_price': price, 'exit_time': datetime.now().isoformat(),
-              'pnl': round(pnl, 2), 'close_reason': reason}
+        gross_pnl = (pos['entry_price'] - price) * pos['quantity']
+
+    # Trading costs — both legs: entry + exit
+    notional    = pos['entry_price'] * pos['quantity']
+    fee_cost    = notional * TAKER_FEE_RATE * 2
+    slip_cost   = notional * SLIPPAGE_RATE  * 2
+    spread_cost = notional * SPREAD_RATE    * 2
+
+    # Funding cost — wall-clock elapsed time since entry
+    entry_dt = None
+    try:
+        entry_dt = datetime.fromisoformat(pos.get('entry_time', ''))
+    except (ValueError, TypeError):
+        pass
+    funding_cost = 0.0
+    if entry_dt is not None:
+        from app.fetcher import get_funding_rate
+        funding_rate   = get_funding_rate(pos.get('symbol'))
+        elapsed_hours  = (datetime.now(timezone.utc) - entry_dt.replace(tzinfo=timezone.utc)).total_seconds() / 3600
+        funding_periods = elapsed_hours / 4   # Kraken funds every 4 hours
+        funding_cost    = abs(funding_rate) * funding_periods * notional
+
+    total_cost = fee_cost + slip_cost + spread_cost + funding_cost
+    net_pnl    = gross_pnl - total_cost
+
+    exit_time = datetime.now().isoformat()
+    closed = {
+        **pos,
+        'exit_price':  price,
+        'exit_time':   exit_time,
+        'gross_pnl':   round(gross_pnl,   4),
+        'fee_cost':    round(fee_cost,     4),
+        'slip_cost':   round(slip_cost,    4),
+        'spread_cost': round(spread_cost,  4),
+        'funding_cost':round(funding_cost, 4),
+        'total_cost':  round(total_cost,   4),
+        'pnl':         round(net_pnl,      2),
+        'close_reason': reason,
+    }
     s_state['trades'].append(closed)
-    s_state['balance'] = round(s_state['balance'] + pnl, 2)
+    s_state['balance'] = round(s_state['balance'] + net_pnl, 2)
     del s_state['positions'][pos_key]
 
     try:
@@ -1181,10 +1239,10 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
         coin  = pos['symbol'].replace('PI_', '').replace('PF_', '').replace('USD', '/USD')
         sid   = pos.get('strategy_id', 0)
         sname = next((d['name'] for d in STRATEGY_DEFS if d['id'] == sid), f'Strategy {sid}')
-        if pnl >= 0:
-            _push(title=f"+${pnl:.2f} — {coin} closed", body=sname, type_='trade_win',  link=f'/strategy-lab/{sid}')
+        if net_pnl >= 0:
+            _push(title=f"+${net_pnl:.2f} — {coin} closed", body=sname, type_='trade_win',  link=f'/strategy-lab/{sid}')
         else:
-            _push(title=f"-${abs(pnl):.2f} — {coin} closed", body=sname, type_='trade_loss', link=f'/strategy-lab/{sid}')
+            _push(title=f"-${abs(net_pnl):.2f} — {coin} closed", body=sname, type_='trade_loss', link=f'/strategy-lab/{sid}')
         from app.telegram import alert_strategy_trade_closed
         alert_strategy_trade_closed(closed, sname, s_state['balance'])
     except Exception:

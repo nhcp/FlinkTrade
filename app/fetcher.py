@@ -129,6 +129,14 @@ def get_current_price(symbol=None):
     return None
 
 
+def get_funding_rate(symbol=None):
+    """Get current perpetual funding rate from Kraken Futures ticker."""
+    symbol  = symbol or config.DEFAULT_COIN
+    tickers = _get_kraken_tickers()
+    t       = tickers.get(symbol)
+    return float(t.get('fundingRate') or 0.0) if t else 0.0
+
+
 def get_24h_stats(symbol=None):
     """Get 24 h stats from Kraken Futures ticker."""
     symbol  = symbol or config.DEFAULT_COIN
