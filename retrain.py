@@ -125,7 +125,7 @@ def fetch_and_accumulate() -> pd.DataFrame:
                 log.warning(f"  Chunk {t}→{t_end}: 0 candles returned")
         except Exception as e:
             log.warning(f"  Chunk request failed: {e}")
-        t = t_end
+        t = t_end - 300    # back up 1 candle (5 min) to avoid inter-chunk NaN gaps
         _time.sleep(0.3)   # polite rate-limiting
 
     if not all_frames:
