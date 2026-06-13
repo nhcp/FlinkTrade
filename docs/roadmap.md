@@ -637,22 +637,46 @@ Claude Code spotted it in a live open position.
 
 ## Incident — state.json reset (June 13 2026)
 Cause: bot restart during docs update overwrote state.json
-Lost: ~100 trades from today's session (03:00-22:00 UTC)
-Restored: backup from 03:00 UTC
-Recovery: 350 trades recovered, S8 back to +$26 profit
-Prevention needed: increase backup frequency from
-daily to every 6 hours
+Lost: all trades from today after 03:00 UTC — permanently
 
-## Prevention prompt for Claude Code
-```
-Change backup frequency from daily to every 6 hours.
-Current cron: 0 3 * * * (once daily at 03:00 UTC)
-New cron: 0 */6 * * * (every 6 hours: 00/06/12/18 UTC)
-File: deploy/backup_db.py
-Also backup data/strategy_lab/state.json specifically
-in addition to whatever it currently backs up.
-Keep last 7 days of backups to save disk space.
-```
+Available backups at time of incident:
+- Jun 11 23:17: 17KB (very early state)
+- Jun 11 23:18: 17KB (very early state)
+- Jun 12 03:00: 57KB (day 2 data)
+- Jun 13 03:00: 212KB (best — restored this one)
+No 06:00/12:00/18:00 backups existed — old cron ran once daily at 03:00.
+New 6-hour cron takes effect from 00:00 UTC June 14 onward.
+
+Restored: Jun 13 03:00 backup (212KB)
+Recovery: 119 S8 trades, balance $1,026.23 (+$26.27)
+
+Code features NOT lost — all in GitHub ✅:
+- Cost breakdown modal in strategy_detail.html
+- TAKER_FEE_RATE/SLIPPAGE_RATE/SPREAD_RATE constants
+- get_funding_rate() in fetcher.py
+- cost_breakdown fields in _close_position() lines 1310-1316
+- MAX_NOTIONAL cap per strategy
+- SL floor fix (0.50 instead of price*0.001)
+- safe_restart.sh script
+- scripts/collect_oi_funding.py
+- S21-S28 variant strategies
+
+What IS permanently lost:
+- Trade history 03:00-22:00 June 13 2026
+- Cost breakdown data on old trades (expected —
+  historical trades always show gross P&L only)
+
+Note: Next trade to close will be first with
+real cost breakdown fields populated correctly.
+Old trades show -$0.00 costs — this is correct behaviour.
+
+## Prevention — COMPLETED June 13 2026
+- safe_restart.sh created — always backs up before restart ✅
+- Backup frequency: daily → every 6 hours (00/06/12/18 UTC) ✅
+- CLAUDE.md created with critical rules ✅
+- project_cryptobot.md updated with 4 rules ✅
+- Max future data loss: 6 hours (was 20 hours) ✅
+
 
 ---
 
@@ -665,7 +689,7 @@ Keep last 7 days of backups to save disk space.
 - [x] 28 strategies running ✅
 - [x] SL floor bug fixed — R:R restored to 2:1 ✅
 - [x] State.json restored from 03:00 backup ✅
-- [ ] Increase backup frequency to every 6 hours
+- [x] Backup frequency increased to every 6 hours ✅
 - [ ] S8 reaches 500 trades (currently 219 — ~2 weeks)
 - [ ] S27/S28 show 3-week comparison (timeframe decision)
 - [ ] Prompt 2.5 — locked holdout before any retraining
