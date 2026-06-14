@@ -88,6 +88,57 @@ def _build_features(df: pd.DataFrame, symbol: str = "PI_XBTUSD") -> pd.DataFrame
     return df
 
 
+def _build_features_p2a(df: pd.DataFrame, symbol: str = "PI_XBTUSD") -> pd.DataFrame:
+    """Compute 18 P2a feature columns from a 5m OHLCV dataframe (S34 inference)."""
+    df = df.copy()
+
+    df['rsi']         = ta.rsi(df['close'], length=14)
+    df['vol_ma']      = df['volume'].rolling(20, min_periods=1).mean()
+    df['vol_ratio']   = (df['volume'] / df['vol_ma'].replace(0, float('nan'))).fillna(1.0)
+    df['price_chg']   = (df['close'] - df['open']) / df['open']
+    df['price_chg_3'] = df['close'].pct_change(3)
+
+    ema20 = ta.ema(df['close'], length=20)
+    ema50 = ta.ema(df['close'], length=50)
+    df['ema20_dist']    = (df['close'] - ema20) / df['close']
+    df['ema50_dist']    = (df['close'] - ema50) / df['close']
+    ema200_5m           = ta.ema(df['close'], length=200)
+    df['ema200_1h_dist']= (df['close'] - ema200_5m) / df['close']
+
+    macd = ta.macd(df['close'], fast=12, slow=26, signal=9)
+    df['macd_hist_norm'] = macd['MACDh_12_26_9'] / (df['close'] + 1e-8)
+
+    df['return_1h'] = df['close'].pct_change(12)
+
+    atr = ta.atr(df['high'], df['low'], df['close'], length=14)
+    df['atr_ratio'] = atr / (df['close'] + 1e-8)
+
+    df['vol_spike'] = (df['vol_ratio'] > 2.0).astype(int)
+
+    df['daily_high']      = df['high'].rolling(288, min_periods=12).max()
+    df['daily_low']       = df['low'].rolling(288, min_periods=12).min()
+    df['daily_high_dist'] = (df['daily_high'] - df['close']) / (df['close'] + 1e-8)
+    df['daily_low_dist']  = (df['close'] - df['daily_low'])  / (df['close'] + 1e-8)
+    df['breakout_flag']   = (
+        (df['close'] > df['daily_high'].shift(1)) | (df['close'] < df['daily_low'].shift(1))
+    ).astype(int)
+
+    typical_price  = (df['high'] + df['low'] + df['close']) / 3
+    cum_tp_vol     = (typical_price * df['volume']).rolling(288, min_periods=1).sum()
+    cum_vol        = df['volume'].rolling(288, min_periods=1).sum()
+    vwap           = cum_tp_vol / (cum_vol + 1e-8)
+    df['vwap_dist'] = (df['close'] - vwap) / (df['close'] + 1e-8)
+
+    df['rsi_divergence'] = df['rsi'].diff(6) / 6
+
+    df['hour']    = df['time'].dt.hour
+    df['session'] = df['hour'].apply(lambda h: 0 if h < 8 else (1 if h < 16 else 2))
+
+    df.drop(columns=['vol_ma', 'daily_high', 'daily_low'], inplace=True, errors='ignore')
+
+    return df
+
+
 def get_model_info() -> dict:
     """Return metadata about the currently loaded model."""
     bundle = _load_bundle()

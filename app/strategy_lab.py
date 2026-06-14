@@ -10,7 +10,8 @@ import pickle
 import threading
 import pandas_ta as ta
 import pandas as pd
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+import joblib
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAB_DIR  = os.path.join(BASE_DIR, 'data', 'strategy_lab')
@@ -23,6 +24,9 @@ _state_lock      = threading.Lock()
 TAKER_FEE_RATE = 0.00075   # Kraken taker fee per side (0.075%)
 SLIPPAGE_RATE  = 0.0005    # estimated market impact / slippage
 SPREAD_RATE    = 0.0002    # half-spread estimate
+
+MAKER_FEE_RATE  = 0.0002   # Kraken maker fee per side (0.02%)
+MAKER_WAIT_MINS = 10       # max wait for maker fill (2 x 5m candles)
 
 # Per-strategy max notional (USD) — caps ATR-based sizing to control leverage
 MAX_NOTIONAL = {
@@ -55,6 +59,16 @@ MAX_NOTIONAL = {
     26: 1000,   # ML 65% threshold — 1×
     27: 3000,   # ML 58% 1H signals — 3×
     28: 3000,   # ML 58% 4H signals — 3×
+    # CC: Claude recommendations (S29-S34)
+    29: 3000, 30: 3000, 31: 3000, 32: 3000, 33: 3000, 34: 3000,
+    # GPT: ChatGPT recommendations (S35-S48)
+    35: 3000, 36: 3000, 37: 3000, 38: 3000, 39: 3000, 40: 3000,
+    41: 3000, 42: 3000, 43: 3000, 44: 3000, 45: 3000, 46: 3000,
+    47: 3000, 48: 3000,
+    # GEM: Gemini recommendations (S49-S53)
+    49: 3000, 50: 3000, 51: 3000, 52: 3000, 53: 3000,
+    # OP: Opus synthesis (S54-S58)
+    54: 3000, 55: 3000, 56: 3000, 57: 3000, 58: 3000,
 }
 
 # Grid constants (Strategy 6)
@@ -86,7 +100,11 @@ TRAILING_DIST_MULT    = 1.0   # trail SL at 1x ATR behind current price
 TRAILING_SKIP_IDS     = {4, 12, 18, 20}
 
 # Market regime — ADX(14) on 1H BTC
-REGIME_TRENDING   = {1, 2, 3, 5, 7, 8, 10, 11, 13, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28}
+REGIME_TRENDING   = {
+    1, 2, 3, 5, 7, 8, 10, 11, 13, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28,
+    29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
+    46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58,
+}
 REGIME_RANGING    = {4, 6, 12, 18}
 REGIME_TRANSITION = {1, 6, 8, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28}
 REGIME_ALWAYS     = {9, 20}   # run regardless of regime
@@ -157,6 +175,40 @@ STRATEGY_DEFS = [
     {"id": 26, "name": "ML Only 65% 1×","desc": "Pure ML ≥65% confidence. 1× position size.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
     {"id": 27, "name": "ML Only 1H",    "desc": "ML ≥58% on 1H candles. Model trained on 5m — approx only.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
     {"id": 28, "name": "ML Only 4H",    "desc": "ML ≥58% on 4H candles. Model trained on 5m — approx only.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
+    # ── CC: Claude recommendations ────────────────────────────────────────────
+    {"id": 29, "name": "CC: Rules Baseline",    "desc": "Pure EMA+RSI+MACD rules, zero ML. Benchmark: does ML beat rules?",            "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 30, "name": "CC: Maker Orders",      "desc": "S8 XGBoost >=58%, limit order simulation. Maker fee ~$1.20 vs taker $8.70.", "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 31, "name": "CC: ADX Regime Filter", "desc": "S8 signal only when 1H ADX > 25 trending market. Zero retraining.",         "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 32, "name": "CC: Session Filter",    "desc": "S8 signal only 12:00-17:00 UTC EU/US overlap highest BTC volume.",          "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 33, "name": "CC: Label Fix",         "desc": "XGBoost terminal-return label original 15 features. Isolates label.",       "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 34, "name": "CC: Full P2a",          "desc": "Terminal-return label + 19 new P2a features. Full P2a improvement.",        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    # ── GPT: ChatGPT recommendations ─────────────────────────────────────────
+    {"id": 35, "name": "GPT: Rules Baseline",      "desc": "Pure EMA+RSI+MACD rules. No ML. ChatGPT benchmark.",                        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 36, "name": "GPT: Pure Trend",          "desc": "EMA9/21 crossover only on 1H. No RSI/MACD filter.",                        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 37, "name": "GPT: Mean Reversion",      "desc": "RSI < 25 / > 75 only. Ranging market ADX < 20 only.",                     "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 38, "name": "GPT: Pure Breakout",       "desc": "Daily high/low break + volume spike confirmation.",                         "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 39, "name": "GPT: Vol Squeeze",         "desc": "BB width compression below 20th pct then breakout.",                       "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 40, "name": "GPT: Maker ML",            "desc": "S8 signal with limit orders. ChatGPT maker fee test.",                     "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 41, "name": "GPT: Funding Contrarian",  "desc": "Funding rate Z-score +/-1.5 rolling 30-day mean reversion.",              "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 42, "name": "GPT: Funding Momentum",    "desc": "Funding zscore + MACD momentum must agree.",                               "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 43, "name": "GPT: LightGBM",            "desc": "LightGBM same features as S8. Algorithm comparison.",                      "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 44, "name": "GPT: Trend Regime ML",     "desc": "S8 only when ADX > 25 AND trend regime strong.",                          "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 45, "name": "GPT: Range Regime ML",     "desc": "S8 only when ADX < 20 ranging market.",                                   "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 46, "name": "GPT: Long Only ML",        "desc": "S8 BUY signals only. Tests BTC upward bias.",                             "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 47, "name": "GPT: Short Only ML",       "desc": "S8 SELL signals only. Tests short asymmetry.",                            "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 48, "name": "GPT: High Confidence ML",  "desc": "S8 at 70% threshold. Top 10% confidence only.",                          "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    # ── GEM: Gemini recommendations ───────────────────────────────────────────
+    {"id": 49, "name": "GEM: Rules Baseline",      "desc": "Pure EMA+RSI+MACD rules. No ML. Gemini benchmark.",                       "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 50, "name": "GEM: Macro Sniper",        "desc": "5m ML filtered by 1H EMA200 macro context. Multi-scale.",                 "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 51, "name": "GEM: 1H Retrained",        "desc": "1H model trained from scratch on 1H candles. Proper 1H test.",           "coins": ["PI_XBTUSD"], "max_hours": 24, "max_mins": None},
+    {"id": 52, "name": "GEM: Funding Z-Score",     "desc": "Funding rate Z-score +/-1.5 mean reversion. Rolling 30-day.",            "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 53, "name": "GEM: Tail Risk Guardian",  "desc": "S8 with position size reduced when vol Z-score > 2.5.",                  "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    # ── OP: Opus synthesis ────────────────────────────────────────────────────
+    {"id": 54, "name": "OP: Confidence 65%",       "desc": "S8 at 65% threshold. Simple filter before any model changes.",           "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 55, "name": "OP: VWAP Volume",          "desc": "VWAP crossover + volume > 1.5x average. No ML.",                        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 56, "name": "OP: MTF Confirmation",     "desc": "5m ML BUY must agree with 1H bullish trend.",                           "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 57, "name": "OP: Momentum Continuation","desc": "Enter after 1H move > 1%. Pure momentum. Exit after 6 candles.",        "coins": ["PI_XBTUSD"], "max_hours": 2,  "max_mins": None},
+    {"id": 58, "name": "OP: Vol Compression",      "desc": "BB width < 20th pct + vol expanding + 1H trend. Compression breakout.", "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
 ]
 
 
@@ -217,6 +269,52 @@ def _save_state(state: dict):
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
+
+def _compute_enhanced_metrics(trades: list) -> dict:
+    """Statistical and directional breakdown for a strategy's trade list."""
+    n = len(trades)
+    if n == 0:
+        return {}
+    wins   = [t for t in trades if t.get('pnl', 0) > 0]
+    losses = [t for t in trades if t.get('pnl', 0) < 0]
+    p_value = None
+    if n >= 10:
+        try:
+            from scipy.stats import binomtest
+            result  = binomtest(len(wins), n, 0.5, alternative='greater')
+            p_value = round(result.pvalue, 4)
+        except Exception:
+            pass
+    gross_win  = sum(t['pnl'] for t in wins)
+    gross_loss = abs(sum(t['pnl'] for t in losses))
+    profit_factor = round(gross_win / gross_loss, 3) if gross_loss > 0 else None
+    long_trades  = [t for t in trades if t.get('side') in ('BUY', 'LONG')]
+    short_trades = [t for t in trades if t.get('side') in ('SELL', 'SHORT')]
+    long_wr  = round(sum(1 for t in long_trades  if t['pnl'] > 0) / len(long_trades),  3) if long_trades  else None
+    short_wr = round(sum(1 for t in short_trades if t['pnl'] > 0) / len(short_trades), 3) if short_trades else None
+    def _dur(t):
+        try:
+            return (datetime.fromisoformat(t['exit_time']) - datetime.fromisoformat(t['entry_time'])).total_seconds() / 60
+        except Exception:
+            return None
+    durations = [d for d in [_dur(t) for t in trades] if d is not None]
+    hold_dist = {
+        '0-15m':  sum(1 for d in durations if d <= 15),
+        '15-60m': sum(1 for d in durations if 15 < d <= 60),
+        '1-4h':   sum(1 for d in durations if 60 < d <= 240),
+        '4h+':    sum(1 for d in durations if d > 240),
+    }
+    return {
+        'p_value':       p_value,
+        'p_significant': (p_value is not None and p_value < 0.05),
+        'profit_factor': profit_factor,
+        'long_wr':       long_wr,
+        'short_wr':      short_wr,
+        'pct_long':      round(len(long_trades) / n, 3) if n else None,
+        'pct_short':     round(len(short_trades) / n, 3) if n else None,
+        'hold_dist':     hold_dist,
+    }
+
 
 def get_all_stats() -> list:
     with _state_lock:
@@ -333,8 +431,9 @@ def get_strategy_detail(strategy_id: int) -> dict | None:
         'avg_dur_mins':  avg_dur_mins,
         'equity':        equity,
         'positions':     positions,
-        'closed_trades': list(reversed(sorted_trades)),
-        'cost_summary':  cost_summary,
+        'closed_trades':    list(reversed(sorted_trades)),
+        'cost_summary':     cost_summary,
+        'enhanced_metrics': _compute_enhanced_metrics(trades),
     }
 
 
@@ -1200,7 +1299,14 @@ def _run_stat_arb_tick(s_state: dict):
 
 def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
                    price: float, atr: float | None, reason: str, strategy_id: int,
-                   fixed_tp: float | None = None, size_mult: float = 1.0):
+                   fixed_tp: float | None = None, size_mult: float = 1.0,
+                   fee_rate_override: float | None = None,
+                   slippage_rate_override: float | None = None,
+                   spread_rate_override: float | None = None,
+                   max_notional_override: float | None = None):
+    effective_fee    = fee_rate_override      if fee_rate_override      is not None else TAKER_FEE_RATE
+    effective_slip   = slippage_rate_override if slippage_rate_override is not None else SLIPPAGE_RATE
+    effective_spread = spread_rate_override   if spread_rate_override   is not None else SPREAD_RATE
     balance  = s_state['balance']
     risk_amt = balance * RISK_PER_TRADE * size_mult
 
@@ -1225,8 +1331,8 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
     qty      = round(risk_amt / sl_dist, 6)
 
     # Cap notional to per-strategy maximum to prevent excessive leverage
-    notional    = qty * price
-    max_notional = MAX_NOTIONAL.get(strategy_id, 2000)
+    notional     = qty * price
+    max_notional = max_notional_override if max_notional_override is not None else MAX_NOTIONAL.get(strategy_id, 2000)
     if notional > max_notional:
         qty = round(max_notional / price, 6)
         print(f"[S{strategy_id}] Position capped: would be ${notional:.0f}, capped to ${max_notional}")
@@ -1239,17 +1345,20 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
         tp = round(fixed_tp, 4) if fixed_tp else round(price - tp_dist, 4)
 
     trade = {
-        'id':          len(s_state['trades']) + 1,
-        'symbol':      symbol,
-        'side':        side,
-        'entry_price': price,
-        'quantity':    qty,
-        'stop_loss':   sl,
-        'take_profit': tp,
-        'entry_time':  datetime.now().isoformat(),
-        'reason':      reason,
-        'strategy_id': strategy_id,
-        'atr':         round(atr, 4) if atr else None,
+        'id':                len(s_state['trades']) + 1,
+        'symbol':            symbol,
+        'side':              side,
+        'entry_price':       price,
+        'quantity':          qty,
+        'stop_loss':         sl,
+        'take_profit':       tp,
+        'entry_time':        datetime.now().isoformat(),
+        'reason':            reason,
+        'strategy_id':       strategy_id,
+        'atr':               round(atr, 4) if atr else None,
+        'open_fee_rate':     effective_fee,
+        'open_slippage_rate':effective_slip,
+        'open_spread_rate':  effective_spread,
     }
     s_state['positions'][pos_key] = trade
     try:
@@ -1279,11 +1388,11 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
     else:
         gross_pnl = (pos['entry_price'] - price) * pos['quantity']
 
-    # Trading costs — both legs: entry + exit
+    # Trading costs — both legs: entry + exit (use per-position rates if set)
     notional    = pos['entry_price'] * pos['quantity']
-    fee_cost    = notional * TAKER_FEE_RATE * 2
-    slip_cost   = notional * SLIPPAGE_RATE  * 2
-    spread_cost = notional * SPREAD_RATE    * 2
+    fee_cost    = notional * pos.get('open_fee_rate',      TAKER_FEE_RATE) * 2
+    slip_cost   = notional * pos.get('open_slippage_rate', SLIPPAGE_RATE)  * 2
+    spread_cost = notional * pos.get('open_spread_rate',   SPREAD_RATE)    * 2
 
     # Funding cost — wall-clock elapsed time since entry
     entry_dt = None
@@ -1333,6 +1442,52 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
         alert_strategy_trade_closed(closed, sname, s_state['balance'])
     except Exception:
         pass
+
+
+def _open_position_maker(s, symbol, direction, price, notional, atr):
+    """Open a position using maker fee rates (S30/S40 limit order fills)."""
+    strategy_id = s.get('id')
+    _open_position(
+        s, symbol, symbol, direction, price, atr,
+        f'Maker fill @ {price:.2f}',
+        strategy_id,
+        fee_rate_override=MAKER_FEE_RATE,
+        slippage_rate_override=0.0,
+        spread_rate_override=0.0,
+    )
+
+
+def _check_and_fill_maker_order(s, symbol, current_price, current_atr):
+    """Check if a pending limit order has been filled. Returns True if filled."""
+    import random
+    pending = s.get('pending_maker_order', {}).get(symbol)
+    if not pending:
+        return False
+    now        = datetime.now(timezone.utc)
+    expires_at = datetime.fromisoformat(pending['expires_at'])
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if now > expires_at:
+        s.get('pending_maker_order', {}).pop(symbol, None)
+        print(f"[Maker] {symbol} limit order expired unfilled")
+        return False
+    direction   = pending['direction']
+    limit_price = pending['limit_price']
+    notional    = pending['notional']
+    filled = (
+        (direction == 'BUY'  and current_price <= limit_price - 0.50) or
+        (direction == 'SELL' and current_price >= limit_price + 0.50)
+    )
+    if filled:
+        if random.random() <= 0.65:
+            s.get('pending_maker_order', {}).pop(symbol, None)
+            _open_position_maker(s, symbol, direction, limit_price, notional, current_atr)
+            print(f"[Maker] FILLED {direction} {symbol} at {limit_price:.2f}")
+            return True
+        else:
+            s.get('pending_maker_order', {}).pop(symbol, None)
+            print(f"[Maker] {symbol} queue skipped (adverse selection simulation)")
+    return False
 
 
 def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
@@ -1552,6 +1707,530 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
     s_state['grid']    = grid
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# CC: Claude/Anthropic signal functions (S29-S34)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _sig_rules_baseline(symbol: str) -> dict:
+    """S29/S35/S49: Pure EMA+RSI+MACD rules. No ML. Uses regime cache for 1H EMA."""
+    if symbol != 'PI_XBTUSD':
+        return {'signal': 'HOLD', 'reason': 'BTC only'}
+    ema9_1h  = _regime_cache.get('ema9_1h',  {}).get(symbol)
+    ema21_1h = _regime_cache.get('ema21_1h', {}).get(symbol)
+    if ema9_1h is None or ema21_1h is None:
+        return {'signal': 'HOLD', 'reason': '1H EMA not ready in regime cache'}
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 60)
+    if df is None or len(df) < 35:
+        return {'signal': 'HOLD', 'reason': 'Insufficient 5m data'}
+    df = df.copy()
+    df['rsi']    = ta.rsi(df['close'], length=14)
+    macd_df      = ta.macd(df['close'], fast=12, slow=26, signal=9)
+    df['macd_h'] = macd_df['MACDh_12_26_9']
+    last   = df.iloc[-1]
+    rsi    = float(last['rsi'])    if pd.notna(last['rsi'])    else None
+    macd_h = float(last['macd_h']) if pd.notna(last['macd_h']) else None
+    if rsi is None or macd_h is None:
+        return {'signal': 'HOLD', 'reason': 'Indicators not ready'}
+    bull = ema9_1h > ema21_1h
+    bear = ema9_1h < ema21_1h
+    if bull and rsi < 35 and macd_h > 0:
+        return {'signal': 'BUY',  'reason': f'1H bull + RSI {rsi:.1f} oversold + MACD up'}
+    if bear and rsi > 65 and macd_h < 0:
+        return {'signal': 'SELL', 'reason': f'1H bear + RSI {rsi:.1f} overbought + MACD down'}
+    return {'signal': 'HOLD', 'reason': f'No alignment rsi={rsi:.1f} bull={bull}'}
+
+
+def _sig_ml_adx_filter(symbol: str, threshold: float = 0.58) -> dict:
+    """S31: S8 gated by ADX > 25 from regime cache. Zero extra API calls."""
+    adx = _regime_cache.get('adx', 0.0)
+    if adx <= 25:
+        return {'signal': 'HOLD', 'reason': f'ADX {adx:.1f} not trending'}
+    sig = _sig_ml_only(symbol, threshold=threshold)
+    if sig['signal'] != 'HOLD':
+        sig['reason'] = f'ADX {adx:.1f} trending + ' + sig.get('reason', '')
+    return sig
+
+
+def _sig_ml_session_filter(symbol: str, threshold: float = 0.58) -> dict:
+    """S32: S8 only 12:00-17:00 UTC (EU/US session overlap)."""
+    hour = datetime.now(timezone.utc).hour
+    if not (12 <= hour < 17):
+        return {'signal': 'HOLD', 'reason': f'hour {hour} outside 12-17 UTC'}
+    sig = _sig_ml_only(symbol, threshold=threshold)
+    if sig['signal'] != 'HOLD':
+        sig['reason'] = f'session UTC {hour} + ' + sig.get('reason', '')
+    return sig
+
+
+def _sig_ml_custom(symbol: str, model_filename: str, threshold: float = 0.58) -> dict:
+    """S33/S34: Load custom model bundle and run inference."""
+    if symbol != 'PI_XBTUSD':
+        return {'signal': 'HOLD', 'reason': 'BTC only'}
+    model_path = os.path.join(BASE_DIR, 'data', model_filename)
+    if not os.path.exists(model_path):
+        slug = model_filename.replace('ml_model_', '').replace('.pkl', '')
+        return {'signal': 'HOLD', 'reason': f'Model not found: {model_filename} — run retrain.py --{slug}'}
+    try:
+        bundle    = joblib.load(model_path)
+        model     = bundle['model']
+        feat_cols = bundle['features']
+        build_fn  = bundle.get('build_fn', 'original')
+        from app.fetcher import get_candles
+        df = get_candles(symbol, '5m', 300)
+        if df is None or len(df) < 50:
+            return {'signal': 'HOLD', 'reason': 'Failed to fetch candles'}
+        if build_fn == 'p2a':
+            from app.ml_model import _build_features_p2a
+            df = _build_features_p2a(df, symbol)
+        else:
+            from app.ml_model import _build_features
+            df = _build_features(df, symbol)
+        last    = df.iloc[-1]
+        missing = [f for f in feat_cols if pd.isna(last.get(f, float('nan')))]
+        if missing:
+            return {'signal': 'HOLD', 'reason': f'Features warming up: {missing[:3]}'}
+        X          = last[feat_cols].values.reshape(1, -1)
+        proba      = model.predict_proba(X)[0]
+        pred_cls   = int(model.predict(X)[0])
+        label_map  = bundle.get('label_map', {'SELL': 0, 'HOLD': 1, 'BUY': 2})
+        inv_map    = {v: k for k, v in label_map.items()}
+        raw_signal = inv_map.get(pred_cls, 'HOLD')
+        confidence = float(proba[pred_cls])
+        if raw_signal == 'HOLD':
+            return {'signal': 'HOLD', 'reason': 'Model predicts HOLD'}
+        if confidence >= threshold:
+            return {'signal': raw_signal, 'reason': f'{model_filename}: {confidence:.0%} conf'}
+        return {'signal': 'HOLD', 'reason': f'conf {confidence:.0%} < threshold'}
+    except Exception as e:
+        return {'signal': 'HOLD', 'reason': f'Error: {e}'}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# GPT: ChatGPT signal functions (S35-S48)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _sig_gpt_pure_trend(symbol: str) -> dict:
+    """S36: EMA9/21 crossover only on 1H. No other filters."""
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '1h', 30)
+    if df is None or len(df) < 25:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    closes = df['close'].reset_index(drop=True)
+    ema9   = closes.ewm(span=9,  adjust=False).mean()
+    ema21  = closes.ewm(span=21, adjust=False).mean()
+    if ema9.iloc[-2] <= ema21.iloc[-2] and ema9.iloc[-1] > ema21.iloc[-1]:
+        return {'signal': 'BUY',  'confidence': 0.70, 'reason': 'EMA9 crossed above EMA21 on 1H'}
+    elif ema9.iloc[-2] >= ema21.iloc[-2] and ema9.iloc[-1] < ema21.iloc[-1]:
+        return {'signal': 'SELL', 'confidence': 0.70, 'reason': 'EMA9 crossed below EMA21 on 1H'}
+    return {'signal': 'HOLD', 'confidence': 0.0}
+
+
+def _sig_gpt_mean_reversion(symbol: str) -> dict:
+    """S37: RSI extremes only in ranging market (ADX < 20)."""
+    adx = _regime_cache.get('adx', 0.0)
+    if adx > 20:
+        return {'signal': 'HOLD', 'reason': f'ADX {adx:.1f} trending — mean reversion blocked'}
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 30)
+    if df is None or len(df) < 20:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    rsi = float(ta.rsi(df['close'], length=14).iloc[-1])
+    if pd.isna(rsi):
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    if rsi < 25:
+        return {'signal': 'BUY',  'confidence': 0.72, 'reason': f'RSI {rsi:.1f} severely oversold'}
+    elif rsi > 75:
+        return {'signal': 'SELL', 'confidence': 0.72, 'reason': f'RSI {rsi:.1f} severely overbought'}
+    return {'signal': 'HOLD', 'confidence': 0.0}
+
+
+def _sig_gpt_pure_breakout(symbol: str) -> dict:
+    """S38: Daily high/low breakout with volume confirmation."""
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 400)
+    if df is None or len(df) < 300:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    current_close = float(df['close'].iloc[-1])
+    vol_ma        = df['volume'].rolling(20).mean().iloc[-1]
+    vol_spike     = float(df['volume'].iloc[-1]) > float(vol_ma) * 2.0
+    prev_day      = df.iloc[-288:-1]
+    daily_high    = float(prev_day['high'].max())
+    daily_low     = float(prev_day['low'].min())
+    if current_close > daily_high and vol_spike:
+        return {'signal': 'BUY',  'confidence': 0.73, 'reason': f'Break above daily high {daily_high:.0f}'}
+    elif current_close < daily_low and vol_spike:
+        return {'signal': 'SELL', 'confidence': 0.73, 'reason': f'Break below daily low {daily_low:.0f}'}
+    return {'signal': 'HOLD', 'confidence': 0.0}
+
+
+def _sig_gpt_vol_squeeze(symbol: str) -> dict:
+    """S39: BB width compression then breakout."""
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 4320)
+    if df is None or len(df) < 100:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    closes        = df['close'].reset_index(drop=True)
+    rolling_std   = closes.rolling(20).std()
+    rolling_mean  = closes.rolling(20).mean()
+    bb_width      = (4 * rolling_std) / (rolling_mean + 1e-8)
+    current_width = float(bb_width.iloc[-1])
+    percentile    = float((bb_width <= current_width).mean() * 100)
+    if percentile > 20:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': f'BB width {percentile:.0f}th pct not compressed'}
+    ema9_1h  = _regime_cache.get('ema9_1h',  {}).get(symbol)
+    ema21_1h = _regime_cache.get('ema21_1h', {}).get(symbol)
+    if ema9_1h and ema21_1h:
+        if ema9_1h > ema21_1h:
+            return {'signal': 'BUY',  'confidence': 0.68, 'reason': f'BB squeeze {percentile:.0f}th pct + 1H bull'}
+        elif ema9_1h < ema21_1h:
+            return {'signal': 'SELL', 'confidence': 0.68, 'reason': f'BB squeeze {percentile:.0f}th pct + 1H bear'}
+    return {'signal': 'HOLD', 'confidence': 0.0}
+
+
+def _sig_cc_maker_ml(symbol: str) -> dict:
+    """S30/S40 signal fallback — maker order logic is in _tick_strategy."""
+    result = _sig_ml_only(symbol, threshold=0.58)
+    if result['signal'] != 'HOLD':
+        result['order_type'] = 'limit'
+    return result
+
+
+def _sig_gpt_funding_contrarian(symbol: str) -> dict:
+    """S41: Funding rate Z-score ±1.5 mean reversion."""
+    try:
+        csv_path = os.path.join(BASE_DIR, 'data', 'oi_funding_history.csv')
+        if not os.path.exists(csv_path):
+            return {'signal': 'HOLD', 'reason': 'Funding CSV not found'}
+        df = pd.read_csv(csv_path).tail(8640)
+        if len(df) < 100:
+            return {'signal': 'HOLD', 'reason': 'Insufficient funding history'}
+        rate_col = next((c for c in ['funding_rate', 'fundingRate', 'funding'] if c in df.columns), None)
+        if rate_col is None:
+            return {'signal': 'HOLD', 'reason': 'Funding rate column not found in CSV'}
+        rates  = df[rate_col].astype(float)
+        mean   = rates.mean()
+        std    = rates.std()
+        if std < 1e-10:
+            return {'signal': 'HOLD', 'reason': 'Funding rate variance too low'}
+        zscore = float((rates.iloc[-1] - mean) / std)
+        if zscore < -1.5:
+            return {'signal': 'BUY',  'confidence': 0.70, 'reason': f'funding_zscore={zscore:.2f} shorts crowded'}
+        elif zscore > 1.5:
+            return {'signal': 'SELL', 'confidence': 0.70, 'reason': f'funding_zscore={zscore:.2f} longs crowded'}
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    except Exception as e:
+        return {'signal': 'HOLD', 'reason': f'Funding data error: {e}'}
+
+
+def _sig_gpt_funding_momentum(symbol: str) -> dict:
+    """S42: Funding zscore + MACD momentum must agree."""
+    try:
+        csv_path = os.path.join(BASE_DIR, 'data', 'oi_funding_history.csv')
+        if not os.path.exists(csv_path):
+            return {'signal': 'HOLD', 'reason': 'Funding CSV not found'}
+        df = pd.read_csv(csv_path).tail(8640)
+        if len(df) < 100:
+            return {'signal': 'HOLD', 'reason': 'Insufficient funding history'}
+        rate_col = next((c for c in ['funding_rate', 'fundingRate', 'funding'] if c in df.columns), None)
+        if rate_col is None:
+            return {'signal': 'HOLD', 'reason': 'Funding rate column not found'}
+        rates  = df[rate_col].astype(float)
+        zscore = float((rates.iloc[-1] - rates.mean()) / (rates.std() + 1e-10))
+        from app.fetcher import get_candles
+        df5m = get_candles(symbol, '5m', 40)
+        if df5m is None or len(df5m) < 30:
+            return {'signal': 'HOLD', 'confidence': 0.0}
+        macd_df = ta.macd(df5m['close'], fast=12, slow=26, signal=9)
+        macd_h  = float(macd_df['MACDh_12_26_9'].iloc[-1])
+        if pd.isna(macd_h):
+            return {'signal': 'HOLD', 'confidence': 0.0}
+        if zscore < -1.0 and macd_h > 0:
+            return {'signal': 'BUY',  'confidence': 0.71, 'reason': f'funding_z={zscore:.2f} + MACD up'}
+        elif zscore > 1.0 and macd_h < 0:
+            return {'signal': 'SELL', 'confidence': 0.71, 'reason': f'funding_z={zscore:.2f} + MACD down'}
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    except Exception as e:
+        return {'signal': 'HOLD', 'reason': f'Error: {e}'}
+
+
+def _sig_gpt_lightgbm(symbol: str) -> dict:
+    """S43: LightGBM with same features as S8."""
+    model_path = os.path.join(BASE_DIR, 'data', 'lgbm_model.pkl')
+    if not os.path.exists(model_path):
+        return {'signal': 'HOLD', 'reason': 'LightGBM model not trained yet — run scripts/retrain_lgbm.py'}
+    try:
+        bundle    = joblib.load(model_path)
+        model     = bundle['model']
+        feat_cols = bundle['features']
+        from app.fetcher import get_candles
+        from app.ml_model import _build_features
+        df = get_candles(symbol, '5m', 300)
+        if df is None or len(df) < 50:
+            return {'signal': 'HOLD', 'reason': 'Failed to fetch candles'}
+        df      = _build_features(df, symbol)
+        last    = df.iloc[-1]
+        missing = [f for f in feat_cols if pd.isna(last.get(f, float('nan')))]
+        if missing:
+            return {'signal': 'HOLD', 'reason': f'Features warming up: {missing[:3]}'}
+        X          = last[feat_cols].values.reshape(1, -1)
+        proba      = model.predict_proba(X)[0]
+        pred_cls   = int(model.predict(X)[0])
+        label_map  = bundle.get('label_map', {'SELL': 0, 'HOLD': 1, 'BUY': 2})
+        inv_map    = {v: k for k, v in label_map.items()}
+        raw_signal = inv_map.get(pred_cls, 'HOLD')
+        confidence = float(proba[pred_cls])
+        if confidence < 0.58:
+            return {'signal': 'HOLD', 'confidence': confidence}
+        return {'signal': raw_signal, 'confidence': confidence}
+    except Exception as e:
+        return {'signal': 'HOLD', 'reason': f'LightGBM error: {e}'}
+
+
+def _sig_gpt_trend_regime_ml(symbol: str) -> dict:
+    """S44: S8 only when ADX > 25 AND trend regime strong."""
+    adx = _regime_cache.get('adx', 0.0)
+    if adx < 25:
+        return {'signal': 'HOLD', 'reason': f'ADX {adx:.1f} not trending'}
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 60)
+    if df is None or len(df) < 30:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    closes      = df['close'].reset_index(drop=True)
+    ema20       = float(closes.ewm(span=20, adjust=False).mean().iloc[-1])
+    ema50       = float(closes.ewm(span=50, adjust=False).mean().iloc[-1])
+    trend_regime = abs(ema20 - ema50) / (float(closes.iloc[-1]) + 1e-8)
+    if trend_regime < 0.002:
+        return {'signal': 'HOLD', 'reason': 'Trend regime not strong enough'}
+    return _sig_ml_only(symbol, threshold=0.58)
+
+
+def _sig_gpt_range_regime_ml(symbol: str) -> dict:
+    """S45: S8 only when ADX < 20 (ranging market)."""
+    adx = _regime_cache.get('adx', 0.0)
+    if adx > 20:
+        return {'signal': 'HOLD', 'reason': f'ADX {adx:.1f} trending — range ML blocked'}
+    return _sig_ml_only(symbol, threshold=0.58)
+
+
+def _sig_gpt_long_only_ml(symbol: str) -> dict:
+    """S46: S8 BUY signals only. Never SELL."""
+    result = _sig_ml_only(symbol, threshold=0.58)
+    if result['signal'] == 'SELL':
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': 'Long only — SELL blocked'}
+    return result
+
+
+def _sig_gpt_short_only_ml(symbol: str) -> dict:
+    """S47: S8 SELL signals only. Never BUY."""
+    result = _sig_ml_only(symbol, threshold=0.58)
+    if result['signal'] == 'BUY':
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': 'Short only — BUY blocked'}
+    return result
+
+
+def _sig_gpt_high_confidence_ml(symbol: str) -> dict:
+    """S48: S8 at 70% threshold. Top 10% confidence predictions only."""
+    return _sig_ml_only(symbol, threshold=0.70)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# GEM: Gemini signal functions (S49-S53)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _sig_gem_macro_sniper(symbol: str) -> dict:
+    """S50: 5m ML filtered by 1H EMA200 macro context."""
+    from app.fetcher import get_candles
+    df1h = get_candles(symbol, '1h', 210)
+    if df1h is None or len(df1h) < 200:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    closes_1h   = df1h['close'].reset_index(drop=True)
+    ema200_1h   = float(closes_1h.ewm(span=200, adjust=False).mean().iloc[-1])
+    ema200_dist = (float(closes_1h.iloc[-1]) - ema200_1h) / (ema200_1h + 1e-8)
+    base = _sig_ml_only(symbol, threshold=0.58)
+    if base['signal'] == 'HOLD':
+        return base
+    if base['signal'] == 'BUY'  and ema200_dist < -0.02:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': f'BUY blocked: {ema200_dist*100:.1f}% below 1H EMA200'}
+    if base['signal'] == 'SELL' and ema200_dist > 0.02:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': f'SELL blocked: {ema200_dist*100:.1f}% above 1H EMA200'}
+    return base
+
+
+def _sig_gem_1h_model(symbol: str) -> dict:
+    """S51: 1H model trained from scratch on 1H candles."""
+    model_path = os.path.join(BASE_DIR, 'data', 'ml_model_1h.pkl')
+    if not os.path.exists(model_path):
+        return {'signal': 'HOLD', 'reason': '1H model not trained yet — run scripts/retrain_1h.py'}
+    try:
+        bundle    = joblib.load(model_path)
+        model     = bundle['model']
+        feat_cols = bundle['features']
+        from app.fetcher import get_candles
+        df = get_candles(symbol, '1h', 250)
+        if df is None or len(df) < 220:
+            return {'signal': 'HOLD', 'confidence': 0.0}
+        closes     = df['close'].reset_index(drop=True)
+        times      = df['time']
+        ema20_dist  = (closes - closes.ewm(span=20).mean()) / closes
+        ema50_dist  = (closes - closes.ewm(span=50).mean()) / closes
+        ema200_dist = (closes - closes.ewm(span=200).mean()) / closes
+        session     = times.dt.hour.apply(lambda h: 0 if h < 8 else (1 if h < 16 else 2))
+        features = [
+            float(ema20_dist.iloc[-1]),
+            float(ema50_dist.iloc[-1]),
+            float(ema200_dist.iloc[-1]),
+            float(session.iloc[-1])
+        ]
+        proba      = model.predict_proba([features])[0]
+        confidence = float(max(proba))
+        pred_cls   = int(model.predict([features])[0])
+        if confidence < 0.55:
+            return {'signal': 'HOLD', 'confidence': confidence}
+        label_map = bundle.get('label_map', {0: 'SELL', 1: 'HOLD', 2: 'BUY'})
+        return {'signal': label_map.get(pred_cls, 'HOLD'), 'confidence': confidence}
+    except Exception as e:
+        return {'signal': 'HOLD', 'reason': f'1H model error: {e}'}
+
+
+def _sig_gem_funding_zscore(symbol: str) -> dict:
+    """S52: Funding rate Z-score ±1.5 mean reversion. Rolling 30-day."""
+    try:
+        csv_path = os.path.join(BASE_DIR, 'data', 'oi_funding_history.csv')
+        if not os.path.exists(csv_path):
+            return {'signal': 'HOLD', 'reason': 'Funding CSV not found'}
+        df = pd.read_csv(csv_path).tail(8640)
+        if len(df) < 100:
+            return {'signal': 'HOLD', 'reason': 'Insufficient funding data'}
+        rate_col = next((c for c in ['funding_rate', 'fundingRate', 'funding'] if c in df.columns), None)
+        if rate_col is None:
+            return {'signal': 'HOLD', 'reason': 'Funding rate column not found'}
+        rates  = df[rate_col].astype(float)
+        zscore = float((rates.iloc[-1] - rates.mean()) / (rates.std() + 1e-10))
+        if zscore < -1.5:
+            return {'signal': 'BUY',  'confidence': 0.70, 'reason': f'funding_zscore={zscore:.2f}'}
+        elif zscore > 1.5:
+            return {'signal': 'SELL', 'confidence': 0.70, 'reason': f'funding_zscore={zscore:.2f}'}
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    except Exception as e:
+        return {'signal': 'HOLD', 'reason': f'Funding error: {e}'}
+
+
+def _sig_gem_tail_risk_guardian(symbol: str) -> dict:
+    """S53: S8 with position size reduced when volatility Z-score > 2.5."""
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 110)
+    vol_zscore = 1.0
+    if df is not None and len(df) >= 110:
+        returns    = df['close'].pct_change()
+        vol_20     = float(returns.rolling(20).std().iloc[-1])
+        vol_100    = float(returns.rolling(100).std().iloc[-1])
+        vol_zscore = vol_20 / (vol_100 + 1e-8)
+    base = _sig_ml_only(symbol, threshold=0.58)
+    if vol_zscore > 2.5 and base['signal'] != 'HOLD':
+        base['max_notional_override'] = 1000
+        base['reason'] = f'vol_zscore={vol_zscore:.2f} high — size reduced to 1x'
+    return base
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# OP: Opus synthesis signal functions (S54-S58)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _sig_op_confidence_sweep(symbol: str) -> dict:
+    """S54: S8 at 65% threshold. Simple selective filter."""
+    return _sig_ml_only(symbol, threshold=0.65)
+
+
+def _sig_op_vwap_volume(symbol: str) -> dict:
+    """S55: VWAP crossover + volume > 1.5x average. No ML."""
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 300)
+    if df is None or len(df) < 50:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    df = df.copy()
+    typical_price     = (df['high'] + df['low'] + df['close']) / 3
+    cumulative_tp_vol = (typical_price * df['volume']).cumsum()
+    cumulative_vol    = df['volume'].cumsum()
+    vwap              = cumulative_tp_vol / (cumulative_vol + 1e-8)
+    current_close  = float(df['close'].iloc[-1])
+    prev_close     = float(df['close'].iloc[-2])
+    vwap_current   = float(vwap.iloc[-1])
+    vwap_prev      = float(vwap.iloc[-2])
+    vol_ma         = df['volume'].rolling(20).mean().iloc[-1]
+    vol_ratio      = float(df['volume'].iloc[-1]) / (float(vol_ma) + 1e-8)
+    crossed_above  = prev_close <= vwap_prev and current_close > vwap_current
+    crossed_below  = prev_close >= vwap_prev and current_close < vwap_current
+    if crossed_above and vol_ratio > 1.5:
+        return {'signal': 'BUY',  'confidence': 0.72, 'reason': f'VWAP cross up vol_ratio={vol_ratio:.2f}'}
+    elif crossed_below and vol_ratio > 1.5:
+        return {'signal': 'SELL', 'confidence': 0.72, 'reason': f'VWAP cross down vol_ratio={vol_ratio:.2f}'}
+    return {'signal': 'HOLD', 'confidence': 0.0}
+
+
+def _sig_op_mtf_confirmation(symbol: str) -> dict:
+    """S56: 5m ML signal must agree with 1H trend direction."""
+    base = _sig_ml_only(symbol, threshold=0.58)
+    if base['signal'] == 'HOLD':
+        return base
+    ema9_1h  = _regime_cache.get('ema9_1h',  {}).get(symbol)
+    ema21_1h = _regime_cache.get('ema21_1h', {}).get(symbol)
+    if ema9_1h is None or ema21_1h is None:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': '1H trend not ready'}
+    bull_1h = ema9_1h > ema21_1h
+    bear_1h = ema9_1h < ema21_1h
+    if base['signal'] == 'BUY'  and not bull_1h:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': '5m BUY conflicts with 1H bearish'}
+    if base['signal'] == 'SELL' and not bear_1h:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': '5m SELL conflicts with 1H bullish'}
+    return base
+
+
+def _sig_op_momentum_continuation(symbol: str) -> dict:
+    """S57: Enter after BTC moves 1% in last 1H. Pure momentum."""
+    from app.fetcher import get_candles
+    df1h = get_candles(symbol, '1h', 5)
+    if df1h is None or len(df1h) < 3:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    close_now  = float(df1h['close'].iloc[-1])
+    close_prev = float(df1h['close'].iloc[-2])
+    return_1h  = (close_now - close_prev) / (close_prev + 1e-8)
+    if return_1h > 0.01:
+        return {'signal': 'BUY',  'confidence': 0.68, 'reason': f'1H return={return_1h*100:.1f}% momentum'}
+    elif return_1h < -0.01:
+        return {'signal': 'SELL', 'confidence': 0.68, 'reason': f'1H return={return_1h*100:.1f}% momentum'}
+    return {'signal': 'HOLD', 'confidence': 0.0}
+
+
+def _sig_op_vol_compression(symbol: str) -> dict:
+    """S58: BB width < 20th pct + volume expanding + 1H trend."""
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '5m', 4320)
+    if df is None or len(df) < 100:
+        return {'signal': 'HOLD', 'confidence': 0.0}
+    closes        = df['close'].reset_index(drop=True)
+    volumes       = df['volume'].reset_index(drop=True)
+    rolling_std   = closes.rolling(20).std()
+    rolling_mean  = closes.rolling(20).mean()
+    bb_width      = (4 * rolling_std) / (rolling_mean + 1e-8)
+    current_width = float(bb_width.iloc[-1])
+    percentile    = float((bb_width <= current_width).mean() * 100)
+    if percentile > 20:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': f'BB width {percentile:.0f}th pct not compressed'}
+    vol_ma        = volumes.rolling(20).mean().iloc[-1]
+    vol_expanding = float(volumes.iloc[-1]) > float(vol_ma) * 1.3
+    if not vol_expanding:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': 'Volume not expanding'}
+    ema9_1h  = _regime_cache.get('ema9_1h',  {}).get(symbol)
+    ema21_1h = _regime_cache.get('ema21_1h', {}).get(symbol)
+    if ema9_1h and ema21_1h:
+        if ema9_1h > ema21_1h:
+            return {'signal': 'BUY',  'confidence': 0.70, 'reason': f'BB squeeze {percentile:.0f}th pct + vol expanding + 1H bull'}
+        elif ema9_1h < ema21_1h:
+            return {'signal': 'SELL', 'confidence': 0.70, 'reason': f'BB squeeze {percentile:.0f}th pct + vol expanding + 1H bear'}
+    return {'signal': 'HOLD', 'confidence': 0.0}
+
+
 # ── Signal dispatcher ─────────────────────────────────────────────────────────
 
 def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str = 'Neutral') -> dict:
@@ -1581,6 +2260,42 @@ def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str
         if strategy_id == 26:       return _sig_ml_only(symbol, threshold=0.65)
         if strategy_id == 27:       return _sig_ml_on_tf(symbol, '1h',  250, 0.58)
         if strategy_id == 28:       return _sig_ml_on_tf(symbol, '4h',  250, 0.58)
+        # ═══ CC: Claude recommendations ═══
+        if strategy_id == 29:  return _sig_rules_baseline(symbol)
+        # S30 handled in _tick_strategy (maker orders)
+        if strategy_id == 30:  return _sig_cc_maker_ml(symbol)
+        if strategy_id == 31:  return _sig_ml_adx_filter(symbol)
+        if strategy_id == 32:  return _sig_ml_session_filter(symbol)
+        if strategy_id == 33:  return _sig_ml_custom(symbol, 'ml_model_s33.pkl')
+        if strategy_id == 34:  return _sig_ml_custom(symbol, 'ml_model_s34.pkl')
+        # ═══ GPT: ChatGPT recommendations ═══
+        if strategy_id == 35:  return _sig_rules_baseline(symbol)
+        if strategy_id == 36:  return _sig_gpt_pure_trend(symbol)
+        if strategy_id == 37:  return _sig_gpt_mean_reversion(symbol)
+        if strategy_id == 38:  return _sig_gpt_pure_breakout(symbol)
+        if strategy_id == 39:  return _sig_gpt_vol_squeeze(symbol)
+        # S40 handled in _tick_strategy (maker orders)
+        if strategy_id == 40:  return _sig_cc_maker_ml(symbol)
+        if strategy_id == 41:  return _sig_gpt_funding_contrarian(symbol)
+        if strategy_id == 42:  return _sig_gpt_funding_momentum(symbol)
+        if strategy_id == 43:  return _sig_gpt_lightgbm(symbol)
+        if strategy_id == 44:  return _sig_gpt_trend_regime_ml(symbol)
+        if strategy_id == 45:  return _sig_gpt_range_regime_ml(symbol)
+        if strategy_id == 46:  return _sig_gpt_long_only_ml(symbol)
+        if strategy_id == 47:  return _sig_gpt_short_only_ml(symbol)
+        if strategy_id == 48:  return _sig_gpt_high_confidence_ml(symbol)
+        # ═══ GEM: Gemini recommendations ═══
+        if strategy_id == 49:  return _sig_rules_baseline(symbol)
+        if strategy_id == 50:  return _sig_gem_macro_sniper(symbol)
+        if strategy_id == 51:  return _sig_gem_1h_model(symbol)
+        if strategy_id == 52:  return _sig_gem_funding_zscore(symbol)
+        if strategy_id == 53:  return _sig_gem_tail_risk_guardian(symbol)
+        # ═══ OP: Opus synthesis ═══
+        if strategy_id == 54:  return _sig_op_confidence_sweep(symbol)
+        if strategy_id == 55:  return _sig_op_vwap_volume(symbol)
+        if strategy_id == 56:  return _sig_op_mtf_confirmation(symbol)
+        if strategy_id == 57:  return _sig_op_momentum_continuation(symbol)
+        if strategy_id == 58:  return _sig_op_vol_compression(symbol)
     except Exception as e:
         return {'signal': 'HOLD', 'reason': f'Error: {e}'}
     return {'signal': 'HOLD', 'reason': 'Unknown strategy'}
@@ -1943,7 +2658,6 @@ def set_global_drawdown_threshold(threshold: float) -> dict:
 def _check_volatile_market(vp_settings: dict):
     """Detect BTC >3% move in 15min. Always logs. Pauses entries only when toggle is ON."""
     global _volatile_pause_until
-    from datetime import timedelta
     if _volatile_pause_until and datetime.now() < _volatile_pause_until:
         return  # already inside a pause window
     try:
@@ -2065,6 +2779,34 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
                     _run_dca_tick(s, symbol, current_price)
                 continue
 
+            # S30 CC: Maker Orders / S40 GPT: Maker ML
+            if strategy_id in (30, 40):
+                if not drawdown_blocked:
+                    if symbol not in s.get('positions', {}):
+                        current_atr_mk = compute_atr(symbol)
+                        filled = _check_and_fill_maker_order(s, symbol, current_price, current_atr_mk)
+                        if not filled:
+                            pending = s.get('pending_maker_order', {})
+                            if symbol not in pending:
+                                ml_sig = _sig_ml_only(symbol, threshold=0.58)
+                                if ml_sig['signal'] in ('BUY', 'SELL'):
+                                    direction = ml_sig['signal']
+                                    notional  = min(s['balance'] * 3, MAX_NOTIONAL[strategy_id])
+                                    spread    = current_price * SPREAD_RATE
+                                    limit_px  = (current_price - spread if direction == 'BUY'
+                                                 else current_price + spread)
+                                    expires   = datetime.now(timezone.utc) + timedelta(minutes=MAKER_WAIT_MINS)
+                                    if 'pending_maker_order' not in s:
+                                        s['pending_maker_order'] = {}
+                                    s['pending_maker_order'][symbol] = {
+                                        'direction':   direction,
+                                        'limit_price': round(limit_px, 2),
+                                        'notional':    notional,
+                                        'expires_at':  expires.isoformat(),
+                                    }
+                                    print(f"[Maker S{strategy_id}] Pending {direction} limit={limit_px:.2f}")
+                continue
+
             max_hours = s_def['max_hours']
             max_mins  = s_def['max_mins']
 
@@ -2125,7 +2867,8 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
                             print(f'[Aggressive/{symbol}] Size reduced 50% — 1H ATR ratio={atr_ratio:.2f}')
                     _open_position(s, symbol, symbol, sig['signal'], current_price,
                                    atr, sig.get('reason', ''), strategy_id,
-                                   fixed_tp=sig.get('tp_price'), size_mult=size_mult)
+                                   fixed_tp=sig.get('tp_price'), size_mult=size_mult,
+                                   max_notional_override=sig.get('max_notional_override'))
 
             state[sid] = s
 

@@ -13,6 +13,7 @@ import os
 import sys
 import json
 import logging
+import argparse
 import time as _time
 import requests as _requests
 from datetime import datetime, timezone, timedelta
@@ -338,6 +339,208 @@ def train_and_save(df: pd.DataFrame) -> dict:
     }
 
 
+# ── P2a additions ─────────────────────────────────────────────────────────────
+
+def create_labels_terminal(df: pd.DataFrame, horizon: int = 6, threshold: float = 0.005) -> pd.DataFrame:
+    """Terminal-return label: compare price at t+horizon vs t. Fixes spike bias."""
+    df = df.copy()
+    df['future_return'] = df['close'].shift(-horizon) / df['close'] - 1
+    df['label'] = 'HOLD'
+    df.loc[df['future_return'] >= threshold,  'label'] = 'BUY'
+    df.loc[df['future_return'] <= -threshold, 'label'] = 'SELL'
+    df = df.iloc[:-horizon].reset_index(drop=True)
+    dist = df['label'].value_counts().to_dict()
+    log.info(f"Terminal-return labels (horizon={horizon}, threshold={threshold*100:.1f}%): {dist}")
+    return df
+
+
+FEATURE_COLS_P2A = [
+    'rsi', 'vol_ratio', 'price_chg', 'price_chg_3',
+    'ema20_dist', 'ema50_dist', 'ema200_1h_dist',
+    'macd_hist_norm', 'return_1h',
+    'atr_ratio', 'vol_spike',
+    'daily_high_dist', 'daily_low_dist', 'breakout_flag',
+    'vwap_dist', 'rsi_divergence',
+    'hour', 'session',
+]
+
+LABEL_MAP_P2A = {'SELL': 0, 'HOLD': 1, 'BUY': 2}
+INV_LABEL_P2A = {v: k for k, v in LABEL_MAP_P2A.items()}
+
+
+def engineer_features_p2a(df_5m: pd.DataFrame, df_1h: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Build 18 P2a features from 5m (and optional 1H) candles."""
+    import pandas_ta as ta_lib
+    df = df_5m.copy()
+
+    # Base: rsi, vol_ratio, price_chg, price_chg_3 (shared with original)
+    df['rsi']        = ta_lib.rsi(df['close'], length=14)
+    df['vol_ma']     = df['volume'].rolling(20, min_periods=1).mean()
+    df['vol_ratio']  = (df['volume'] / df['vol_ma'].replace(0, np.nan)).fillna(1.0)
+    df['price_chg']  = (df['close'] - df['open']) / df['open']
+    df['price_chg_3']= df['close'].pct_change(3)
+
+    # Normalised EMA distances (removes raw price level from features)
+    ema20  = ta_lib.ema(df['close'], length=20)
+    ema50  = ta_lib.ema(df['close'], length=50)
+    df['ema20_dist'] = (df['close'] - ema20) / df['close']
+    df['ema50_dist'] = (df['close'] - ema50) / df['close']
+
+    # 1H EMA200 distance (macro context)
+    if df_1h is not None and len(df_1h) >= 210:
+        ema200_1h = ta_lib.ema(df_1h['close'], length=200)
+        ema200_last = float(ema200_1h.iloc[-1]) if pd.notna(ema200_1h.iloc[-1]) else None
+        if ema200_last:
+            df['ema200_1h_dist'] = (df['close'] - ema200_last) / df['close']
+        else:
+            df['ema200_1h_dist'] = 0.0
+    else:
+        # Approximate from 5m data (300 candles ≈ 25H)
+        ema200_5m = ta_lib.ema(df['close'], length=200)
+        df['ema200_1h_dist'] = (df['close'] - ema200_5m) / df['close']
+
+    # Normalised MACD histogram
+    macd = ta_lib.macd(df['close'], fast=12, slow=26, signal=9)
+    df['macd_hist_norm'] = macd['MACDh_12_26_9'] / (df['close'] + 1e-8)
+
+    # 1H return (12 × 5m candles)
+    df['return_1h'] = df['close'].pct_change(12)
+
+    # ATR ratio
+    atr = ta_lib.atr(df['high'], df['low'], df['close'], length=14)
+    df['atr_ratio'] = atr / (df['close'] + 1e-8)
+
+    # Volume spike flag
+    df['vol_spike'] = (df['vol_ratio'] > 2.0).astype(int)
+
+    # Daily high/low distance (using 288 × 5m = 24H)
+    df['daily_high']      = df['high'].rolling(288, min_periods=12).max()
+    df['daily_low']       = df['low'].rolling(288, min_periods=12).min()
+    df['daily_high_dist'] = (df['daily_high'] - df['close']) / (df['close'] + 1e-8)
+    df['daily_low_dist']  = (df['close'] - df['daily_low'])  / (df['close'] + 1e-8)
+    df['breakout_flag']   = (
+        (df['close'] > df['daily_high'].shift(1)) | (df['close'] < df['daily_low'].shift(1))
+    ).astype(int)
+
+    # VWAP distance (session VWAP — reset approximation using rolling window)
+    typical_price     = (df['high'] + df['low'] + df['close']) / 3
+    cum_tp_vol        = (typical_price * df['volume']).rolling(288, min_periods=1).sum()
+    cum_vol           = df['volume'].rolling(288, min_periods=1).sum()
+    vwap              = cum_tp_vol / (cum_vol + 1e-8)
+    df['vwap_dist']   = (df['close'] - vwap) / (df['close'] + 1e-8)
+
+    # RSI divergence (rate of change over 6 bars)
+    df['rsi_divergence'] = df['rsi'].diff(6) / 6
+
+    # Time features
+    df['hour']    = df['time'].dt.hour
+    df['session'] = df['hour'].apply(lambda h: 0 if h < 8 else (1 if h < 16 else 2))
+
+    # Drop temp columns
+    df.drop(columns=['vol_ma', 'daily_high', 'daily_low'], inplace=True, errors='ignore')
+
+    return df
+
+
+def _train_and_save_variant(
+    df: pd.DataFrame,
+    feature_cols: list,
+    save_path: str,
+    build_fn: str = 'original',
+    model_label: str = 'variant',
+) -> dict:
+    """Train XGBoost on a custom feature set and save with metadata."""
+    from sklearn.metrics import accuracy_score
+    label_map = LABEL_MAP_P2A
+    inv_label = INV_LABEL_P2A
+    df_clean  = df.dropna(subset=feature_cols + ['label']).copy()
+    log.info(f"[{model_label}] Clean rows: {len(df_clean)}")
+    if len(df_clean) < MIN_SAMPLES:
+        msg = f"[{model_label}] Only {len(df_clean)} clean samples — need {MIN_SAMPLES}."
+        log.warning(msg)
+        return {'error': msg}
+    X = df_clean[feature_cols].values
+    y = df_clean['label'].map(label_map).values
+    split_idx = int(len(X) * 0.75)
+    X_train, X_test = X[:split_idx], X[split_idx:]
+    y_train, y_test = y[:split_idx], y[split_idx:]
+    counts  = Counter(y_train)
+    total   = len(y_train)
+    weights = np.array([total / (len(counts) * counts[yi]) for yi in y_train])
+    try:
+        from xgboost import XGBClassifier
+        model = XGBClassifier(
+            n_estimators=300, max_depth=5, learning_rate=0.05,
+            subsample=0.8, colsample_bytree=0.8,
+            eval_metric='mlogloss', random_state=42, verbosity=0,
+        )
+        model_name = 'XGBoost'
+    except ImportError:
+        from sklearn.ensemble import RandomForestClassifier
+        model = RandomForestClassifier(n_estimators=300, max_depth=8, random_state=42, n_jobs=-1)
+        model_name = 'RandomForest'
+    log.info(f"[{model_label}] Training {model_name} on {len(X_train)} samples…")
+    model.fit(X_train, y_train, sample_weight=weights)
+    y_pred = model.predict(X_test)
+    acc    = float(accuracy_score(y_test, y_pred))
+    log.info(f"[{model_label}] Test accuracy: {acc:.4f}")
+    label_dist = df_clean['label'].value_counts().to_dict()
+    bundle = {
+        'model':      model,
+        'features':   feature_cols,
+        'label_map':  label_map,
+        'inv_label':  inv_label,
+        'model_name': model_name,
+        'accuracy':   round(acc, 4),
+        'n_samples':  len(X_train),
+        'label_dist': {str(k): int(v) for k, v in label_dist.items()},
+        'trained_at': datetime.now(timezone.utc).isoformat(),
+        'build_fn':   build_fn,
+    }
+    joblib.dump(bundle, save_path)
+    log.info(f"[{model_label}] Model saved → {save_path}")
+    return {'model_name': model_name, 'accuracy': round(acc, 4), 'n_train': len(X_train)}
+
+
+def retrain_s33():
+    """S33: Terminal-return label + original 15 features. Isolates label change."""
+    log.info("=" * 60)
+    log.info("S33: Label Fix (terminal-return, original 15 features)")
+    log.info("=" * 60)
+    df = fetch_and_accumulate()
+    df = engineer_features(df)
+    df = create_labels_terminal(df, horizon=LABEL_HORIZON, threshold=LABEL_THRESHOLD)
+    save_path = os.path.join(DATA_DIR, 'ml_model_s33.pkl')
+    metrics = _train_and_save_variant(df, FEATURE_COLS, save_path, build_fn='original', model_label='S33')
+    log_run({**metrics, 'variant': 's33'})
+    if 'error' in metrics:
+        log.error(f"S33 FAILED: {metrics['error']}")
+        sys.exit(1)
+    log.info(f"S33 complete — accuracy={metrics.get('accuracy')}")
+
+
+def retrain_s34():
+    """S34: Terminal-return label + 18 P2a features. Full P2a improvement."""
+    log.info("=" * 60)
+    log.info("S34: Full P2a (terminal-return label + 18 new features)")
+    log.info("=" * 60)
+    df = fetch_and_accumulate()
+    try:
+        df_1h = get_candles(SYMBOL, '1h', 250)
+    except Exception:
+        df_1h = None
+        log.warning("S34: Could not fetch 1H candles — ema200_1h_dist will use 5m proxy")
+    df = engineer_features_p2a(df, df_1h)
+    df = create_labels_terminal(df, horizon=LABEL_HORIZON, threshold=LABEL_THRESHOLD)
+    save_path = os.path.join(DATA_DIR, 'ml_model_s34.pkl')
+    metrics = _train_and_save_variant(df, FEATURE_COLS_P2A, save_path, build_fn='p2a', model_label='S34')
+    log_run({**metrics, 'variant': 's34'})
+    if 'error' in metrics:
+        log.error(f"S34 FAILED: {metrics['error']}")
+        sys.exit(1)
+    log.info(f"S34 complete — accuracy={metrics.get('accuracy')}")
+
+
 # ── Step 5: Persist log entry ──────────────────────────────────────────────────
 
 def log_run(metrics: dict):
@@ -357,6 +560,17 @@ def log_run(metrics: dict):
 # ── Main ───────────────────────────────────────────────────────────────────────
 
 def main():
+    parser = argparse.ArgumentParser(description='FlinkTrade ML retraining')
+    parser.add_argument('--s33', action='store_true', help='Train S33 (label fix, original features)')
+    parser.add_argument('--s34', action='store_true', help='Train S34 (label fix + P2a features)')
+    args = parser.parse_args()
+    if args.s33:
+        retrain_s33()
+        return
+    if args.s34:
+        retrain_s34()
+        return
+
     log.info("=" * 60)
     log.info("FlinkTrade ML Retraining")
     log.info("=" * 60)
