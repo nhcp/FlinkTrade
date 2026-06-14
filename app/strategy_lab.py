@@ -2070,17 +2070,34 @@ def _sig_gem_1h_model(symbol: str) -> dict:
         df = get_candles(symbol, '1h', 250)
         if df is None or len(df) < 220:
             return {'signal': 'HOLD', 'confidence': 0.0}
-        closes     = df['close'].reset_index(drop=True)
-        times      = df['time']
-        ema20_dist  = (closes - closes.ewm(span=20).mean()) / closes
-        ema50_dist  = (closes - closes.ewm(span=50).mean()) / closes
-        ema200_dist = (closes - closes.ewm(span=200).mean()) / closes
-        session     = times.dt.hour.apply(lambda h: 0 if h < 8 else (1 if h < 16 else 2))
+        closes  = df['close'].reset_index(drop=True)
+        highs   = df['high'].reset_index(drop=True)
+        lows    = df['low'].reset_index(drop=True)
+        volumes = df['volume'].reset_index(drop=True)
+        times   = df['time']
+        ema20_dist_1h  = (closes - closes.ewm(span=20).mean()) / closes
+        ema50_dist_1h  = (closes - closes.ewm(span=50).mean()) / closes
+        ema200_1h_dist = (closes - closes.ewm(span=200).mean()) / closes
+        session        = times.dt.hour.apply(lambda h: 0 if h < 8 else (1 if h < 16 else 2))
+        rsi_1h            = ta.rsi(closes, length=14)
+        macd_1h           = ta.macd(closes)
+        macd_hist_norm_1h = macd_1h['MACDh_12_26_9'] / (closes + 1e-8)
+        atr_1h            = ta.atr(highs, lows, closes, length=14)
+        atr_ratio_1h      = atr_1h / (closes + 1e-8)
+        vol_ma_1h         = volumes.rolling(20).mean()
+        vol_ratio_1h      = volumes / (vol_ma_1h + 1e-8)
+        return_4h         = closes.pct_change(4)
+        def _f(s): return float(s.iloc[-1]) if pd.notna(s.iloc[-1]) else 0.0
         features = [
-            float(ema20_dist.iloc[-1]),
-            float(ema50_dist.iloc[-1]),
-            float(ema200_dist.iloc[-1]),
-            float(session.iloc[-1])
+            float(ema20_dist_1h.iloc[-1]),
+            float(ema50_dist_1h.iloc[-1]),
+            float(ema200_1h_dist.iloc[-1]),
+            float(session.iloc[-1]),
+            _f(rsi_1h) if pd.notna(rsi_1h.iloc[-1]) else 50.0,
+            _f(macd_hist_norm_1h),
+            _f(atr_ratio_1h),
+            _f(vol_ratio_1h) if pd.notna(vol_ratio_1h.iloc[-1]) else 1.0,
+            _f(return_4h),
         ]
         proba      = model.predict_proba([features])[0]
         confidence = float(max(proba))

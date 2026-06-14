@@ -74,11 +74,11 @@ def main():
         log.error(f"Only {len(df_clean)} clean samples — need {MIN_SAMPLES}. Aborting.")
         sys.exit(1)
 
-    X = df_clean[FEATURE_COLS].values
+    X = df_clean[FEATURE_COLS]
     y = df_clean['label'].map(LABEL_MAP).values
 
     split_idx = int(len(X) * 0.75)
-    X_train, X_test = X[:split_idx], X[split_idx:]
+    X_train, X_test = X.iloc[:split_idx], X.iloc[split_idx:]
     y_train, y_test = y[:split_idx], y[split_idx:]
     log.info(f"Train: {len(X_train)} | Test: {len(X_test)}")
 
@@ -98,10 +98,10 @@ def main():
         objective='multiclass',
     )
     log.info('Training LightGBM…')
-    model.fit(X_train, y_train, sample_weight=weights)
+    model.fit(X_train.values, y_train, sample_weight=weights)
 
     from sklearn.metrics import accuracy_score
-    y_pred = model.predict(X_test)
+    y_pred = model.predict(X_test.values)
     acc    = float(accuracy_score(y_test, y_pred))
     log.info(f"Test accuracy: {acc:.4f}")
 

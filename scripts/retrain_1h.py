@@ -3,7 +3,8 @@
 retrain_1h.py — Train a model on 1H candles from scratch.
 Used by S51 GEM: 1H Retrained for proper 1H timeframe test.
 
-Features: ema20_dist, ema50_dist, ema200_dist, session (4 features)
+Features: ema20_dist_1h, ema50_dist_1h, ema200_1h_dist, session,
+          rsi_1h, macd_hist_norm_1h, atr_ratio_1h, vol_ratio_1h, return_4h (9 features)
 Label:    terminal-return on 1H (horizon=6 candles = 6H)
 
 Usage:
@@ -45,7 +46,10 @@ LABEL_THRESH  = 0.005   # 0.5%
 MIN_SAMPLES   = 200
 MIN_ACCURACY  = 0.45    # 1H harder to predict — lower bar
 
-FEATURE_COLS = ['ema20_dist', 'ema50_dist', 'ema200_dist', 'session']
+FEATURE_COLS = [
+    'ema20_dist_1h', 'ema50_dist_1h', 'ema200_1h_dist', 'session',
+    'rsi_1h', 'macd_hist_norm_1h', 'atr_ratio_1h', 'vol_ratio_1h', 'return_4h',
+]
 LABEL_MAP    = {'SELL': 0, 'HOLD': 1, 'BUY': 2}
 INV_LABEL    = {v: k for k, v in LABEL_MAP.items()}
 
@@ -62,14 +66,23 @@ def fetch_1h_candles(symbol: str, limit: int) -> pd.DataFrame:
 
 def engineer_1h_features(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    closes    = df['close']
-    ema20     = ta.ema(closes, length=20)
-    ema50     = ta.ema(closes, length=50)
-    ema200    = ta.ema(closes, length=200)
-    df['ema20_dist']  = (closes - ema20) / closes
-    df['ema50_dist']  = (closes - ema50) / closes
-    df['ema200_dist'] = (closes - ema200) / closes
-    df['session']     = df['time'].dt.hour.apply(lambda h: 0 if h < 8 else (1 if h < 16 else 2))
+    closes  = df['close']
+    highs   = df['high']
+    lows    = df['low']
+    volumes = df['volume']
+
+    df['ema20_dist_1h']  = (closes - ta.ema(closes, length=20))  / closes
+    df['ema50_dist_1h']  = (closes - ta.ema(closes, length=50))  / closes
+    df['ema200_1h_dist'] = (closes - ta.ema(closes, length=200)) / closes
+    df['session']        = df['time'].dt.hour.apply(lambda h: 0 if h < 8 else (1 if h < 16 else 2))
+
+    df['rsi_1h']            = ta.rsi(closes, length=14)
+    macd                    = ta.macd(closes)
+    df['macd_hist_norm_1h'] = macd['MACDh_12_26_9'] / (closes + 1e-8)
+    df['atr_ratio_1h']      = ta.atr(highs, lows, closes, length=14) / (closes + 1e-8)
+    vol_ma                  = volumes.rolling(20).mean()
+    df['vol_ratio_1h']      = volumes / (vol_ma + 1e-8)
+    df['return_4h']         = closes.pct_change(4)
     return df
 
 
