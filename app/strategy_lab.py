@@ -60,15 +60,15 @@ MAX_NOTIONAL = {
     27: 3000,   # ML 58% 1H signals — 3×
     28: 3000,   # ML 58% 4H signals — 3×
     # CC: Claude recommendations (S29-S34)
-    29: 3000, 30: 3000, 31: 3000, 32: 3000, 33: 3000, 34: 3000,
+    29: 1000, 30: 1000, 31: 1000, 32: 1000, 33: 1000, 34: 1000,
     # GPT: ChatGPT recommendations (S35-S48)
-    35: 3000, 36: 3000, 37: 3000, 38: 3000, 39: 3000, 40: 3000,
-    41: 3000, 42: 3000, 43: 3000, 44: 3000, 45: 3000, 46: 3000,
-    47: 3000, 48: 3000,
+    35: 1000, 36: 1000, 37: 1000, 38: 1000, 39: 1000, 40: 1000,
+    41: 1000, 42: 1000, 43: 1000, 44: 1000, 45: 1000, 46: 1000,
+    47: 1000, 48: 1000,
     # GEM: Gemini recommendations (S49-S53)
-    49: 3000, 50: 3000, 51: 3000, 52: 3000, 53: 3000,
+    49: 1000, 50: 1000, 51: 1000, 52: 1000, 53: 1000,
     # OP: Opus synthesis (S54-S58)
-    54: 3000, 55: 3000, 56: 3000, 57: 3000, 58: 3000,
+    54: 1000, 55: 1000, 56: 1000, 57: 1000, 58: 1000,
 }
 
 # Grid constants (Strategy 6)
@@ -1532,28 +1532,42 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
             dist    = atr_val * TRAILING_DIST_MULT
             changed = False
 
+            # Guard: only activate trailing if held 15min AND gross P&L > round-trip costs
+            try:
+                hold_seconds = (datetime.now() - datetime.fromisoformat(pos['entry_time'])).total_seconds()
+            except Exception:
+                hold_seconds = 9999
+            notional_ts   = pos['entry_price'] * pos['quantity']
+            total_cost_ts = notional_ts * (TAKER_FEE_RATE + SLIPPAGE_RATE + SPREAD_RATE) * 2
             if pos['side'] == 'BUY':
-                profit = price - pos['entry_price']
-                if profit >= trigger:
-                    new_trail = round(price - dist, 4)
-                    if not pos.get('trailing_stop_activated'):
-                        pos['trailing_stop_activated'] = True
-                        pos['trailing_stop_price']     = new_trail
-                        changed = True
-                    elif new_trail > pos.get('trailing_stop_price', 0):
-                        pos['trailing_stop_price'] = new_trail
-                        changed = True
+                gross_estimate = (price - pos['entry_price']) * pos['quantity']
             else:
-                profit = pos['entry_price'] - price
-                if profit >= trigger:
-                    new_trail = round(price + dist, 4)
-                    if not pos.get('trailing_stop_activated'):
-                        pos['trailing_stop_activated'] = True
-                        pos['trailing_stop_price']     = new_trail
-                        changed = True
-                    elif new_trail < pos.get('trailing_stop_price', float('inf')):
-                        pos['trailing_stop_price'] = new_trail
-                        changed = True
+                gross_estimate = (pos['entry_price'] - price) * pos['quantity']
+            _trailing_allowed = hold_seconds >= 900 and gross_estimate > total_cost_ts
+
+            if _trailing_allowed:
+                if pos['side'] == 'BUY':
+                    profit = price - pos['entry_price']
+                    if profit >= trigger:
+                        new_trail = round(price - dist, 4)
+                        if not pos.get('trailing_stop_activated'):
+                            pos['trailing_stop_activated'] = True
+                            pos['trailing_stop_price']     = new_trail
+                            changed = True
+                        elif new_trail > pos.get('trailing_stop_price', 0):
+                            pos['trailing_stop_price'] = new_trail
+                            changed = True
+                else:
+                    profit = pos['entry_price'] - price
+                    if profit >= trigger:
+                        new_trail = round(price + dist, 4)
+                        if not pos.get('trailing_stop_activated'):
+                            pos['trailing_stop_activated'] = True
+                            pos['trailing_stop_price']     = new_trail
+                            changed = True
+                        elif new_trail < pos.get('trailing_stop_price', float('inf')):
+                            pos['trailing_stop_price'] = new_trail
+                            changed = True
 
             if changed:
                 to_update[pos_key] = pos
