@@ -30,35 +30,35 @@ MAKER_WAIT_MINS = 10       # max wait for maker fill (2 x 5m candles)
 
 # Per-strategy max notional (USD) — caps ATR-based sizing to control leverage
 MAX_NOTIONAL = {
-    1:  2000,   # Conservative ML+Rules — 2×
-    2:  2000,   # Multi-Coin Conservative — 2×
-    3:  3000,   # EMA Trend Following — 3×
-    4:  2000,   # Mean Reversion — 2× (can be wrong for long)
-    5:  3000,   # Momentum Scalping — 3×
+    1:  1000,   # Conservative ML+Rules — 1×
+    2:  1000,   # Multi-Coin Conservative — 1×
+    3:  1000,   # EMA Trend Following — 1×
+    4:  2000,   # Mean Reversion — 2× (needs wider SL)
+    5:  1000,   # Momentum Scalping — 1×
     6:  1000,   # Grid Trading — 1× (multi-position)
-    7:  3000,   # Momentum Only — 3×
-    8:  3000,   # ML Only — 3×
-    9:  2000,   # Sentiment Contrarian — 2×
-    10: 3000,   # Aggressive Multi-Coin — 3×
-    11: 3000,   # SuperTrend + EMA — 3×
-    12: 2000,   # Bollinger Bands + RSI — 2×
-    13: 3000,   # VWAP Crossover — 3×
-    14: 3000,   # Random Forest ML — 3×
-    15: 3000,   # Ensemble ML — 3×
-    16: 3000,   # Gradient Boosting ML — 3×
-    17: 3000,   # WaveTrend Oscillator — 3×
+    7:  1000,   # Momentum Only — 1×
+    8:  1000,   # ML Only — 1×
+    9:  1000,   # Sentiment Contrarian — 1×
+    10: 1000,   # Aggressive Multi-Coin — 1×
+    11: 1000,   # SuperTrend + EMA — 1×
+    12: 1000,   # Bollinger Bands + RSI — 1×
+    13: 1000,   # VWAP Crossover — 1×
+    14: 1000,   # Random Forest ML — 1×
+    15: 1000,   # Ensemble ML — 1×
+    16: 1000,   # Gradient Boosting ML — 1×
+    17: 1000,   # WaveTrend Oscillator — 1×
     18: 1000,   # DCA Bot — 1× (multi-position)
-    19: 3000,   # Volatility Breakout — 3×
+    19: 1000,   # Volatility Breakout — 1×
     20: 2000,   # Stat Arb BTC/ETH — 2× (pair trade)
     # ── ML variants (IDs 21-28) ──────────────────────────────────────────────
-    21: 3000,   # ML 62% threshold — 3×
-    22: 3000,   # ML 65% threshold — 3×
-    23: 3000,   # ML 70% threshold — 3×
+    21: 1000,   # ML 62% threshold — 1×
+    22: 1000,   # ML 65% threshold — 1×
+    23: 1000,   # ML 70% threshold — 1×
     24: 1000,   # ML 58% threshold — 1×
     25: 1000,   # ML 62% threshold — 1×
     26: 1000,   # ML 65% threshold — 1×
-    27: 3000,   # ML 58% 1H signals — 3×
-    28: 3000,   # ML 58% 4H signals — 3×
+    27: 3000,   # ML 58% 1H signals — 3× (paused)
+    28: 1000,   # ML 58% 4H signals — 1×
     # CC: Claude recommendations (S29-S34)
     29: 1000, 30: 1000, 31: 1000, 32: 1000, 33: 1000, 34: 1000,
     # GPT: ChatGPT recommendations (S35-S48)
