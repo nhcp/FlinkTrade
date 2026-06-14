@@ -49,7 +49,7 @@ for d in [DATA_DIR, LOGS_DIR]:
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 SYMBOL          = config.KRAKEN_SYMBOL
-FETCH_DAYS      = 28       # 28d × 24h × 12 candles/h ≈ 8,064 candles
+FETCH_DAYS      = 90       # 90d × 24h × 12 candles/h ≈ 25,920 candles
 CHUNK_DAYS      = 7        # Kraken caps ~2000 candles/request ≈ 7 days of 5m
 CHARTS_URL      = "https://futures.kraken.com/api/charts/v1/trade"
 MIN_SAMPLES     = 200     # refuse to train below this
