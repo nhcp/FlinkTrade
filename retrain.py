@@ -700,13 +700,14 @@ def log_run(metrics: dict):
 
 def main():
     parser = argparse.ArgumentParser(description='FlinkTrade ML retraining')
-    parser.add_argument('--s33',   action='store_true',          help='Train S33 (terminal-return label, 15 features)')
-    parser.add_argument('--s34',   action='store_true',          help='Train S34 (terminal-return label + 18 P2a features)')
-    parser.add_argument('--audit', choices=['s33', 's34'],
+    parser.add_argument('--s33',       action='store_true',      help='Train S33 (terminal-return label, 15 features)')
+    parser.add_argument('--s34',       action='store_true',      help='Train S34 (terminal-return label + 18 P2a features)')
+    parser.add_argument('--audit',     choices=['s33', 's34'],
                         metavar='{s33,s34}',                     help='Audit high-confidence signal quality (no retrain)')
+    parser.add_argument('--threshold', type=float, default=0.58, help='Confidence threshold for --audit (default: 0.58)')
     args = parser.parse_args()
     if args.audit:
-        run_audit(args.audit)
+        run_audit(args.audit, conf_threshold=args.threshold)
         return
     if args.s33:
         retrain_s33()
