@@ -54,8 +54,9 @@ CHUNK_DAYS      = 7        # Kraken caps ~2000 candles/request ≈ 7 days of 5m
 CHARTS_URL      = "https://futures.kraken.com/api/charts/v1/trade"
 MIN_SAMPLES     = 200     # refuse to train below this
 MIN_ACCURACY    = 0.55    # refuse to save model below this
-LABEL_THRESHOLD = 0.005   # 0.5% price move to trigger BUY / SELL label
-LABEL_HORIZON   = 6       # look 6 candles (30 min) ahead
+LABEL_THRESHOLD     = 0.005   # 0.5% — S8 original label (do NOT change)
+LABEL_THRESHOLD_P2A = 0.003   # 0.3% — S33/S34 terminal-return label (lower bar, more signals)
+LABEL_HORIZON       = 6       # look 6 candles (30 min) ahead
 
 # Feature columns — must match app/ml_model.py exactly
 FEATURE_COLS = [
@@ -341,7 +342,7 @@ def train_and_save(df: pd.DataFrame) -> dict:
 
 # ── P2a additions ─────────────────────────────────────────────────────────────
 
-def create_labels_terminal(df: pd.DataFrame, horizon: int = 6, threshold: float = 0.005) -> pd.DataFrame:
+def create_labels_terminal(df: pd.DataFrame, horizon: int = 6, threshold: float = 0.003) -> pd.DataFrame:
     """Terminal-return label: compare price at t+horizon vs t. Fixes spike bias."""
     df = df.copy()
     df['future_return'] = df['close'].shift(-horizon) / df['close'] - 1
@@ -448,6 +449,7 @@ def _train_and_save_variant(
     save_path: str,
     build_fn: str = 'original',
     model_label: str = 'variant',
+    label_threshold: float = LABEL_THRESHOLD_P2A,
 ) -> dict:
     """Train XGBoost on a custom feature set and save with metadata."""
     from sklearn.metrics import accuracy_score, classification_report
@@ -522,8 +524,9 @@ def _train_and_save_variant(
         'accuracy':   round(acc, 4),
         'n_samples':  len(X_train),
         'label_dist': {str(k): int(v) for k, v in label_dist.items()},
-        'trained_at': datetime.now(timezone.utc).isoformat(),
-        'build_fn':   build_fn,
+        'trained_at':      datetime.now(timezone.utc).isoformat(),
+        'build_fn':        build_fn,
+        'label_threshold': label_threshold,
     }
     joblib.dump(bundle, save_path)
     log.info(f"[{model_label}] Model saved → {save_path}")
@@ -537,9 +540,10 @@ def retrain_s33():
     log.info("=" * 60)
     df = fetch_and_accumulate()
     df = engineer_features(df)
-    df = create_labels_terminal(df, horizon=LABEL_HORIZON, threshold=LABEL_THRESHOLD)
+    df = create_labels_terminal(df, horizon=LABEL_HORIZON, threshold=LABEL_THRESHOLD_P2A)
     save_path = os.path.join(DATA_DIR, 'ml_model_s33.pkl')
-    metrics = _train_and_save_variant(df, FEATURE_COLS, save_path, build_fn='original', model_label='S33')
+    metrics = _train_and_save_variant(df, FEATURE_COLS, save_path, build_fn='original', model_label='S33',
+                                      label_threshold=LABEL_THRESHOLD_P2A)
     log_run({**metrics, 'variant': 's33'})
     if 'error' in metrics:
         log.error(f"S33 FAILED: {metrics['error']}")
@@ -559,14 +563,121 @@ def retrain_s34():
         df_1h = None
         log.warning("S34: Could not fetch 1H candles — ema200_1h_dist will use 5m proxy")
     df = engineer_features_p2a(df, df_1h)
-    df = create_labels_terminal(df, horizon=LABEL_HORIZON, threshold=LABEL_THRESHOLD)
+    df = create_labels_terminal(df, horizon=LABEL_HORIZON, threshold=LABEL_THRESHOLD_P2A)
     save_path = os.path.join(DATA_DIR, 'ml_model_s34.pkl')
-    metrics = _train_and_save_variant(df, FEATURE_COLS_P2A, save_path, build_fn='p2a', model_label='S34')
+    metrics = _train_and_save_variant(df, FEATURE_COLS_P2A, save_path, build_fn='p2a', model_label='S34',
+                                      label_threshold=LABEL_THRESHOLD_P2A)
     log_run({**metrics, 'variant': 's34'})
     if 'error' in metrics:
         log.error(f"S34 FAILED: {metrics['error']}")
         sys.exit(1)
     log.info(f"S34 complete — accuracy={metrics.get('accuracy')}")
+
+
+# ── Audit: high-confidence signal quality ─────────────────────────────────────
+
+def run_audit(model_id: str, conf_threshold: float = 0.58):
+    """Load a saved model, run inference on the test set, report high-confidence signal quality."""
+    from sklearn.metrics import classification_report
+
+    _paths = {
+        's33': os.path.join(DATA_DIR, 'ml_model_s33.pkl'),
+        's34': os.path.join(DATA_DIR, 'ml_model_s34.pkl'),
+    }
+    save_path = _paths.get(model_id)
+    if not save_path or not os.path.exists(save_path):
+        log.error(f"Model not found: {save_path}. Run --{model_id} first.")
+        sys.exit(1)
+
+    bundle      = joblib.load(save_path)
+    model       = bundle['model']
+    feat_cols   = bundle['features']
+    label_map   = bundle.get('label_map', LABEL_MAP_P2A)
+    lbl_thresh  = bundle.get('label_threshold', LABEL_THRESHOLD)
+    build_fn    = bundle.get('build_fn', 'original')
+
+    log.info(f"\n{'='*60}")
+    log.info(f"  High-Confidence Signal Audit  [{model_id.upper()}]  conf>={conf_threshold}")
+    log.info(f"{'='*60}")
+    log.info(f"  Model   : {bundle.get('model_name')}  trained {bundle.get('trained_at','?')}")
+    log.info(f"  Features: {len(feat_cols)}  |  label_threshold={lbl_thresh}")
+
+    # Recreate the same dataset pipeline used during training
+    df = fetch_and_accumulate()
+    if build_fn == 'p2a':
+        try:
+            df_1h = get_candles(SYMBOL, '1h', 250)
+        except Exception:
+            df_1h = None
+            log.warning("Could not fetch 1H candles — ema200_1h_dist will use 5m proxy")
+        df = engineer_features_p2a(df, df_1h)
+    else:
+        df = engineer_features(df)
+    df = create_labels_terminal(df, horizon=LABEL_HORIZON, threshold=lbl_thresh)
+
+    df_clean  = df.dropna(subset=feat_cols + ['label']).copy().reset_index(drop=True)
+    X         = df_clean[feat_cols].values
+    y         = df_clean['label'].map(label_map).values
+    split_idx = int(len(X) * 0.75)
+    X_test    = X[split_idx:]
+    y_test    = y[split_idx:]
+    total     = len(X_test)
+
+    t0 = df_clean['time'].iloc[split_idx]
+    t1 = df_clean['time'].iloc[-1]
+    log.info(f"  Test rows: {total:,}  ({t0} → {t1})")
+
+    # Run inference
+    proba = model.predict_proba(X_test)   # shape (n, 3)
+    conf  = proba.max(axis=1)
+    pred  = proba.argmax(axis=1)
+
+    # Confidence distribution
+    log.info("\n── Confidence distribution ─────────────────────────────────────")
+    for lvl in [0.50, 0.58, 0.65, 0.70]:
+        n   = int((conf >= lvl).sum())
+        pct = n / total * 100
+        log.info(f"  >= {lvl:.2f} : {n:5,} rows  ({pct:.1f}%)")
+
+    # High-confidence subset
+    hc_mask = conf >= conf_threshold
+    n_hc    = int(hc_mask.sum())
+    log.info(f"\nRows where model confidence >= {conf_threshold}: {n_hc:,} ({n_hc/total*100:.1f}%)")
+
+    if n_hc == 0:
+        log.warning(f"WARNING: Model never reaches {conf_threshold} confidence on any test row.")
+        return
+
+    y_true_hc = y_test[hc_mask]
+    y_pred_hc = pred[hc_mask]
+
+    log.info("\nOf those high-confidence predictions:")
+    report = classification_report(
+        y_true_hc, y_pred_hc,
+        labels=[label_map['SELL'], label_map['HOLD'], label_map['BUY']],
+        target_names=['SELL', 'HOLD', 'BUY'],
+        zero_division=0,
+    )
+    log.info(f"\n{report}")
+
+    # Per-class signal summary
+    log.info("── Per-class signal summary ────────────────────────────────────")
+    hc_buy = hc_sell = 0
+    for cls_name in ['BUY', 'SELL', 'HOLD']:
+        cls_idx   = label_map[cls_name]
+        predicted = (y_pred_hc == cls_idx)
+        n_pred    = int(predicted.sum())
+        n_correct = int((predicted & (y_true_hc == cls_idx)).sum())
+        prec      = n_correct / n_pred * 100 if n_pred > 0 else 0.0
+        log.info(f"  High-confidence {cls_name:4s} signals: {n_pred:5,} total, "
+                 f"{n_correct:5,} correct (precision {prec:.0f}%)")
+        if cls_name == 'BUY':  hc_buy  = n_pred
+        if cls_name == 'SELL': hc_sell = n_pred
+
+    if hc_buy == 0 and hc_sell == 0:
+        log.warning(f"\nWARNING: Model never reaches {conf_threshold} confidence on BUY/SELL "
+                    "in test set — strategy will HOLD always")
+    log.info('='*60)
 
 
 # ── Step 5: Persist log entry ──────────────────────────────────────────────────
@@ -589,9 +700,14 @@ def log_run(metrics: dict):
 
 def main():
     parser = argparse.ArgumentParser(description='FlinkTrade ML retraining')
-    parser.add_argument('--s33', action='store_true', help='Train S33 (label fix, original features)')
-    parser.add_argument('--s34', action='store_true', help='Train S34 (label fix + P2a features)')
+    parser.add_argument('--s33',   action='store_true',          help='Train S33 (terminal-return label, 15 features)')
+    parser.add_argument('--s34',   action='store_true',          help='Train S34 (terminal-return label + 18 P2a features)')
+    parser.add_argument('--audit', choices=['s33', 's34'],
+                        metavar='{s33,s34}',                     help='Audit high-confidence signal quality (no retrain)')
     args = parser.parse_args()
+    if args.audit:
+        run_audit(args.audit)
+        return
     if args.s33:
         retrain_s33()
         return
