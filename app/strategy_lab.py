@@ -2283,8 +2283,13 @@ def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str
         if strategy_id == 30:  return _sig_cc_maker_ml(symbol)
         if strategy_id == 31:  return _sig_ml_adx_filter(symbol)
         if strategy_id == 32:  return _sig_ml_session_filter(symbol)
-        if strategy_id == 33:  return _sig_ml_custom(symbol, 'ml_model_s33.pkl')
-        if strategy_id == 34:  return _sig_ml_custom(symbol, 'ml_model_s34.pkl')
+        if strategy_id == 33:  return _sig_ml_custom(symbol, 'ml_model_s33.pkl', threshold=0.70)
+        if strategy_id == 34:
+            _r34 = _sig_ml_custom(symbol, 'ml_model_s34.pkl', threshold=0.65)
+            if _r34.get('signal') == 'SELL':
+                return {'signal': 'HOLD', 'confidence': 0.0,
+                        'reason': 'S34 SELL suppressed — precision 9% below random baseline'}
+            return _r34
         # ═══ GPT: ChatGPT recommendations ═══
         if strategy_id == 35:  return _sig_rules_baseline(symbol)
         if strategy_id == 36:  return _sig_gpt_pure_trend(symbol)
