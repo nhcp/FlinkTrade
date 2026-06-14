@@ -94,10 +94,72 @@ STAT_ARB_MAX_HRS  = 12
 _rf_training_started = False
 _gb_training_started = False
 
-# Trailing stop (applies to all strategies except S4, S12, S18, S20)
-TRAILING_TRIGGER_MULT = 1.5   # activate after profit >= 1.5x ATR
-TRAILING_DIST_MULT    = 1.0   # trail SL at 1x ATR behind current price
-TRAILING_SKIP_IDS     = {4, 12, 18, 20}
+# Trailing stop — kept only for 1H/4H signal strategies; removed from all 5m (Fix 1)
+TRAILING_TRIGGER_MULT = 1.5
+TRAILING_DIST_MULT    = 1.0
+TRAILING_KEEP_IDS     = {3, 36, 57}   # 1H signal strategies; everything else: off
+
+# Fix 1: type-based SL/TP multipliers
+STRATEGY_TYPE = {
+    1:  'ml',        2:  'ml',        3:  'trend_htf',  4:  'mean_rev',
+    5:  'trend',     7:  'trend',     8:  'ml',          10: 'ml',
+    11: 'trend',     12: 'mean_rev',  13: 'trend',       14: 'ml',
+    15: 'ml',        16: 'ml',        17: 'trend',        19: 'breakout',
+    21: 'ml',        22: 'ml',        23: 'ml',           24: 'ml',
+    25: 'ml',        26: 'ml',        27: 'ml_htf',       28: 'ml_htf',
+    29: 'trend',     30: 'ml',        31: 'ml',           32: 'ml',
+    33: 'ml',        34: 'ml',        35: 'trend',        36: 'trend_htf',
+    37: 'mean_rev',  38: 'breakout',  39: 'breakout',     40: 'ml',
+    41: 'funding',   42: 'funding',   43: 'ml',           44: 'ml',
+    45: 'ml',        46: 'ml',        47: 'ml',           48: 'ml',
+    49: 'trend',     50: 'ml',        51: 'ml_htf',       52: 'funding',
+    53: 'ml',        54: 'ml',        55: 'trend',        56: 'ml',
+    57: 'trend_htf', 58: 'breakout',
+    # Excluded strategies — preserve 2.0/4.0 default
+    6: 'grid', 9: 'funding_excl', 18: 'dca', 20: 'stat_arb',
+}
+
+SL_TP_BY_TYPE = {
+    'ml':           (1.2, 2.4),
+    'trend':        (1.5, 4.5),
+    'trend_htf':    (2.0, 4.0),   # 1H/4H signal — SL/TP unchanged
+    'mean_rev':     (1.0, 1.5),
+    'breakout':     (1.5, 3.0),
+    'funding':      (2.0, 4.0),   # funding type — SL/TP unchanged
+    'funding_excl': (2.0, 4.0),   # S9 excluded
+    'ml_htf':       (2.0, 4.0),   # S27/S28/S51 excluded/paused — unchanged
+    'grid':         (2.0, 4.0),
+    'dca':          (2.0, 4.0),
+    'stat_arb':     (2.0, 4.0),
+}
+
+# Fix 7: ML strategies get 6-candle (30min) time stop
+ML_STRATEGY_IDS = {
+    1, 2, 8, 10, 14, 15, 16,
+    21, 22, 23, 24, 25, 26, 27, 28,
+    30, 31, 32, 33, 34, 40, 43,
+    44, 45, 46, 47, 48, 50, 51,
+    53, 54, 56,
+}
+TIME_STOP_CANDLES = 6   # 6 × 5m = 30 minutes
+
+# Fix 4 + 5: strategies excluded from macro regime filter and ATR filter
+_EXCLUDED_IDS = {6, 9, 18, 20, 27, 28}
+
+# Fix 2: strategies receiving new maker limit-order entry
+# (excludes: S5 taker by choice, S30/S40 existing maker, and _EXCLUDED_IDS)
+_MAKER_NEW_IDS = {
+    1, 2, 3, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 19,
+    21, 22, 23, 24, 25, 26,
+    29, 31, 32, 33, 34,
+    35, 36, 37, 38, 39,
+    41, 42, 43,
+    44, 45, 46, 47, 48,
+    49, 50, 51, 52, 53,
+    54, 55, 56, 57, 58,
+}
+
+ATR_MIN_ENTRY = 150.0   # Fix 5: skip entry when 5m ATR < $150
 
 # Market regime — ADX(14) on 1H BTC
 REGIME_TRENDING   = {
@@ -251,6 +313,20 @@ def _load_state() -> dict:
     if 'global_drawdown_threshold' not in state:
         state['global_drawdown_threshold'] = DRAWDOWN_PROTECTION_THRESHOLD
         changed = True
+    # Fix: auto-pause strategies that are not production-ready
+    _PAUSE_IDS = {'33', '34', '43', '51'}
+    for _pid in _PAUSE_IDS:
+        if _pid in state and state[_pid].get('is_active', True):
+            if not state[_pid].get('pause_reason'):
+                state[_pid]['is_active']   = False
+                state[_pid]['pause_reason'] = (
+                    'auto-paused: model not production-ready'
+                    if _pid in ('33', '34') else
+                    'auto-paused: LightGBM not trained'
+                    if _pid == '43' else
+                    'auto-paused: 1H model not trained'
+                )
+                changed = True
     if changed:
         _save_state_unlocked(state)
     return state
@@ -1307,35 +1383,24 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
     effective_fee    = fee_rate_override      if fee_rate_override      is not None else TAKER_FEE_RATE
     effective_slip   = slippage_rate_override if slippage_rate_override is not None else SLIPPAGE_RATE
     effective_spread = spread_rate_override   if spread_rate_override   is not None else SPREAD_RATE
-    balance  = s_state['balance']
-    risk_amt = balance * RISK_PER_TRADE * size_mult
+
+    # Fix 1: type-based SL/TP multipliers
+    stype = STRATEGY_TYPE.get(strategy_id, 'ml')
+    sl_mult, tp_mult = SL_TP_BY_TYPE.get(stype, (2.0, 4.0))
 
     if atr and atr > 0:
-        if strategy_id == 4:              # Mean Reversion: 1.5x SL, 3x TP (wider room for oversold snap-back; smaller qty limits gap losses)
-            sl_dist, tp_dist = atr * 1.5, atr * 3.0
-        elif strategy_id == 5:            # Scalping: 0.5x/1x
-            sl_dist, tp_dist = atr * 0.5, atr * 1.0
-        elif strategy_id in (12, 17):     # BB+RSI, WaveTrend: 1.5x SL
-            sl_dist, tp_dist = atr * 1.5, atr * 3.0
-        elif strategy_id == 13:           # VWAP: 1x SL
-            sl_dist, tp_dist = atr * 1.0, atr * 3.0
-        elif strategy_id == 19:           # Vol Breakout: 1.5x SL (volatile entry)
-            sl_dist, tp_dist = atr * 1.5, atr * 3.0
-        else:
-            sl_dist, tp_dist = atr * 2.0, atr * 4.0
+        sl_dist = atr * sl_mult
+        tp_dist = atr * tp_mult
     else:
-        sl_dist = price * 0.015
-        tp_dist = price * 0.030
+        sl_dist  = price * 0.015
+        tp_dist  = price * 0.030
+        sl_mult  = tp_mult = None
 
-    sl_dist  = max(sl_dist, 0.50)
-    qty      = round(risk_amt / sl_dist, 6)
+    sl_dist = max(sl_dist, 50.0)   # Fix 3: floor $50 (was $0.50)
 
-    # Cap notional to per-strategy maximum to prevent excessive leverage
-    notional     = qty * price
-    max_notional = max_notional_override if max_notional_override is not None else MAX_NOTIONAL.get(strategy_id, 2000)
-    if notional > max_notional:
-        qty = round(max_notional / price, 6)
-        print(f"[S{strategy_id}] Position capped: would be ${notional:.0f}, capped to ${max_notional}")
+    # Fix 3: direct sizing from MAX_NOTIONAL — risk_amt/sl_dist formula removed
+    max_notional = max_notional_override if max_notional_override is not None else MAX_NOTIONAL.get(strategy_id, 1000)
+    qty = round(max_notional / price, 6)
 
     if side == 'BUY':
         sl = round(price - sl_dist, 4)
@@ -1344,21 +1409,39 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
         sl = round(price + sl_dist, 4)
         tp = round(fixed_tp, 4) if fixed_tp else round(price - tp_dist, 4)
 
+    # Fix 9: capture funding rate at entry for correct direction calculation at exit
+    _funding_rate_entry = 0.0
+    try:
+        from app.fetcher import get_funding_rate as _gfr
+        _funding_rate_entry = _gfr(symbol) or 0.0
+    except Exception:
+        pass
+
     trade = {
-        'id':                len(s_state['trades']) + 1,
-        'symbol':            symbol,
-        'side':              side,
-        'entry_price':       price,
-        'quantity':          qty,
-        'stop_loss':         sl,
-        'take_profit':       tp,
-        'entry_time':        datetime.now().isoformat(),
-        'reason':            reason,
-        'strategy_id':       strategy_id,
-        'atr':               round(atr, 4) if atr else None,
-        'open_fee_rate':     effective_fee,
-        'open_slippage_rate':effective_slip,
-        'open_spread_rate':  effective_spread,
+        'id':                    len(s_state['trades']) + 1,
+        'symbol':                symbol,
+        'side':                  side,
+        'entry_price':           price,
+        'quantity':              qty,
+        'stop_loss':             sl,
+        'take_profit':           tp,
+        'entry_time':            datetime.now().isoformat(),
+        'reason':                reason,
+        'strategy_id':           strategy_id,
+        'atr':                   round(atr, 4) if atr else None,
+        'open_fee_rate':         effective_fee,
+        'open_slippage_rate':    effective_slip,
+        'open_spread_rate':      effective_spread,
+        # Fix 6: enhanced entry logging
+        'atr_at_entry':          round(atr, 4) if atr else None,
+        'sl_multiplier':         sl_mult,
+        'tp_multiplier':         tp_mult,
+        'maker_entry':           effective_fee == MAKER_FEE_RATE,
+        'regime_at_entry':       _regime_cache.get('regime', 'unknown'),
+        'ema9_1h_at_entry':      _regime_cache.get('ema9_1h',  {}).get(symbol),
+        'ema21_1h_at_entry':     _regime_cache.get('ema21_1h', {}).get(symbol),
+        # Fix 9: stored for direction-correct funding at exit
+        'funding_rate_at_entry': _funding_rate_entry,
     }
     s_state['positions'][pos_key] = trade
     try:
@@ -1402,11 +1485,19 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
         pass
     funding_cost = 0.0
     if entry_dt is not None:
-        from app.fetcher import get_funding_rate
-        funding_rate   = get_funding_rate(pos.get('symbol'))
-        elapsed_hours  = (datetime.now(timezone.utc) - entry_dt.replace(tzinfo=timezone.utc)).total_seconds() / 3600
-        funding_periods = elapsed_hours / 4   # Kraken funds every 4 hours
-        funding_cost    = abs(funding_rate) * funding_periods * notional
+        # Fix 9: use rate stored at entry; fall back to current rate for old positions
+        funding_rate = pos.get('funding_rate_at_entry')
+        if funding_rate is None:
+            from app.fetcher import get_funding_rate
+            funding_rate = get_funding_rate(pos.get('symbol')) or 0.0
+        elapsed_hours   = (datetime.now(timezone.utc) - entry_dt.replace(tzinfo=timezone.utc)).total_seconds() / 3600
+        funding_periods = elapsed_hours / 4
+        # Fix 9: correct sign — LONG pays when rate>0; SHORT receives when rate>0
+        if pos['side'] == 'BUY':
+            funding_cost = funding_rate * funding_periods * notional
+        else:
+            funding_cost = -funding_rate * funding_periods * notional
+        # funding_cost positive = we paid; negative = we received income
 
     total_cost = fee_cost + slip_cost + spread_cost + funding_cost
     net_pnl    = gross_pnl - total_cost
@@ -1414,16 +1505,18 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
     exit_time = datetime.now().isoformat()
     closed = {
         **pos,
-        'exit_price':  price,
-        'exit_time':   exit_time,
-        'gross_pnl':   round(gross_pnl,   4),
-        'fee_cost':    round(fee_cost,     4),
-        'slip_cost':   round(slip_cost,    4),
-        'spread_cost': round(spread_cost,  4),
-        'funding_cost':round(funding_cost, 4),
-        'total_cost':  round(total_cost,   4),
-        'pnl':         round(net_pnl,      2),
-        'close_reason': reason,
+        'exit_price':           price,
+        'exit_time':            exit_time,
+        'exit_reason':          reason,
+        'gross_pnl':            round(gross_pnl,   4),
+        'fee_cost':             round(fee_cost,     4),
+        'slip_cost':            round(slip_cost,    4),
+        'spread_cost':          round(spread_cost,  4),
+        'funding_cost':         round(funding_cost, 4),
+        'funding_received_usd': round(max(0.0, -funding_cost), 4),
+        'total_cost':           round(total_cost,   4),
+        'pnl':                  round(net_pnl,      2),
+        'close_reason':         reason,
     }
     s_state['trades'].append(closed)
     s_state['balance'] = round(s_state['balance'] + net_pnl, 2)
@@ -1508,6 +1601,11 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
             if max_hours and elapsed / 3600 >= max_hours:
                 to_close.append((pos_key, 'max_duration'))
                 continue
+            # Fix 7: ML time stop — close after 6 candles (30 minutes)
+            _ts_id = pos.get('strategy_id', 0)
+            if _ts_id in ML_STRATEGY_IDS and elapsed / 300 >= TIME_STOP_CANDLES:
+                to_close.append((pos_key, 'time_stop'))
+                continue
         except Exception:
             pass
 
@@ -1526,7 +1624,7 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
 
         # ── Trailing stop update ─────────────────────────────────────────────
         strat_id = pos.get('strategy_id', 0)
-        if strat_id not in TRAILING_SKIP_IDS:
+        if strat_id in TRAILING_KEEP_IDS:
             atr_val = pos.get('atr') or (price * 0.005)
             trigger = atr_val * TRAILING_TRIGGER_MULT
             dist    = atr_val * TRAILING_DIST_MULT
@@ -2843,12 +2941,15 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
                                     print(f"[Maker S{strategy_id}] Pending {direction} limit={limit_px:.2f}")
                 continue
 
+            # Fix 2: check pending maker fills before SL/TP check
+            current_atr = compute_atr(symbol)
+            if strategy_id in _MAKER_NEW_IDS and not drawdown_blocked:
+                _check_and_fill_maker_order(s, symbol, current_price, current_atr)
+
             max_hours = s_def['max_hours']
             max_mins  = s_def['max_mins']
 
             _check_sl_tp_hold(s, symbol, current_price, max_hours, max_mins)
-
-            current_atr = compute_atr(symbol)
 
             # Strategy 9: close on F&G normalise
             if strategy_id == 9 and symbol in s.get('positions', {}):
@@ -2857,6 +2958,10 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
                     continue
 
             if symbol in s.get('positions', {}):
+                continue
+
+            # Fix 2: skip signal if maker order already pending for this symbol
+            if strategy_id in _MAKER_NEW_IDS and symbol in s.get('pending_maker_order', {}):
                 continue
 
             # ── Market regime filter ─────────────────────────────────────────
@@ -2886,25 +2991,48 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             if _is_volatile_paused():
                 continue
 
+            # Fix 5: ATR entry filter — skip when market is too quiet
+            if strategy_id not in _EXCLUDED_IDS and current_atr and current_atr < ATR_MIN_ENTRY:
+                continue
+
             atr = current_atr
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
+
+            # Fix 4: macro regime filter — block SELL when 1H EMA9 > EMA21
+            if strategy_id not in _EXCLUDED_IDS and sig.get('signal') == 'SELL':
+                _ema9  = _regime_cache.get('ema9_1h',  {}).get(symbol)
+                _ema21 = _regime_cache.get('ema21_1h', {}).get(symbol)
+                if _ema9 is not None and _ema21 is not None and _ema9 > _ema21:
+                    print(f'[S{strategy_id}/{symbol}] SELL blocked — macro regime EMA9({_ema9:.0f})>EMA21({_ema21:.0f})')
+                    sig = {'signal': 'HOLD', 'reason': 'macro_regime_block'}
 
             if sig.get('signal') in ('BUY', 'SELL'):
                 htf_block, htf_msg = _check_htf_filter(strategy_id, symbol, sig['signal'])
                 if htf_block:
                     print(f'[S{strategy_id}/{symbol}] Signal BLOCKED by HTF filter — {htf_msg}')
                 else:
-                    # ── S10: reduce size 50% when 1H volatility is extreme ──────
-                    size_mult = 1.0
-                    if strategy_id == 10:
-                        atr_ratio = _get_1h_atr_ratio(symbol)
-                        if atr_ratio > 2.0:
-                            size_mult = 0.5
-                            print(f'[Aggressive/{symbol}] Size reduced 50% — 1H ATR ratio={atr_ratio:.2f}')
-                    _open_position(s, symbol, symbol, sig['signal'], current_price,
-                                   atr, sig.get('reason', ''), strategy_id,
-                                   fixed_tp=sig.get('tp_price'), size_mult=size_mult,
-                                   max_notional_override=sig.get('max_notional_override'))
+                    direction = sig['signal']
+                    if strategy_id in _MAKER_NEW_IDS:
+                        # Fix 2: place limit order at bid/ask (maker fee)
+                        spread   = current_price * SPREAD_RATE
+                        limit_px = round(current_price - spread if direction == 'BUY'
+                                         else current_price + spread, 2)
+                        expires  = datetime.now(timezone.utc) + timedelta(minutes=MAKER_WAIT_MINS)
+                        if 'pending_maker_order' not in s:
+                            s['pending_maker_order'] = {}
+                        s['pending_maker_order'][symbol] = {
+                            'direction':   direction,
+                            'limit_price': limit_px,
+                            'notional':    MAX_NOTIONAL.get(strategy_id, 1000),
+                            'expires_at':  expires.isoformat(),
+                        }
+                        print(f'[Maker S{strategy_id}] Pending {direction} {symbol} limit={limit_px:.2f}')
+                    else:
+                        # S5 (and any non-maker strategy): taker/market entry
+                        _open_position(s, symbol, symbol, direction, current_price,
+                                       atr, sig.get('reason', ''), strategy_id,
+                                       fixed_tp=sig.get('tp_price'),
+                                       max_notional_override=sig.get('max_notional_override'))
 
             state[sid] = s
 
