@@ -450,10 +450,10 @@ def _train_and_save_variant(
     model_label: str = 'variant',
 ) -> dict:
     """Train XGBoost on a custom feature set and save with metadata."""
-    from sklearn.metrics import accuracy_score
+    from sklearn.metrics import accuracy_score, classification_report
     label_map = LABEL_MAP_P2A
     inv_label = INV_LABEL_P2A
-    df_clean  = df.dropna(subset=feature_cols + ['label']).copy()
+    df_clean  = df.dropna(subset=feature_cols + ['label']).copy().reset_index(drop=True)
     log.info(f"[{model_label}] Clean rows: {len(df_clean)}")
     if len(df_clean) < MIN_SAMPLES:
         msg = f"[{model_label}] Only {len(df_clean)} clean samples — need {MIN_SAMPLES}."
@@ -464,6 +464,28 @@ def _train_and_save_variant(
     split_idx = int(len(X) * 0.75)
     X_train, X_test = X[:split_idx], X[split_idx:]
     y_train, y_test = y[:split_idx], y[split_idx:]
+
+    # ── Leakage audit ────────────────────────────────────────────────────────
+    times       = df_clean['time']
+    train_start = times.iloc[0]
+    train_end   = times.iloc[split_idx - 1]
+    test_start  = times.iloc[split_idx]
+    test_end    = times.iloc[-1]
+    overlap     = train_end >= test_start
+    log.info(f"[{model_label}] ── Split audit ──────────────────────────────")
+    log.info(f"[{model_label}] Train: {split_idx:,} rows  {train_start} → {train_end}")
+    log.info(f"[{model_label}] Test:  {len(X)-split_idx:,} rows  {test_start} → {test_end}")
+    log.info(f"[{model_label}] Last train candle : {train_end}")
+    log.info(f"[{model_label}] First test candle : {test_start}")
+    log.info(f"[{model_label}] Overlap            : {'YES *** LEAKAGE ***' if overlap else 'NONE ✓'}")
+
+    train_dist = df_clean['label'].iloc[:split_idx].value_counts().to_dict()
+    test_dist  = df_clean['label'].iloc[split_idx:].value_counts().to_dict()
+    log.info(f"[{model_label}] Train label dist   : {train_dist}")
+    log.info(f"[{model_label}] Test  label dist   : {test_dist}")
+    log.info(f"[{model_label}] ─────────────────────────────────────────────")
+    # ─────────────────────────────────────────────────────────────────────────
+
     counts  = Counter(y_train)
     total   = len(y_train)
     weights = np.array([total / (len(counts) * counts[yi]) for yi in y_train])
@@ -483,7 +505,13 @@ def _train_and_save_variant(
     model.fit(X_train, y_train, sample_weight=weights)
     y_pred = model.predict(X_test)
     acc    = float(accuracy_score(y_test, y_pred))
+    report = classification_report(
+        y_test, y_pred,
+        target_names=['SELL', 'HOLD', 'BUY'],
+        zero_division=0,
+    )
     log.info(f"[{model_label}] Test accuracy: {acc:.4f}")
+    log.info(f"[{model_label}] Classification report:\n{report}")
     label_dist = df_clean['label'].value_counts().to_dict()
     bundle = {
         'model':      model,
