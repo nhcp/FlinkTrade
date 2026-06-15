@@ -42,16 +42,16 @@ MAX_NOTIONAL = {
     10: 1000,   # Momentum 1H — 1×
 }
 
-# Grid constants (Strategy 6)
+# Grid constants (Strategy 2)
 GRID_LEVELS  = 10
-GRID_STEP    = 0.005
+GRID_STEP    = 0.010
 GRID_TP_PCT  = 0.004
 GRID_SL_PCT  = 0.010
-GRID_SIZE    = 25.0
+GRID_SIZE    = 100.0
 
-# DCA constants (Strategy 18)
+# DCA constants (Strategy 5)
 DCA_INTERVAL_HOURS = 4
-DCA_FIXED_AMOUNT   = 100.0
+DCA_FIXED_AMOUNT   = 500.0
 DCA_EXIT_PROFIT    = 0.02
 DCA_EXIT_LOSS      = 0.03
 
@@ -77,7 +77,7 @@ STRATEGY_TYPE = {
     3:  'mean_rev',    # Sentiment Contrarian
     4:  'trend',       # SuperTrend EMA
     5:  'dca',         # DCA Bot
-    6:  'stat_arb',    # Stat Arb BTC ETH
+    6:  'mean_rev_1h', # BTC RSI Mean Reversion
     7:  'ml',          # Maker Orders ML
     8:  'trend_htf',   # Pure Trend 1H
     9:  'ml',          # Maker ML
@@ -85,7 +85,7 @@ STRATEGY_TYPE = {
 }
 
 SL_TP_BY_TYPE = {
-    'ml':           (1.2, 2.4),
+    'ml':           (1.0, 3.0),
     'trend':        (1.5, 4.5),
     'trend_htf':    (2.0, 4.0),   # 1H/4H signal — SL/TP unchanged
     'mean_rev':     (1.0, 1.5),
@@ -96,10 +96,11 @@ SL_TP_BY_TYPE = {
     'grid':         (2.0, 4.0),
     'dca':          (2.0, 4.0),
     'stat_arb':     (2.0, 4.0),
+    'mean_rev_1h':  (1.5, 3.0),   # S6: 1H RSI mean rev — wider SL/TP than 5m mean_rev
 }
 
-# ML strategies get 6-candle (30min) time stop
-ML_STRATEGY_IDS = {7, 9}  # Maker Orders ML, Maker ML
+# Time stop disabled for S7/S9 — they are 1H plays post-retrain
+ML_STRATEGY_IDS = set()
 TIME_STOP_CANDLES = 6   # 6 × 5m = 30 minutes
 
 # All 10 strategies go through regime and ATR filters
@@ -153,14 +154,14 @@ _volatile_pause_until = None          # datetime | None
 STRATEGY_DEFS = [
     {"id": 1,  "name": "EMA Trend 1H",          "desc": "EMA 9/21 cross on 1H + EMA 200 filter.",                         "coins": ["PI_XBTUSD"],              "max_hours": 12,  "max_mins": None},
     {"id": 2,  "name": "Grid Trading",           "desc": "20 grid levels ±0.5%. $25/position.",                            "coins": ["PI_XBTUSD"],              "max_hours": None,"max_mins": None},
-    {"id": 3,  "name": "Sentiment Contrarian",   "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",                         "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"], "max_hours": 16, "max_mins": None},
+    {"id": 3,  "name": "Sentiment Contrarian",   "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",                         "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"], "max_hours": 48, "max_mins": None},
     {"id": 4,  "name": "SuperTrend EMA",         "desc": "SuperTrend(10,3) + EMA21 + vol spike 5m.",                      "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
     {"id": 5,  "name": "DCA Bot",                "desc": "$100 BUY every 4h. Exit at +2% or -1.5%.",                      "coins": ["PI_XBTUSD"],              "max_hours": None,"max_mins": None},
-    {"id": 6,  "name": "Stat Arb BTC ETH",       "desc": "BTC/ETH ratio ±2σ pairs mean reversion.",                       "coins": ["PI_XBTUSD", "PI_ETHUSD"], "max_hours": None,"max_mins": None},
-    {"id": 7,  "name": "Maker Orders ML",        "desc": "XGBoost ≥58% + limit order entry. Maker fee advantage.",        "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
+    {"id": 6,  "name": "BTC RSI Mean Reversion",  "desc": "RSI(14)<30 BUY />70 SELL on 1H. ADX<25 filter. Ranging markets only.", "coins": ["PI_XBTUSD"],              "max_hours": 24,  "max_mins": None},
+    {"id": 7,  "name": "Maker Orders ML",        "desc": "XGBoost ≥58% + limit order entry. Maker fee advantage.",        "coins": ["PI_XBTUSD"],              "max_hours": 12,  "max_mins": None},
     {"id": 8,  "name": "Pure Trend 1H",          "desc": "EMA9/21 crossover only on 1H. No RSI/MACD filter.",             "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
-    {"id": 9,  "name": "Maker ML",               "desc": "XGBoost ≥58% + limit orders. Independent maker test.",          "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
-    {"id": 10, "name": "Momentum 1H",            "desc": "Enter after 1H move > 1%. Pure momentum. Exit after 6 candles.","coins": ["PI_XBTUSD"],              "max_hours": 2,   "max_mins": None},
+    {"id": 9,  "name": "Maker ML",               "desc": "XGBoost ≥58% + limit orders. Independent maker test.",          "coins": ["PI_XBTUSD"],              "max_hours": 12,  "max_mins": None},
+    {"id": 10, "name": "Momentum 1H",            "desc": "Enter after 1H move > 0.7% + vol 1.5× + 4H direction.",        "coins": ["PI_XBTUSD"],              "max_hours": 4,   "max_mins": None},
 ]
 
 
@@ -472,6 +473,7 @@ def _sig_conservative(symbol: str, require_both: bool = True) -> dict:
 
 
 def _sig_ema_trend(symbol: str) -> dict:
+    """S1: EMA21 pullback on 1H — price dips to EMA21 in uptrend (EMA9>EMA21, ADX>20, price>EMA200)."""
     from app.fetcher import get_candles
     df = get_candles(symbol, '1h', 250)
     if df is None or len(df) < 230:
@@ -482,29 +484,33 @@ def _sig_ema_trend(symbol: str) -> dict:
     df['ema200'] = ta.ema(df['close'], length=200)
 
     last = df.iloc[-1]
-    prev = df.iloc[-2]
 
     def _f(v):
         return float(v) if pd.notna(v) else None
 
-    price      = _f(last['close'])
-    ema9       = _f(last['ema9'])
-    ema21      = _f(last['ema21'])
-    ema200     = _f(last['ema200'])
-    prev_ema9  = _f(prev['ema9'])
-    prev_ema21 = _f(prev['ema21'])
+    price  = _f(last['close'])
+    low    = _f(last['low'])
+    high   = _f(last['high'])
+    ema9   = _f(last['ema9'])
+    ema21  = _f(last['ema21'])
+    ema200 = _f(last['ema200'])
 
-    if any(v is None for v in [price, ema9, ema21, ema200, prev_ema9, prev_ema21]):
+    if any(v is None for v in [price, low, high, ema9, ema21, ema200]):
         return {'signal': 'HOLD', 'reason': 'EMA not ready'}
 
-    bull_cross = (prev_ema9 <= prev_ema21) and (ema9 > ema21)
-    bear_cross = (prev_ema9 >= prev_ema21) and (ema9 < ema21)
+    adx_1h = _regime_cache.get('adx', 0.0)
+    if adx_1h < 20.0:
+        return {'signal': 'HOLD', 'reason': f'1H ADX {adx_1h:.1f} < 20'}
 
-    if bull_cross and price > ema200:
-        return {'signal': 'BUY',  'reason': 'EMA9 crossed above EMA21, price > EMA200'}
-    if bear_cross and price < ema200:
-        return {'signal': 'SELL', 'reason': 'EMA9 crossed below EMA21, price < EMA200'}
-    return {'signal': 'HOLD', 'reason': 'No EMA crossover or trend filter failed'}
+    # BUY: trend up, wick touched EMA21, closed above it, above EMA200
+    if ema9 > ema21 and low <= ema21 and price > ema21 and price > ema200:
+        return {'signal': 'BUY',  'reason': f'Pullback to EMA21 ({ema21:.0f}) in uptrend, ADX={adx_1h:.1f}'}
+
+    # SELL: trend down, wick touched EMA21, closed below it, below EMA200
+    if ema9 < ema21 and high >= ema21 and price < ema21 and price < ema200:
+        return {'signal': 'SELL', 'reason': f'Rally to EMA21 ({ema21:.0f}) in downtrend, ADX={adx_1h:.1f}'}
+
+    return {'signal': 'HOLD', 'reason': 'No EMA21 pullback detected'}
 
 
 def _sig_mean_reversion(symbol: str) -> dict:
@@ -683,12 +689,16 @@ def _sig_sentiment(symbol: str, fg_value: int, fg_label: str) -> dict:
 
     if fg_value < 20 and macd_v > msig:
         if rising_bars >= 2:
-            return {'signal': 'BUY', 'reason': f'Extreme fear ({fg_value}) + MACD bullish + {rising_bars}/3 candles rising'}
+            close = float(last['close'])
+            return {'signal': 'BUY', 'reason': f'Extreme fear ({fg_value}) + MACD bullish + {rising_bars}/3 candles rising',
+                    'tp_price': round(close * 1.05, 2)}
         return {'signal': 'HOLD', 'reason': f'Extreme fear ({fg_value}) but only {rising_bars}/3 candles rising — waiting for reversal'}
 
     if fg_value > 80 and macd_v < msig:
         if falling_bars >= 2:
-            return {'signal': 'SELL', 'reason': f'Extreme greed ({fg_value}) + MACD bearish + {falling_bars}/3 candles falling'}
+            close = float(last['close'])
+            return {'signal': 'SELL', 'reason': f'Extreme greed ({fg_value}) + MACD bearish + {falling_bars}/3 candles falling',
+                    'tp_price': round(close * 0.95, 2)}
         return {'signal': 'HOLD', 'reason': f'Extreme greed ({fg_value}) but only {falling_bars}/3 candles falling — waiting for reversal'}
 
     return {'signal': 'HOLD', 'reason': f'F&G {fg_value} ({fg_label}) — no extreme'}
@@ -744,13 +754,13 @@ def _sig_aggressive(symbol: str) -> dict:
 # ── Signal functions: new strategies 11-19 ───────────────────────────────────
 
 def _sig_supertrend(symbol: str) -> dict:
-    """Strategy 11: SuperTrend(10,3) + EMA21 + volume above vol-EMA."""
+    """Strategy 4: SuperTrend(10,2) on 15m + EMA21 + volume + 1H ADX>20."""
     from app.fetcher import get_candles
-    df = get_candles(symbol, '5m', 100)
+    df = get_candles(symbol, '15m', 100)
     if df is None or len(df) < 50:
         return {'signal': 'HOLD', 'reason': 'Insufficient data'}
 
-    st_df        = ta.supertrend(df['high'], df['low'], df['close'], length=10, multiplier=3.0)
+    st_df        = ta.supertrend(df['high'], df['low'], df['close'], length=10, multiplier=2.0)
     df['ema21']  = ta.ema(df['close'], length=21)
     df['vol_ema'] = ta.ema(df['volume'].astype(float), length=20)
 
@@ -779,10 +789,15 @@ def _sig_supertrend(symbol: str) -> dict:
     bull_cross = st_prev == -1 and st_now == 1
     bear_cross = st_prev == 1  and st_now == -1
 
+    # 1H ADX > 20: only trade in trending markets
+    adx_1h = _regime_cache.get('adx', 0.0)
+    if adx_1h < 20.0:
+        return {'signal': 'HOLD', 'reason': f'1H ADX {adx_1h:.1f} < 20 — market not trending'}
+
     if bull_cross and price > ema21 and vol_ok:
         return {'signal': 'BUY',  'reason': f'SuperTrend bull cross, price > EMA21, vol spike'}
-    if bear_cross and price < ema21:
-        return {'signal': 'SELL', 'reason': f'SuperTrend bear cross, price < EMA21'}
+    if bear_cross and price < ema21 and vol_ok:
+        return {'signal': 'SELL', 'reason': f'SuperTrend bear cross, price < EMA21, vol spike'}
     return {'signal': 'HOLD', 'reason': 'No SuperTrend crossover'}
 
 
@@ -1104,7 +1119,7 @@ def _sig_gb_ml(symbol: str) -> dict:
 # ── DCA Bot tick (Strategy 18) ────────────────────────────────────────────────
 
 def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
-    """Buy $100 every 4h regardless of signal. Sell all when total P&L hits ±target."""
+    """Buy $500 every 4h regardless of signal. Sell all when total P&L hits ±target."""
     # Check if it's time for a DCA buy
     last_dca = s_state.get('last_dca_time')
     should_buy = last_dca is None
@@ -1114,6 +1129,14 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
             should_buy = elapsed_h >= DCA_INTERVAL_HOURS
         except Exception:
             should_buy = True
+
+    # Drawdown safety: skip new DCA entry if unrealised loss > $150
+    if should_buy and s_state.get('positions'):
+        _unrealised = sum((current_price - p['entry_price']) * p['quantity']
+                          for p in s_state['positions'].values() if p.get('side') == 'BUY')
+        if _unrealised < -150.0:
+            print(f'[DCA] Entry skipped — unrealised ${_unrealised:.2f} exceeds $150 safety limit')
+            should_buy = False
 
     if should_buy:
         # ── Daily RSI buy-size modifier ──────────────────────────────────────
@@ -1150,7 +1173,7 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
             'take_profit': None,
             'entry_time':  datetime.now().isoformat(),
             'reason':      f'DCA ${buy_amount:.0f} ({buy_mult:.2f}x — {rsi_reason}) @ ${current_price:,.2f}',
-            'strategy_id': 18,
+            'strategy_id': 5,
             'dca_cost':    buy_amount,
         }
         s_state['last_dca_time'] = datetime.now().isoformat()
@@ -1179,7 +1202,7 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
         s_state.pop('last_dca_time', None)  # reset cycle after exit
 
 
-# ── Stat Arb tick (Strategy 20) ──────────────────────────────────────────────
+# ── Stat Arb tick (Strategy 6) ───────────────────────────────────────────────
 
 def _run_stat_arb_tick(s_state: dict):
     """BTC/ETH ratio z-score pairs trade. Entry at ±2σ, exit at ±0.5σ."""
@@ -1494,8 +1517,8 @@ def _check_and_fill_maker_order(s, symbol, current_price, current_atr):
     limit_price = pending['limit_price']
     notional    = pending['notional']
     filled = (
-        (direction == 'BUY'  and current_price <= limit_price - 0.50) or
-        (direction == 'SELL' and current_price >= limit_price + 0.50)
+        (direction == 'BUY'  and current_price <= limit_price - 1.00) or
+        (direction == 'SELL' and current_price >= limit_price + 1.00)
     )
     if filled:
         if random.random() <= 0.65:
@@ -1535,9 +1558,9 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
         except Exception:
             pass
 
-        # ── 15% per-position hard stop (skip Grid S6 and DCA S18) ────────────
+        # ── 15% per-position hard stop (skip Grid S2 and DCA S5) ─────────────
         strat_id = pos.get('strategy_id', 0)
-        if strat_id not in {6, 18}:
+        if strat_id not in {2, 5}:
             if pos['side'] == 'BUY':
                 unrealised = (price - pos['entry_price']) * pos['quantity']
             else:
@@ -1629,7 +1652,7 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
         _close_position(s_state, pos_key, price, reason)
 
 
-# ── Grid Trading (Strategy 6) ─────────────────────────────────────────────────
+# ── Grid Trading (Strategy 2) ─────────────────────────────────────────────────
 
 def _init_grid(center_price: float) -> dict:
     levels = []
@@ -1724,7 +1747,7 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
                     'take_profit': round(level * (1 + GRID_TP_PCT), 2),
                     'stop_loss':   round(level * (1 - GRID_SL_PCT), 2),
                     'entry_time':  datetime.now().isoformat(),
-                    'reason': f'Grid LONG @ {level}', 'strategy_id': 6,
+                    'reason': f'Grid LONG @ {level}', 'strategy_id': 2,
                 }
                 crossed.append(level)
         else:
@@ -1736,7 +1759,7 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
                     'take_profit': round(level * (1 - GRID_TP_PCT), 2),
                     'stop_loss':   round(level * (1 + GRID_SL_PCT), 2),
                     'entry_time':  datetime.now().isoformat(),
-                    'reason': f'Grid SHORT @ {level}', 'strategy_id': 6,
+                    'reason': f'Grid SHORT @ {level}', 'strategy_id': 2,
                 }
                 crossed.append(level)
 
@@ -1849,18 +1872,38 @@ def _sig_ml_custom(symbol: str, model_filename: str, threshold: float = 0.58) ->
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def _sig_gpt_pure_trend(symbol: str) -> dict:
-    """S36: EMA9/21 crossover only on 1H. No other filters."""
+    """S8: EMA9/21 crossover on 1H + ADX(14)>20 + volume > 1.3× average."""
     from app.fetcher import get_candles
     df = get_candles(symbol, '1h', 30)
     if df is None or len(df) < 25:
         return {'signal': 'HOLD', 'confidence': 0.0}
+
+    # ADX > 20: only enter in trending conditions
+    adx_1h = _regime_cache.get('adx', 0.0)
+    if adx_1h < 20.0:
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': f'1H ADX {adx_1h:.1f} < 20'}
+
     closes = df['close'].reset_index(drop=True)
     ema9   = closes.ewm(span=9,  adjust=False).mean()
     ema21  = closes.ewm(span=21, adjust=False).mean()
+
+    # Volume filter: current 1H candle must be > 1.3× 20-period vol average
+    vol_avg = float(df['volume'].rolling(20).mean().iloc[-1])
+    vol_now = float(df['volume'].iloc[-1])
+    vol_ok  = vol_avg > 0 and vol_now > vol_avg * 1.3
+
     if ema9.iloc[-2] <= ema21.iloc[-2] and ema9.iloc[-1] > ema21.iloc[-1]:
-        return {'signal': 'BUY',  'confidence': 0.70, 'reason': 'EMA9 crossed above EMA21 on 1H'}
+        if vol_ok:
+            return {'signal': 'BUY',  'confidence': 0.70,
+                    'reason': f'EMA9 crossed above EMA21 on 1H, vol {vol_now/vol_avg:.1f}×'}
+        return {'signal': 'HOLD', 'confidence': 0.0,
+                'reason': f'BUY signal but volume {vol_now/vol_avg:.1f}× < 1.3×'}
     elif ema9.iloc[-2] >= ema21.iloc[-2] and ema9.iloc[-1] < ema21.iloc[-1]:
-        return {'signal': 'SELL', 'confidence': 0.70, 'reason': 'EMA9 crossed below EMA21 on 1H'}
+        if vol_ok:
+            return {'signal': 'SELL', 'confidence': 0.70,
+                    'reason': f'EMA9 crossed below EMA21 on 1H, vol {vol_now/vol_avg:.1f}×'}
+        return {'signal': 'HOLD', 'confidence': 0.0,
+                'reason': f'SELL signal but volume {vol_now/vol_avg:.1f}× < 1.3×'}
     return {'signal': 'HOLD', 'confidence': 0.0}
 
 
@@ -2242,18 +2285,34 @@ def _sig_op_mtf_confirmation(symbol: str) -> dict:
 
 
 def _sig_op_momentum_continuation(symbol: str) -> dict:
-    """S57: Enter after BTC moves 1% in last 1H. Pure momentum."""
+    """S10: Enter after 1H move > 0.7% with volume 1.5× avg + 4H direction confirms."""
     from app.fetcher import get_candles
-    df1h = get_candles(symbol, '1h', 5)
-    if df1h is None or len(df1h) < 3:
+    df1h = get_candles(symbol, '1h', 25)
+    if df1h is None or len(df1h) < 22:
         return {'signal': 'HOLD', 'confidence': 0.0}
+
     close_now  = float(df1h['close'].iloc[-1])
     close_prev = float(df1h['close'].iloc[-2])
     return_1h  = (close_now - close_prev) / (close_prev + 1e-8)
-    if return_1h > 0.01:
-        return {'signal': 'BUY',  'confidence': 0.68, 'reason': f'1H return={return_1h*100:.1f}% momentum'}
-    elif return_1h < -0.01:
-        return {'signal': 'SELL', 'confidence': 0.68, 'reason': f'1H return={return_1h*100:.1f}% momentum'}
+
+    vol_avg = float(df1h['volume'].rolling(20).mean().iloc[-1])
+    vol_now = float(df1h['volume'].iloc[-1])
+    vol_ok  = vol_avg > 0 and vol_now > vol_avg * 1.5
+
+    if not vol_ok:
+        return {'signal': 'HOLD', 'confidence': 0.0,
+                'reason': f'Volume {vol_now/max(vol_avg, 1):.1f}× < 1.5×'}
+
+    if return_1h > 0.007:
+        if _is_4h_bullish(symbol):
+            return {'signal': 'BUY',  'confidence': 0.68,
+                    'reason': f'1H +{return_1h*100:.1f}% momentum, vol {vol_now/vol_avg:.1f}×, 4H bull'}
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': '1H BUY signal but 4H not bullish'}
+    elif return_1h < -0.007:
+        if _is_4h_bearish(symbol):
+            return {'signal': 'SELL', 'confidence': 0.68,
+                    'reason': f'1H {return_1h*100:.1f}% momentum, vol {vol_now/vol_avg:.1f}×, 4H bear'}
+        return {'signal': 'HOLD', 'confidence': 0.0, 'reason': '1H SELL signal but 4H not bearish'}
     return {'signal': 'HOLD', 'confidence': 0.0}
 
 
@@ -2286,76 +2345,45 @@ def _sig_op_vol_compression(symbol: str) -> dict:
     return {'signal': 'HOLD', 'confidence': 0.0}
 
 
+def _sig_btc_rsi_mean_rev(symbol: str) -> dict:
+    """S6: RSI(14) mean reversion on 1H. Only fires when ADX(14) < 25 (ranging market)."""
+    from app.fetcher import get_candles
+    df = get_candles(symbol, '1h', 30)
+    if df is None or len(df) < 20:
+        return {'signal': 'HOLD', 'reason': 'Insufficient 1H data'}
+
+    rsi_series = ta.rsi(df['close'], length=14)
+    adx_df     = ta.adx(df['high'], df['low'], df['close'], length=14)
+
+    rsi = float(rsi_series.iloc[-1]) if pd.notna(rsi_series.iloc[-1]) else None
+    adx_col = next((c for c in adx_df.columns if c.startswith('ADX_')), None)
+    adx = float(adx_df[adx_col].iloc[-1]) if adx_col and pd.notna(adx_df[adx_col].iloc[-1]) else None
+
+    if rsi is None or adx is None:
+        return {'signal': 'HOLD', 'reason': 'RSI/ADX not ready'}
+
+    if adx >= 25.0:
+        return {'signal': 'HOLD', 'reason': f'ADX {adx:.1f} >= 25 — trending market, mean rev invalid'}
+
+    if rsi < 30:
+        return {'signal': 'BUY',  'reason': f'RSI mean reversion: RSI={rsi:.1f} < 30, ADX={adx:.1f} < 25'}
+    if rsi > 70:
+        return {'signal': 'SELL', 'reason': f'RSI mean reversion: RSI={rsi:.1f} > 70, ADX={adx:.1f} < 25'}
+    return {'signal': 'HOLD', 'reason': f'RSI={rsi:.1f} — no extreme (ADX={adx:.1f})'}
+
+
 # ── Signal dispatcher ─────────────────────────────────────────────────────────
 
 def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str = 'Neutral') -> dict:
     try:
-        if strategy_id in (1, 2):   return _sig_conservative(symbol, require_both=True)
-        if strategy_id == 3:        return _sig_ema_trend(symbol)
-        if strategy_id == 4:        return _sig_mean_reversion(symbol)
-        if strategy_id == 5:        return _sig_momentum_scalp(symbol)
-        if strategy_id == 7:        return _sig_momentum_only(symbol)
-        if strategy_id == 8:        return _sig_ml_only(symbol)
-        if strategy_id == 9:        return _sig_sentiment(symbol, fg_value, fg_label)
-        if strategy_id == 10:       return _sig_aggressive(symbol)
-        if strategy_id == 11:       return _sig_supertrend(symbol)
-        if strategy_id == 12:       return _sig_bb_rsi(symbol)
-        if strategy_id == 13:       return _sig_vwap(symbol)
-        if strategy_id == 14:       return _sig_rf_ml(symbol)
-        if strategy_id == 15:       return _sig_ensemble_ml(symbol)
-        if strategy_id == 16:       return _sig_gb_ml(symbol)
-        if strategy_id == 17:       return _sig_wavetrend(symbol)
-        if strategy_id == 19:       return _sig_volatility_breakout(symbol)
-        # ── ML variants ───────────────────────────────────────────────────────
-        if strategy_id == 21:       return _sig_ml_only(symbol, threshold=0.62)
-        if strategy_id == 22:       return _sig_ml_only(symbol, threshold=0.65)
-        if strategy_id == 23:       return _sig_ml_only(symbol, threshold=0.70)
-        if strategy_id == 24:       return _sig_ml_only(symbol, threshold=0.58)
-        if strategy_id == 25:       return _sig_ml_only(symbol, threshold=0.62)
-        if strategy_id == 26:       return _sig_ml_only(symbol, threshold=0.65)
-        if strategy_id == 27:       return _sig_ml_on_tf(symbol, '1h',  250, 0.58)
-        if strategy_id == 28:       return _sig_ml_on_tf(symbol, '4h',  250, 0.58)
-        # ═══ CC: Claude recommendations ═══
-        if strategy_id == 29:  return _sig_rules_baseline(symbol)
-        # S30 handled in _tick_strategy (maker orders)
-        if strategy_id == 30:  return _sig_cc_maker_ml(symbol)
-        if strategy_id == 31:  return _sig_ml_adx_filter(symbol)
-        if strategy_id == 32:  return _sig_ml_session_filter(symbol)
-        if strategy_id == 33:  return _sig_ml_custom(symbol, 'ml_model_s33.pkl', threshold=0.70)
-        if strategy_id == 34:
-            _r34 = _sig_ml_custom(symbol, 'ml_model_s34.pkl', threshold=0.65)
-            if _r34.get('signal') == 'SELL':
-                return {'signal': 'HOLD', 'confidence': 0.0,
-                        'reason': 'S34 SELL suppressed — precision 9% below random baseline'}
-            return _r34
-        # ═══ GPT: ChatGPT recommendations ═══
-        if strategy_id == 35:  return _sig_rules_baseline(symbol)
-        if strategy_id == 36:  return _sig_gpt_pure_trend(symbol)
-        if strategy_id == 37:  return _sig_gpt_mean_reversion(symbol)
-        if strategy_id == 38:  return _sig_gpt_pure_breakout(symbol)
-        if strategy_id == 39:  return _sig_gpt_vol_squeeze(symbol)
-        # S40 handled in _tick_strategy (maker orders)
-        if strategy_id == 40:  return _sig_cc_maker_ml(symbol)
-        if strategy_id == 41:  return _sig_gpt_funding_contrarian(symbol)
-        if strategy_id == 42:  return _sig_gpt_funding_momentum(symbol)
-        if strategy_id == 43:  return _sig_gpt_lightgbm(symbol)
-        if strategy_id == 44:  return _sig_gpt_trend_regime_ml(symbol)
-        if strategy_id == 45:  return _sig_gpt_range_regime_ml(symbol)
-        if strategy_id == 46:  return _sig_gpt_long_only_ml(symbol)
-        if strategy_id == 47:  return _sig_gpt_short_only_ml(symbol)
-        if strategy_id == 48:  return _sig_gpt_high_confidence_ml(symbol)
-        # ═══ GEM: Gemini recommendations ═══
-        if strategy_id == 49:  return _sig_rules_baseline(symbol)
-        if strategy_id == 50:  return _sig_gem_macro_sniper(symbol)
-        if strategy_id == 51:  return _sig_gem_1h_model(symbol)
-        if strategy_id == 52:  return _sig_gem_funding_zscore(symbol)
-        if strategy_id == 53:  return _sig_gem_tail_risk_guardian(symbol)
-        # ═══ OP: Opus synthesis ═══
-        if strategy_id == 54:  return _sig_op_confidence_sweep(symbol)
-        if strategy_id == 55:  return _sig_op_vwap_volume(symbol)
-        if strategy_id == 56:  return _sig_op_mtf_confirmation(symbol)
-        if strategy_id == 57:  return _sig_op_momentum_continuation(symbol)
-        if strategy_id == 58:  return _sig_op_vol_compression(symbol)
+        if strategy_id == 1:         return _sig_ema_trend(symbol)
+        if strategy_id == 6:         return _sig_btc_rsi_mean_rev(symbol)
+        if strategy_id == 3:         return _sig_sentiment(symbol, fg_value, fg_label)
+        if strategy_id == 4:         return _sig_supertrend(symbol)
+        if strategy_id in (7, 9):    return _sig_cc_maker_ml(symbol)
+        if strategy_id == 8:         return _sig_gpt_pure_trend(symbol)
+        if strategy_id == 10:        return _sig_op_momentum_continuation(symbol)
+        # S2 (Grid), S5 (DCA), S6 (StatArb) have dedicated tick paths — no signal needed
     except Exception as e:
         return {'signal': 'HOLD', 'reason': f'Error: {e}'}
     return {'signal': 'HOLD', 'reason': 'Unknown strategy'}
@@ -2584,28 +2612,8 @@ def _get_1h_supertrend_dir(symbol: str):
 
 
 def _check_htf_filter(strategy_id: int, symbol: str, direction: str) -> tuple:
-    """Returns (blocked: bool, reason: str). Applies to strategies 2,3,4,5,7,9,11,12,13,17."""
-    if strategy_id == 2:
-        if direction == 'BUY'  and not _is_1h_bullish(symbol):
-            return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
-        if direction == 'SELL' and not _is_1h_bearish(symbol):
-            return True, f'signal=SELL but 1H bullish (EMA9>EMA21)'
-    elif strategy_id == 3:
-        if direction == 'BUY'  and not _is_4h_bullish(symbol):
-            return True, f'signal=BUY but 4H bearish (EMA9<EMA21)'
-        if direction == 'SELL' and not _is_4h_bearish(symbol):
-            return True, f'signal=SELL but 4H bullish (EMA9>EMA21)'
-    elif strategy_id == 4:
-        if direction == 'BUY'  and not _is_1h_rsi_below(symbol, 50):
-            return True, f'signal=BUY but 1H RSI >= 50'
-        if direction == 'SELL' and not _is_1h_rsi_above(symbol, 50):
-            return True, f'signal=SELL but 1H RSI <= 50'
-    elif strategy_id == 5:
-        if direction == 'BUY'  and not _is_15m_macd_bullish(symbol):
-            return True, f'signal=BUY but 15m MACD histogram <= 0'
-        if direction == 'SELL' and _is_15m_macd_bullish(symbol):
-            return True, f'signal=SELL but 15m MACD histogram > 0'
-    elif strategy_id == 7:
+    """Returns (blocked: bool, reason: str). Applies to S7 (1H EMA) and S9 (4H RSI)."""
+    if strategy_id == 7:
         if direction == 'BUY'  and not _is_1h_bullish(symbol):
             return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
         if direction == 'SELL' and not _is_1h_bearish(symbol):
@@ -2615,26 +2623,6 @@ def _check_htf_filter(strategy_id: int, symbol: str, direction: str) -> tuple:
             return True, f'signal=BUY but 4H RSI <= 35 (extreme crash territory)'
         if direction == 'SELL' and not _is_4h_rsi_below(symbol, 65):
             return True, f'signal=SELL but 4H RSI >= 65 (extreme rally territory)'
-    elif strategy_id == 11:
-        if direction == 'BUY'  and not _is_1h_supertrend_bullish(symbol):
-            return True, f'signal=BUY but 1H SuperTrend bearish'
-        if direction == 'SELL' and _get_1h_supertrend_dir(symbol) != -1:
-            return True, f'signal=SELL but 1H SuperTrend not confirmed bearish (dir={_get_1h_supertrend_dir(symbol)})'
-    elif strategy_id == 12:
-        if direction == 'BUY'  and not _is_1h_bb_not_extended(symbol, 'long'):
-            return True, f'signal=BUY but 1H price already at upper BB'
-        if direction == 'SELL' and not _is_1h_bb_not_extended(symbol, 'short'):
-            return True, f'signal=SELL but 1H price already at lower BB'
-    elif strategy_id == 13:
-        if direction == 'BUY'  and not _is_1h_bullish(symbol):
-            return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
-        if direction == 'SELL' and not _is_1h_bearish(symbol):
-            return True, f'signal=SELL but 1H bullish (EMA9>EMA21)'
-    elif strategy_id == 17:
-        if direction == 'BUY'  and not _is_1h_bullish(symbol):
-            return True, f'signal=BUY but 1H bearish (EMA9<EMA21)'
-        if direction == 'SELL' and not _is_1h_bearish(symbol):
-            return True, f'signal=SELL but 1H bullish (EMA9>EMA21)'
     return False, ''
 
 
@@ -2815,35 +2803,25 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             drawdown_blocked = True
             state[sid] = s
 
-    # Strategy 20: Stat Arb — custom multi-coin tick, no coin loop
-    if strategy_id == 20:
-        if not drawdown_blocked:
-            try:
-                _run_stat_arb_tick(s)
-            except Exception as e:
-                print(f'[StratLab] StatArb error: {e}')
-        state[sid] = s
-        return
-
     for symbol in s_def['coins']:
         try:
             current_price = get_current_price(symbol)
             if not current_price:
                 continue
 
-            # Strategy 6: Grid
-            if strategy_id == 6:
+            # Strategy 2: Grid
+            if strategy_id == 2:
                 if not drawdown_blocked:
                     _run_grid_tick(s, symbol, current_price)
                 continue
 
-            # Strategy 18: DCA Bot
-            if strategy_id == 18:
+            # Strategy 5: DCA Bot
+            if strategy_id == 5:
                 if not drawdown_blocked:
                     _run_dca_tick(s, symbol, current_price)
                 continue
 
-            # S30 CC: Maker Orders / S40 GPT: Maker ML
+            # S30/S40 old maker path — dead code (S7/S9 use _MAKER_NEW_IDS path below)
             if strategy_id in (30, 40):
                 if not drawdown_blocked:
                     _check_sl_tp_hold(s, symbol, current_price, s_def['max_hours'], s_def['max_mins'])
@@ -2882,8 +2860,8 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
 
             _check_sl_tp_hold(s, symbol, current_price, max_hours, max_mins)
 
-            # Strategy 9: close on F&G normalise
-            if strategy_id == 9 and symbol in s.get('positions', {}):
+            # Strategy 3 (Sentiment Contrarian): close on F&G normalise
+            if strategy_id == 3 and symbol in s.get('positions', {}):
                 if 40 <= fg_v <= 60:
                     _close_position(s, symbol, current_price, 'fg_normalized')
                     continue
@@ -2925,6 +2903,19 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             # Fix 5: ATR entry filter — skip when market is too quiet
             if strategy_id not in _EXCLUDED_IDS and current_atr and current_atr < ATR_MIN_ENTRY:
                 continue
+
+            # S3 Sentiment: 24h cooldown prevents re-entry within the same fear/greed event
+            if strategy_id == 3:
+                trades = s.get('trades', [])
+                if trades:
+                    last_exit_str = trades[-1].get('exit_time')
+                    if last_exit_str:
+                        try:
+                            last_exit_dt = datetime.fromisoformat(last_exit_str.replace('Z', '+00:00'))
+                            if (datetime.now(timezone.utc) - last_exit_dt).total_seconds() < 86400:
+                                continue
+                        except Exception:
+                            pass
 
             atr = current_atr
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
