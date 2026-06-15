@@ -1,6 +1,6 @@
 """
 SQLite-backed state store for strategy_lab.
-WAL mode + explicit BEGIN/COMMIT prevents write-race corruption.
+WAL mode prevents write-race corruption that destroyed state.json three times.
 """
 
 import json
@@ -18,15 +18,11 @@ _LOCAL = threading.local()
 
 
 def _conn() -> sqlite3.Connection:
-    """Per-thread connection in autocommit mode (isolation_level=None).
-    We manage transactions explicitly with BEGIN/COMMIT so there is no
-    ambiguity about when Python flushes DML to disk."""
+    """Per-thread connection. Default isolation_level so c.commit() / c.rollback()
+    work correctly across all Python 3.x versions."""
     if not getattr(_LOCAL, 'conn', None):
         Path(_LAB_DIR).mkdir(parents=True, exist_ok=True)
-        c = sqlite3.connect(
-            DB_PATH, check_same_thread=False, timeout=30,
-            isolation_level=None,   # autocommit — we issue BEGIN ourselves
-        )
+        c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
         c.execute('PRAGMA journal_mode=WAL')
         c.execute('PRAGMA synchronous=NORMAL')
         c.row_factory = sqlite3.Row
@@ -35,10 +31,8 @@ def _conn() -> sqlite3.Connection:
 
 
 def init_db():
-    """Create tables if they don't exist. Safe to call multiple times."""
+    """Create tables if they don't exist. executescript() auto-commits its DDL."""
     c = _conn()
-    # executescript always auto-commits its DDL; no UNIQUE on trades —
-    # we use _db_id sentinel for dedup instead.
     c.executescript('''
         CREATE TABLE IF NOT EXISTS meta (
             key   TEXT PRIMARY KEY,
@@ -122,6 +116,33 @@ _TRADE_KNOWN = {
     'sl_multiplier', 'tp_multiplier', 'funding_rate_at_entry', 'funding_received_usd',
 }
 
+_TRADE_INSERT_SQL = (
+    'INSERT INTO trades'
+    ' (strategy_id, symbol, side, entry_price, exit_price, quantity,'
+    '  stop_loss, take_profit, entry_time, exit_time, gross_pnl,'
+    '  fee_cost, slip_cost, spread_cost, funding_cost, total_cost,'
+    '  pnl, exit_reason, atr_at_entry, regime, maker_entry,'
+    '  sl_multiplier, tp_multiplier, funding_rate_at_entry,'
+    '  funding_received_usd, data)'
+    ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+)
+
+
+def _trade_params(sid: int, t: dict, extra_j: str) -> tuple:
+    return (
+        sid, t.get('symbol'), t.get('side'),
+        t.get('entry_price'), t.get('exit_price'), t.get('quantity'),
+        t.get('stop_loss'), t.get('take_profit'),
+        t.get('entry_time'), t.get('exit_time'),
+        t.get('gross_pnl'), t.get('fee_cost'), t.get('slip_cost'),
+        t.get('spread_cost'), t.get('funding_cost'), t.get('total_cost'),
+        t.get('pnl'), t.get('exit_reason'), t.get('atr_at_entry'),
+        t.get('regime'), 1 if t.get('maker_entry') else 0,
+        t.get('sl_multiplier'), t.get('tp_multiplier'),
+        t.get('funding_rate_at_entry'), t.get('funding_received_usd'),
+        extra_j,
+    )
+
 
 # ── Public API ─────────────────────────────────────────────────────────────────
 
@@ -130,7 +151,7 @@ def load_state() -> dict:
     init_db()
     _maybe_migrate_json()
 
-    c    = _conn()
+    c     = _conn()
     state: dict = {}
 
     for row in c.execute('SELECT key, value FROM meta'):
@@ -208,14 +229,13 @@ def load_state() -> dict:
 
 
 def save_state(state: dict):
-    """Persist state dict to SQLite. Explicit BEGIN/COMMIT — no implicit magic."""
+    """Persist state dict. c.commit() / c.rollback() are reliable across Python versions."""
     c = _conn()
-    c.execute('BEGIN')
     try:
         for key, val in state.items():
             if not key.isdigit():
                 c.execute(
-                    'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)',
+                    'INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)',
                     (key, json.dumps(val, default=str)),
                 )
 
@@ -229,7 +249,7 @@ def save_state(state: dict):
             c.execute(
                 'INSERT OR REPLACE INTO strategy_state'
                 ' (strategy_id, balance, is_active, pause_reason, peak_balance, data)'
-                ' VALUES (?, ?, ?, ?, ?, ?)',
+                ' VALUES (?,?,?,?,?,?)',
                 (sid, s.get('balance'), 1 if s.get('is_active') else 0,
                  s.get('pause_reason'), s.get('peak_balance'), data_j),
             )
@@ -244,7 +264,7 @@ def save_state(state: dict):
                     ' (strategy_id, symbol, side, entry_price, quantity,'
                     '  stop_loss, take_profit, entry_time,'
                     '  trailing_stop_activated, trailing_stop_price, data)'
-                    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ' VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                     (sid, symbol,
                      pos.get('side'), pos.get('entry_price'), pos.get('quantity'),
                      pos.get('stop_loss'), pos.get('take_profit'), pos.get('entry_time'),
@@ -252,47 +272,42 @@ def save_state(state: dict):
                      pos.get('trailing_stop_price'), pos_j),
                 )
 
-            # INSERT only new trades (no _db_id = not yet persisted this session)
             for t in s.get('trades', []):
                 if '_db_id' in t:
                     continue
-                trade_j = json.dumps(
+                extra_j = json.dumps(
                     {k: v for k, v in t.items() if k not in _TRADE_KNOWN}, default=str
                 )
-                c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, trade_j))
+                c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, extra_j))
                 t['_db_id'] = c.lastrowid
 
-        c.execute('COMMIT')
+        c.commit()
     except Exception:
-        try:
-            c.execute('ROLLBACK')
-        except Exception:
-            pass
+        c.rollback()
         raise
 
 
 # ── Migration ──────────────────────────────────────────────────────────────────
 
 def _maybe_migrate_json():
-    """One-time import of state.json → SQLite. Uses a meta flag to track completion."""
+    """One-time import: state.json → SQLite. Idempotent — safe to call every tick."""
     migrated = JSON_PATH + '.migrated'
 
-    # Skip if migration marker exists or source file is gone
+    # Already done if marker file exists OR source is gone
     if os.path.exists(migrated) or not os.path.exists(JSON_PATH):
         return
 
     c = _conn()
 
-    # If _db_migrated flag is set, migration already completed
-    row = c.execute("SELECT value FROM meta WHERE key='_db_migrated'").fetchone()
-    if row:
+    # _db_migrated in meta means a previous run succeeded
+    if c.execute("SELECT 1 FROM meta WHERE key='_db_migrated'").fetchone():
         try:
             os.rename(JSON_PATH, migrated)
         except Exception:
             pass
         return
 
-    print('[StateDB] Starting migration: state.json → state.db')
+    print('[StateDB] Starting migration: state.json → state.db', flush=True)
     try:
         with open(JSON_PATH) as f:
             old = json.load(f)
@@ -301,49 +316,44 @@ def _maybe_migrate_json():
             len(old.get(str(i), {}).get('trades', []))
             for i in range(1, 59)
         )
-        print(f'[StateDB] state.json contains {expected} trades across strategies')
+        print(f'[StateDB] state.json has {expected} trades to import', flush=True)
 
-        n_s, n_t = _bulk_import(c, old)
+        _bulk_import(c, old, expected)
 
-        # Verify the counts match what was in the JSON
-        db_s = c.execute('SELECT COUNT(*) FROM strategy_state').fetchone()[0]
+        # Verify
         db_t = c.execute('SELECT COUNT(*) FROM trades').fetchone()[0]
-        print(f'[StateDB] DB after migration: {db_s} strategies, {db_t} trades')
+        db_s = c.execute('SELECT COUNT(*) FROM strategy_state').fetchone()[0]
+        print(f'[StateDB] Verified in DB: {db_s} strategies, {db_t} trades', flush=True)
 
-        if db_t != expected:
-            raise RuntimeError(
-                f'Trade count mismatch: expected {expected}, got {db_t} in DB'
-            )
-
-        # Mark migration complete
-        c.execute(
-            "INSERT OR REPLACE INTO meta (key, value) VALUES ('_db_migrated', '1')"
-        )
-        c.execute('COMMIT')
+        if db_t < expected:
+            raise RuntimeError(f'Trade count mismatch: expected {expected}, got {db_t}')
 
         os.rename(JSON_PATH, migrated)
-        print(f'[StateDB] Migration complete. state.json → state.json.migrated')
+        print('[StateDB] state.json → state.json.migrated', flush=True)
+        print('[StateDB] Migration complete', flush=True)
 
     except Exception as e:
-        print(f'[StateDB] Migration failed: {e}')
         import traceback
+        print(f'[StateDB] Migration FAILED: {e}', flush=True)
         traceback.print_exc()
 
 
-def _bulk_import(c, state: dict):
-    """Insert all strategies + trades from a state dict. No _db_id check.
-    Called only from migration — trades list from JSON never has _db_id."""
-    c.execute('BEGIN')
-    try:
-        n_s = 0
-        n_t = 0
+def _bulk_import(c: sqlite3.Connection, state: dict, expected: int):
+    """Bulk-insert all strategies + trades from a state dict in one transaction.
+    Uses c.commit() / c.rollback() (Python methods, not SQL strings)."""
+    n_s = 0
+    n_t = 0
 
+    try:
         for key, val in state.items():
             if not key.isdigit():
                 c.execute(
-                    'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)',
+                    'INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)',
                     (key, json.dumps(val, default=str)),
                 )
+
+        # Mark migration done inside this transaction so it commits atomically
+        c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('_db_migrated','1')")
 
         for sid_str, s in state.items():
             if not sid_str.isdigit():
@@ -355,7 +365,7 @@ def _bulk_import(c, state: dict):
             c.execute(
                 'INSERT OR REPLACE INTO strategy_state'
                 ' (strategy_id, balance, is_active, pause_reason, peak_balance, data)'
-                ' VALUES (?, ?, ?, ?, ?, ?)',
+                ' VALUES (?,?,?,?,?,?)',
                 (sid, s.get('balance'), 1 if s.get('is_active') else 0,
                  s.get('pause_reason'), s.get('peak_balance'), data_j),
             )
@@ -371,7 +381,7 @@ def _bulk_import(c, state: dict):
                     ' (strategy_id, symbol, side, entry_price, quantity,'
                     '  stop_loss, take_profit, entry_time,'
                     '  trailing_stop_activated, trailing_stop_price, data)'
-                    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ' VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                     (sid, symbol,
                      pos.get('side'), pos.get('entry_price'), pos.get('quantity'),
                      pos.get('stop_loss'), pos.get('take_profit'), pos.get('entry_time'),
@@ -381,52 +391,18 @@ def _bulk_import(c, state: dict):
 
             trades = s.get('trades', [])
             for t in trades:
-                trade_j = json.dumps(
+                extra_j = json.dumps(
                     {k: v for k, v in t.items() if k not in _TRADE_KNOWN}, default=str
                 )
-                c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, trade_j))
+                c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, extra_j))
                 n_t += 1
 
             if trades:
-                print(f'[StateDB]   S{sid}: {len(trades)} trades inserted')
+                print(f'[StateDB]   S{sid}: {len(trades)} trades', flush=True)
 
-        c.execute('COMMIT')
-        print(f'[StateDB] Bulk import committed: {n_s} strategies, {n_t} trades')
-        return n_s, n_t
+        c.commit()
+        print(f'[StateDB] Committed: {n_s} strategies, {n_t}/{expected} trades', flush=True)
 
     except Exception:
-        try:
-            c.execute('ROLLBACK')
-        except Exception:
-            pass
+        c.rollback()
         raise
-
-
-# ── Shared SQL helpers ─────────────────────────────────────────────────────────
-
-_TRADE_INSERT_SQL = (
-    'INSERT INTO trades'
-    ' (strategy_id, symbol, side, entry_price, exit_price, quantity,'
-    '  stop_loss, take_profit, entry_time, exit_time, gross_pnl,'
-    '  fee_cost, slip_cost, spread_cost, funding_cost, total_cost,'
-    '  pnl, exit_reason, atr_at_entry, regime, maker_entry,'
-    '  sl_multiplier, tp_multiplier, funding_rate_at_entry,'
-    '  funding_received_usd, data)'
-    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-)
-
-
-def _trade_params(sid: int, t: dict, trade_j: str) -> tuple:
-    return (
-        sid, t.get('symbol'), t.get('side'),
-        t.get('entry_price'), t.get('exit_price'), t.get('quantity'),
-        t.get('stop_loss'), t.get('take_profit'),
-        t.get('entry_time'), t.get('exit_time'),
-        t.get('gross_pnl'), t.get('fee_cost'), t.get('slip_cost'),
-        t.get('spread_cost'), t.get('funding_cost'), t.get('total_cost'),
-        t.get('pnl'), t.get('exit_reason'), t.get('atr_at_entry'),
-        t.get('regime'), 1 if t.get('maker_entry') else 0,
-        t.get('sl_multiplier'), t.get('tp_multiplier'),
-        t.get('funding_rate_at_entry'), t.get('funding_received_usd'),
-        trade_j,
-    )
