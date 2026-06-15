@@ -2449,17 +2449,21 @@ def _update_market_regime():
         from app.fetcher import get_candles
 
         # ── Global regime: ADX(14) on 1H BTC ────────────────────────────────
-        df_btc_1h = get_candles('PI_XBTUSD', '1h', 50)
-        if df_btc_1h is None or len(df_btc_1h) < 20:
-            return
-        adx_df  = ta.adx(df_btc_1h['high'], df_btc_1h['low'], df_btc_1h['close'], length=14)
-        adx_col = next((c for c in adx_df.columns if c.startswith('ADX_')), None)
-        if adx_col is None:
-            return
-        adx_1h_btc = float(adx_df[adx_col].iloc[-1])
-        if pd.isna(adx_1h_btc):
-            return
-        regime = 'trending' if adx_1h_btc > 25 else ('ranging' if adx_1h_btc < 20 else 'transition')
+        df_btc_1h  = None
+        regime     = _regime_cache.get('regime', 'unknown')
+        adx_1h_btc = _regime_cache.get('adx', 0.0)
+        try:
+            df_btc_1h = get_candles('PI_XBTUSD', '1h', 50)
+            if df_btc_1h is not None and len(df_btc_1h) >= 20:
+                adx_df  = ta.adx(df_btc_1h['high'], df_btc_1h['low'], df_btc_1h['close'], length=14)
+                adx_col = next((c for c in adx_df.columns if c.startswith('ADX_')), None)
+                if adx_col:
+                    v = float(adx_df[adx_col].iloc[-1])
+                    if not pd.isna(v):
+                        adx_1h_btc = v
+                        regime = 'trending' if v > 25 else ('ranging' if v < 20 else 'transition')
+        except Exception as e:
+            print(f'[StratLab] 1H BTC candle/ADX error: {e}')
 
         # ── Per-coin maps (carry forward existing values on error) ───────────
         adx_4h_map   = dict(_regime_cache.get('adx_4h',           {}))

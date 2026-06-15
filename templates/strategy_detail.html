@@ -142,8 +142,8 @@
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.entry_price) }}</td>
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">${{ '{:,.2f}'.format(t.exit_price) }}</td>
             <td class="px-4 py-2.5 text-right text-xs {{ gc }}">{{ '+' if gross >= 0 else '' }}${{ '{:.2f}'.format(gross) }}</td>
-            <td class="px-4 py-2 text-right text-xs {% if has_costs %}cursor-pointer hover:bg-orange-500/5 group/cost{% endif %} transition-colors"
-                {% if has_costs %}onclick="openCostModal(this)"{% endif %}
+            <td class="px-4 py-2 text-right text-xs cursor-pointer hover:bg-orange-500/5 group/cost transition-colors"
+                onclick="openCostModal(this)"
                 data-trade="{{ loop.revindex }}"
                 data-has-costs="{{ 'true' if has_costs else 'false' }}"
                 data-fee="{{ '{:.4f}'.format(t.fee_cost | default(0)) }}"
@@ -166,7 +166,7 @@
                 </svg>
               </div>
               {% else %}
-              <span class="text-gray-600 tabular-nums">-${{ '{:.2f}'.format(costs) }}</span>
+              <span class="text-gray-500 tabular-nums text-xs">—</span>
               {% endif %}
             </td>
             <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if pnl >= 0 else '' }}${{ '{:.2f}'.format(pnl) }}</td>
