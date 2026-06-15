@@ -2916,6 +2916,7 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             # S30 CC: Maker Orders / S40 GPT: Maker ML
             if strategy_id in (30, 40):
                 if not drawdown_blocked:
+                    _check_sl_tp_hold(s, symbol, current_price, s_def['max_hours'], s_def['max_mins'])
                     if symbol not in s.get('positions', {}):
                         current_atr_mk = compute_atr(symbol)
                         filled = _check_and_fill_maker_order(s, symbol, current_price, current_atr_mk)
