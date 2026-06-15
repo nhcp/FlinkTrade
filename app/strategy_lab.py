@@ -30,45 +30,16 @@ MAKER_WAIT_MINS = 10       # max wait for maker fill (2 x 5m candles)
 
 # Per-strategy max notional (USD) — caps ATR-based sizing to control leverage
 MAX_NOTIONAL = {
-    1:  1000,   # Conservative ML+Rules — 1×
-    2:  1000,   # Multi-Coin Conservative — 1×
-    3:  1000,   # EMA Trend Following — 1×
-    4:  2000,   # Mean Reversion — 2× (needs wider SL)
-    5:  1000,   # Momentum Scalping — 1×
-    6:  1000,   # Grid Trading — 1× (multi-position)
-    7:  1000,   # Momentum Only — 1×
-    8:  1000,   # ML Only — 1×
-    9:  1000,   # Sentiment Contrarian — 1×
-    10: 1000,   # Aggressive Multi-Coin — 1×
-    11: 1000,   # SuperTrend + EMA — 1×
-    12: 1000,   # Bollinger Bands + RSI — 1×
-    13: 1000,   # VWAP Crossover — 1×
-    14: 1000,   # Random Forest ML — 1×
-    15: 1000,   # Ensemble ML — 1×
-    16: 1000,   # Gradient Boosting ML — 1×
-    17: 1000,   # WaveTrend Oscillator — 1×
-    18: 1000,   # DCA Bot — 1× (multi-position)
-    19: 1000,   # Volatility Breakout — 1×
-    20: 2000,   # Stat Arb BTC/ETH — 2× (pair trade)
-    # ── ML variants (IDs 21-28) ──────────────────────────────────────────────
-    21: 1000,   # ML 62% threshold — 1×
-    22: 1000,   # ML 65% threshold — 1×
-    23: 1000,   # ML 70% threshold — 1×
-    24: 1000,   # ML 58% threshold — 1×
-    25: 1000,   # ML 62% threshold — 1×
-    26: 1000,   # ML 65% threshold — 1×
-    27: 3000,   # ML 58% 1H signals — 3× (paused)
-    28: 1000,   # ML 58% 4H signals — 1×
-    # CC: Claude recommendations (S29-S34)
-    29: 1000, 30: 1000, 31: 1000, 32: 1000, 33: 1000, 34: 1000,
-    # GPT: ChatGPT recommendations (S35-S48)
-    35: 1000, 36: 1000, 37: 1000, 38: 1000, 39: 1000, 40: 1000,
-    41: 1000, 42: 1000, 43: 1000, 44: 1000, 45: 1000, 46: 1000,
-    47: 1000, 48: 1000,
-    # GEM: Gemini recommendations (S49-S53)
-    49: 1000, 50: 1000, 51: 1000, 52: 1000, 53: 1000,
-    # OP: Opus synthesis (S54-S58)
-    54: 1000, 55: 1000, 56: 1000, 57: 1000, 58: 1000,
+    1:  1000,   # EMA Trend 1H — 1×
+    2:  1000,   # Grid Trading — 1× (multi-position)
+    3:  1000,   # Sentiment Contrarian — 1×
+    4:  1000,   # SuperTrend EMA — 1×
+    5:  1000,   # DCA Bot — 1× (multi-position)
+    6:  2000,   # Stat Arb BTC ETH — 2× (pair trade)
+    7:  1000,   # Maker Orders ML — 1×
+    8:  1000,   # Pure Trend 1H — 1×
+    9:  1000,   # Maker ML — 1×
+    10: 1000,   # Momentum 1H — 1×
 }
 
 # Grid constants (Strategy 6)
@@ -97,26 +68,20 @@ _gb_training_started = False
 # Trailing stop — kept only for 1H/4H signal strategies; removed from all 5m (Fix 1)
 TRAILING_TRIGGER_MULT = 1.5
 TRAILING_DIST_MULT    = 1.0
-TRAILING_KEEP_IDS     = {3, 36, 57}   # 1H signal strategies; everything else: off
+TRAILING_KEEP_IDS     = {1, 8, 10}    # 1H signal strategies (EMA Trend, Pure Trend, Momentum)
 
-# Fix 1: type-based SL/TP multipliers
+# Type-based SL/TP multipliers
 STRATEGY_TYPE = {
-    1:  'ml',        2:  'ml',        3:  'trend_htf',  4:  'mean_rev',
-    5:  'trend',     7:  'trend',     8:  'ml',          10: 'ml',
-    11: 'trend',     12: 'mean_rev',  13: 'trend',       14: 'ml',
-    15: 'ml',        16: 'ml',        17: 'trend',        19: 'breakout',
-    21: 'ml',        22: 'ml',        23: 'ml',           24: 'ml',
-    25: 'ml',        26: 'ml',        27: 'ml_htf',       28: 'ml_htf',
-    29: 'trend',     30: 'ml',        31: 'ml',           32: 'ml',
-    33: 'ml',        34: 'ml',        35: 'trend',        36: 'trend_htf',
-    37: 'mean_rev',  38: 'breakout',  39: 'breakout',     40: 'ml',
-    41: 'funding',   42: 'funding',   43: 'ml',           44: 'ml',
-    45: 'ml',        46: 'ml',        47: 'ml',           48: 'ml',
-    49: 'trend',     50: 'ml',        51: 'ml_htf',       52: 'funding',
-    53: 'ml',        54: 'ml',        55: 'trend',        56: 'ml',
-    57: 'trend_htf', 58: 'breakout',
-    # Excluded strategies — preserve 2.0/4.0 default
-    6: 'grid', 9: 'funding_excl', 18: 'dca', 20: 'stat_arb',
+    1:  'trend_htf',   # EMA Trend 1H
+    2:  'grid',        # Grid Trading
+    3:  'mean_rev',    # Sentiment Contrarian
+    4:  'trend',       # SuperTrend EMA
+    5:  'dca',         # DCA Bot
+    6:  'stat_arb',    # Stat Arb BTC ETH
+    7:  'ml',          # Maker Orders ML
+    8:  'trend_htf',   # Pure Trend 1H
+    9:  'ml',          # Maker ML
+    10: 'trend_htf',   # Momentum 1H
 }
 
 SL_TP_BY_TYPE = {
@@ -133,43 +98,23 @@ SL_TP_BY_TYPE = {
     'stat_arb':     (2.0, 4.0),
 }
 
-# Fix 7: ML strategies get 6-candle (30min) time stop
-ML_STRATEGY_IDS = {
-    1, 2, 8, 10, 14, 15, 16,
-    21, 22, 23, 24, 25, 26, 27, 28,
-    30, 31, 32, 33, 34, 40, 43,
-    44, 45, 46, 47, 48, 50, 51,
-    53, 54, 56,
-}
+# ML strategies get 6-candle (30min) time stop
+ML_STRATEGY_IDS = {7, 9}  # Maker Orders ML, Maker ML
 TIME_STOP_CANDLES = 6   # 6 × 5m = 30 minutes
 
-# Fix 4 + 5: strategies excluded from macro regime filter and ATR filter
-_EXCLUDED_IDS = {6, 9, 18, 20, 27, 28}
+# All 10 strategies go through regime and ATR filters
+_EXCLUDED_IDS = set()
 
-# Fix 2: strategies receiving new maker limit-order entry
-# (excludes: S5 taker by choice, S30/S40 existing maker, and _EXCLUDED_IDS)
-_MAKER_NEW_IDS = {
-    1, 2, 3, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 19,
-    21, 22, 23, 24, 25, 26,
-    29, 31, 32, 33, 34,
-    35, 36, 37, 38, 39,
-    41, 42, 43,
-    44, 45, 46, 47, 48,
-    49, 50, 51, 52, 53,
-    54, 55, 56, 57, 58,
-}
+# Maker limit-order entry strategies
+_MAKER_NEW_IDS = {7, 9}  # Maker Orders ML, Maker ML
 
 ATR_MIN_ENTRY = 150.0   # Fix 5: skip entry when 5m ATR < $150
 
 # Market regime — ADX(14) on 1H BTC
-REGIME_TRENDING   = {
-    1, 2, 3, 5, 7, 8, 10, 11, 13, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28,
-    29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
-    46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58,
-}
-REGIME_RANGING    = {4, 6, 12, 18}
-REGIME_TRANSITION = {1, 6, 8, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28}
-REGIME_ALWAYS     = {9, 20}   # run regardless of regime
+REGIME_TRENDING   = {1, 4, 7, 8, 9, 10}   # trend / ML strategies
+REGIME_RANGING    = {2}                    # grid only
+REGIME_TRANSITION = {1, 3, 4, 5, 6, 7, 9, 10}
+REGIME_ALWAYS     = {3, 5, 6}             # sentiment, DCA, stat arb
 
 # Correlation filter — skip ETH/SOL trade if BTC correlation exceeds threshold
 CORR_THRESHOLD = 0.8
@@ -206,71 +151,16 @@ _corr_cache           = {'btc_eth': 0.5, 'btc_sol': 0.5}
 _volatile_pause_until = None          # datetime | None
 
 STRATEGY_DEFS = [
-    # ── Original 10 ──────────────────────────────────────────────────────────
-    {"id": 1,  "name": "Conservative ML+Rules",  "desc": "Both A+B must agree. BTC only.",             "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
-    {"id": 2,  "name": "Multi-Coin Conservative", "desc": "Both A+B agree across BTC, ETH, SOL.",       "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 6,   "max_mins": None},
-    {"id": 3,  "name": "EMA Trend Following",     "desc": "EMA 9/21 cross on 1H + EMA 200 filter.",    "coins": ["PI_XBTUSD"],                              "max_hours": 12,  "max_mins": None},
-    {"id": 4,  "name": "Mean Reversion",          "desc": "RSI <28 BUY, >72 SELL on 5m. ATR SL/TP.",  "coins": ["PI_XBTUSD"],                              "max_hours": 4,   "max_mins": None},
-    {"id": 5,  "name": "Momentum Scalping",       "desc": "MACD+vol 2x+RSI 45-55 on 1m. 20min max.",  "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": 20},
-    {"id": 6,  "name": "Grid Trading",            "desc": "20 grid levels ±0.5%. $25/position.",      "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": None},
-    {"id": 7,  "name": "Momentum Only",           "desc": "MACD+vol 1.3x+RSI 40-60 on 5m. No ML.",    "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 6,   "max_mins": None},
-    {"id": 8,  "name": "ML Only",                 "desc": "Pure ML ≥58% confidence. No rules.",        "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
-    {"id": 9,  "name": "Sentiment Contrarian",    "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",     "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 16,  "max_mins": None},
-    {"id": 10, "name": "Aggressive Multi-Coin",   "desc": "A or B fires. ML 50%, vol 1.1x, RSI 35-65.","coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 6,   "max_mins": None},
-    # ── New 10 ───────────────────────────────────────────────────────────────
-    {"id": 11, "name": "SuperTrend + EMA",        "desc": "SuperTrend(10,3) + EMA21 + vol spike 5m.",  "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
-    {"id": 12, "name": "Bollinger Bands + RSI",   "desc": "BB lower+RSI<35 / upper+RSI>65. TP=midband.","coins": ["PI_XBTUSD"],                             "max_hours": 6,   "max_mins": None},
-    {"id": 13, "name": "VWAP Crossover",          "desc": "VWAP cross + MACD histogram + vol 1.3x.",   "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
-    {"id": 14, "name": "Random Forest ML",        "desc": "Random Forest ≥60% confidence. BTC only.",  "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
-    {"id": 15, "name": "Ensemble ML",             "desc": "XGBoost + RF + GB unanimous agreement.",     "coins": ["PI_XBTUSD"],                              "max_hours": 6,   "max_mins": None},
-    {"id": 16, "name": "Gradient Boosting ML",    "desc": "GradientBoosting ≥60% confidence. BTC only.","coins": ["PI_XBTUSD"],                             "max_hours": 6,   "max_mins": None},
-    {"id": 17, "name": "WaveTrend Oscillator",    "desc": "WT ±60 reversal + MACD. BTC+ETH+SOL.",      "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 6,   "max_mins": None},
-    {"id": 18, "name": "DCA Bot",                 "desc": "$100 BUY every 4h. Exit at +2% or -1.5%.",  "coins": ["PI_XBTUSD"],                              "max_hours": None,"max_mins": None},
-    {"id": 19, "name": "Volatility Breakout",     "desc": "ATR spike 2x avg + 4H high/low break.",     "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"],   "max_hours": 3,   "max_mins": None},
-    {"id": 20, "name": "Stat Arb BTC/ETH",        "desc": "BTC/ETH ratio ±2σ pairs mean reversion.",   "coins": ["PI_XBTUSD", "PI_ETHUSD"],                 "max_hours": None,"max_mins": None},
-    # ── ML Variants ──────────────────────────────────────────────────────────
-    {"id": 21, "name": "ML Only 62%",   "desc": "Pure ML ≥62% confidence. No rules.",          "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    {"id": 22, "name": "ML Only 65%",   "desc": "Pure ML ≥65% confidence. No rules.",          "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    {"id": 23, "name": "ML Only 70%",   "desc": "Pure ML ≥70% confidence. No rules.",          "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    {"id": 24, "name": "ML Only 58% 1×","desc": "Pure ML ≥58% confidence. 1× position size.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    {"id": 25, "name": "ML Only 62% 1×","desc": "Pure ML ≥62% confidence. 1× position size.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    {"id": 26, "name": "ML Only 65% 1×","desc": "Pure ML ≥65% confidence. 1× position size.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    {"id": 27, "name": "ML Only 1H",    "desc": "ML ≥58% on 1H candles. Model trained on 5m — approx only.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    {"id": 28, "name": "ML Only 4H",    "desc": "ML ≥58% on 4H candles. Model trained on 5m — approx only.", "coins": ["PI_XBTUSD"], "max_hours": 6, "max_mins": None},
-    # ── CC: Claude recommendations ────────────────────────────────────────────
-    {"id": 29, "name": "CC: Rules Baseline",    "desc": "Pure EMA+RSI+MACD rules, zero ML. Benchmark: does ML beat rules?",            "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 30, "name": "CC: Maker Orders",      "desc": "S8 XGBoost >=58%, limit order simulation. Maker fee ~$1.20 vs taker $8.70.", "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 31, "name": "CC: ADX Regime Filter", "desc": "S8 signal only when 1H ADX > 25 trending market. Zero retraining.",         "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 32, "name": "CC: Session Filter",    "desc": "S8 signal only 12:00-17:00 UTC EU/US overlap highest BTC volume.",          "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 33, "name": "CC: Label Fix",         "desc": "XGBoost terminal-return label original 15 features. Isolates label.",       "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 34, "name": "CC: Full P2a",          "desc": "Terminal-return label + 19 new P2a features. Full P2a improvement.",        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    # ── GPT: ChatGPT recommendations ─────────────────────────────────────────
-    {"id": 35, "name": "GPT: Rules Baseline",      "desc": "Pure EMA+RSI+MACD rules. No ML. ChatGPT benchmark.",                        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 36, "name": "GPT: Pure Trend",          "desc": "EMA9/21 crossover only on 1H. No RSI/MACD filter.",                        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 37, "name": "GPT: Mean Reversion",      "desc": "RSI < 25 / > 75 only. Ranging market ADX < 20 only.",                     "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 38, "name": "GPT: Pure Breakout",       "desc": "Daily high/low break + volume spike confirmation.",                         "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 39, "name": "GPT: Vol Squeeze",         "desc": "BB width compression below 20th pct then breakout.",                       "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 40, "name": "GPT: Maker ML",            "desc": "S8 signal with limit orders. ChatGPT maker fee test.",                     "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 41, "name": "GPT: Funding Contrarian",  "desc": "Funding rate Z-score +/-1.5 rolling 30-day mean reversion.",              "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 42, "name": "GPT: Funding Momentum",    "desc": "Funding zscore + MACD momentum must agree.",                               "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 43, "name": "GPT: LightGBM",            "desc": "LightGBM same features as S8. Algorithm comparison.",                      "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 44, "name": "GPT: Trend Regime ML",     "desc": "S8 only when ADX > 25 AND trend regime strong.",                          "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 45, "name": "GPT: Range Regime ML",     "desc": "S8 only when ADX < 20 ranging market.",                                   "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 46, "name": "GPT: Long Only ML",        "desc": "S8 BUY signals only. Tests BTC upward bias.",                             "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 47, "name": "GPT: Short Only ML",       "desc": "S8 SELL signals only. Tests short asymmetry.",                            "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 48, "name": "GPT: High Confidence ML",  "desc": "S8 at 70% threshold. Top 10% confidence only.",                          "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    # ── GEM: Gemini recommendations ───────────────────────────────────────────
-    {"id": 49, "name": "GEM: Rules Baseline",      "desc": "Pure EMA+RSI+MACD rules. No ML. Gemini benchmark.",                       "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 50, "name": "GEM: Macro Sniper",        "desc": "5m ML filtered by 1H EMA200 macro context. Multi-scale.",                 "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 51, "name": "GEM: 1H Retrained",        "desc": "1H model trained from scratch on 1H candles. Proper 1H test.",           "coins": ["PI_XBTUSD"], "max_hours": 24, "max_mins": None},
-    {"id": 52, "name": "GEM: Funding Z-Score",     "desc": "Funding rate Z-score +/-1.5 mean reversion. Rolling 30-day.",            "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 53, "name": "GEM: Tail Risk Guardian",  "desc": "S8 with position size reduced when vol Z-score > 2.5.",                  "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    # ── OP: Opus synthesis ────────────────────────────────────────────────────
-    {"id": 54, "name": "OP: Confidence 65%",       "desc": "S8 at 65% threshold. Simple filter before any model changes.",           "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 55, "name": "OP: VWAP Volume",          "desc": "VWAP crossover + volume > 1.5x average. No ML.",                        "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 56, "name": "OP: MTF Confirmation",     "desc": "5m ML BUY must agree with 1H bullish trend.",                           "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
-    {"id": 57, "name": "OP: Momentum Continuation","desc": "Enter after 1H move > 1%. Pure momentum. Exit after 6 candles.",        "coins": ["PI_XBTUSD"], "max_hours": 2,  "max_mins": None},
-    {"id": 58, "name": "OP: Vol Compression",      "desc": "BB width < 20th pct + vol expanding + 1H trend. Compression breakout.", "coins": ["PI_XBTUSD"], "max_hours": 6,  "max_mins": None},
+    {"id": 1,  "name": "EMA Trend 1H",          "desc": "EMA 9/21 cross on 1H + EMA 200 filter.",                         "coins": ["PI_XBTUSD"],              "max_hours": 12,  "max_mins": None},
+    {"id": 2,  "name": "Grid Trading",           "desc": "20 grid levels ±0.5%. $25/position.",                            "coins": ["PI_XBTUSD"],              "max_hours": None,"max_mins": None},
+    {"id": 3,  "name": "Sentiment Contrarian",   "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",                         "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"], "max_hours": 16, "max_mins": None},
+    {"id": 4,  "name": "SuperTrend EMA",         "desc": "SuperTrend(10,3) + EMA21 + vol spike 5m.",                      "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
+    {"id": 5,  "name": "DCA Bot",                "desc": "$100 BUY every 4h. Exit at +2% or -1.5%.",                      "coins": ["PI_XBTUSD"],              "max_hours": None,"max_mins": None},
+    {"id": 6,  "name": "Stat Arb BTC ETH",       "desc": "BTC/ETH ratio ±2σ pairs mean reversion.",                       "coins": ["PI_XBTUSD", "PI_ETHUSD"], "max_hours": None,"max_mins": None},
+    {"id": 7,  "name": "Maker Orders ML",        "desc": "XGBoost ≥58% + limit order entry. Maker fee advantage.",        "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
+    {"id": 8,  "name": "Pure Trend 1H",          "desc": "EMA9/21 crossover only on 1H. No RSI/MACD filter.",             "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
+    {"id": 9,  "name": "Maker ML",               "desc": "XGBoost ≥58% + limit orders. Independent maker test.",          "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
+    {"id": 10, "name": "Momentum 1H",            "desc": "Enter after 1H move > 1%. Pure momentum. Exit after 6 candles.","coins": ["PI_XBTUSD"],              "max_hours": 2,   "max_mins": None},
 ]
 
 
@@ -2966,7 +2856,7 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
                                 ml_sig = _sig_ml_only(symbol, threshold=0.58)
                                 if ml_sig['signal'] in ('BUY', 'SELL'):
                                     direction = ml_sig['signal']
-                                    notional  = min(s['balance'] * 3, MAX_NOTIONAL[strategy_id])
+                                    notional  = MAX_NOTIONAL[strategy_id]
                                     spread    = current_price * SPREAD_RATE
                                     limit_px  = (current_price - spread if direction == 'BUY'
                                                  else current_price + spread)
