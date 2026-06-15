@@ -303,6 +303,47 @@ def _load_state() -> dict:
                 "grid":      {},
             }
             changed = True
+        elif 'id' not in state[sid]:
+            # Ensure existing strategy states have 'id' so _open_position_maker
+            # can pass correct strategy_id (avoids ML time-stop silently breaking)
+            state[sid]['id'] = s['id']
+            changed = True
+
+    # Backfill gross_pnl / cost fields for trades created before cost tracking
+    # was added (pre-June-13). Runs once; sets flag so it never re-runs.
+    if not state.get('_cost_migration_done'):
+        for _s in STRATEGY_DEFS:
+            _sid = str(_s['id'])
+            if _sid not in state:
+                continue
+            for _t in state[_sid].get('trades', []):
+                if 'gross_pnl' in _t:
+                    continue
+                ep  = _t.get('entry_price')
+                xp  = _t.get('exit_price')
+                qty = _t.get('quantity')
+                if not (ep and xp and qty):
+                    continue
+                side = _t.get('side', 'BUY')
+                gross = ((xp - ep) if side == 'BUY' else (ep - xp)) * qty
+                notional   = ep * qty
+                fee_cost   = notional * _t.get('open_fee_rate',      TAKER_FEE_RATE) * 2
+                slip_cost  = notional * _t.get('open_slippage_rate', SLIPPAGE_RATE)  * 2
+                sprd_cost  = notional * _t.get('open_spread_rate',   SPREAD_RATE)    * 2
+                fund_cost  = _t.get('funding_cost', 0.0)
+                total_cost = fee_cost + slip_cost + sprd_cost + fund_cost
+                _t['gross_pnl']            = round(gross,            4)
+                _t['fee_cost']             = round(fee_cost,         4)
+                _t['slip_cost']            = round(slip_cost,        4)
+                _t['spread_cost']          = round(sprd_cost,        4)
+                _t.setdefault('funding_cost',         0.0)
+                _t.setdefault('funding_received_usd', 0.0)
+                _t['total_cost']           = round(total_cost,       4)
+                if 'exit_reason' not in _t:
+                    _t['exit_reason'] = _t.get('close_reason', 'unknown')
+        state['_cost_migration_done'] = True
+        changed = True
+
     # Migrate top-level settings
     if 'volatile_pause_settings' not in state:
         state['volatile_pause_settings'] = {
