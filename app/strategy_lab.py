@@ -1712,7 +1712,7 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
                 to_update[pos_key] = pos
 
         # ── Check trailing stop hit ──────────────────────────────────────────
-        if pos.get('trailing_stop_activated'):
+        if strat_id in TRAILING_KEEP_IDS and pos.get('trailing_stop_activated'):
             ts = pos['trailing_stop_price']
             if pos['side'] == 'BUY'  and price <= ts:
                 to_close.append((pos_key, 'trailing_stop'))
