@@ -324,20 +324,20 @@ def _load_state() -> dict:
                 side = _t.get('side', 'BUY')
                 gross = ((xp - ep) if side == 'BUY' else (ep - xp)) * qty
                 notional   = ep * qty
-                fee_cost   = notional * _t.get('open_fee_rate',      TAKER_FEE_RATE) * 2
-                slip_cost  = notional * _t.get('open_slippage_rate', SLIPPAGE_RATE)  * 2
-                sprd_cost  = notional * _t.get('open_spread_rate',   SPREAD_RATE)    * 2
-                fund_cost  = _t.get('funding_cost', 0.0)
+                fee_cost   = notional * (_t.get('open_fee_rate')      or TAKER_FEE_RATE) * 2
+                slip_cost  = notional * (_t.get('open_slippage_rate') or SLIPPAGE_RATE)  * 2
+                sprd_cost  = notional * (_t.get('open_spread_rate')   or SPREAD_RATE)    * 2
+                fund_cost  = _t.get('funding_cost') or 0.0
                 total_cost = fee_cost + slip_cost + sprd_cost + fund_cost
-                _t['gross_pnl']            = round(gross,            4)
-                _t['fee_cost']             = round(fee_cost,         4)
-                _t['slip_cost']            = round(slip_cost,        4)
-                _t['spread_cost']          = round(sprd_cost,        4)
-                _t.setdefault('funding_cost',         0.0)
-                _t.setdefault('funding_received_usd', 0.0)
-                _t['total_cost']           = round(total_cost,       4)
-                if 'exit_reason' not in _t:
-                    _t['exit_reason'] = _t.get('close_reason', 'unknown')
+                _t['gross_pnl']            = round(gross,      4)
+                _t['fee_cost']             = round(fee_cost,   4)
+                _t['slip_cost']            = round(slip_cost,  4)
+                _t['spread_cost']          = round(sprd_cost,  4)
+                _t['funding_cost']         = _t.get('funding_cost') or 0.0
+                _t['funding_received_usd'] = _t.get('funding_received_usd') or 0.0
+                _t['total_cost']           = round(total_cost, 4)
+                if _t.get('exit_reason') is None:
+                    _t['exit_reason'] = _t.get('close_reason') or 'unknown'
         state['_cost_migration_done']    = True
         state['_cost_migration_done_v2'] = True
         changed = True
