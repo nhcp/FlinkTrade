@@ -277,14 +277,8 @@ STRATEGY_DEFS = [
 # ── State management ──────────────────────────────────────────────────────────
 
 def _load_state() -> dict:
-    os.makedirs(LAB_DIR, exist_ok=True)
-    state = {}
-    if os.path.exists(LAB_FILE):
-        try:
-            with open(LAB_FILE) as f:
-                state = json.load(f)
-        except Exception:
-            pass
+    from app.state_db import load_state as _db_load
+    state = _db_load()
 
     # Add any strategies missing from state (migration)
     changed = False
@@ -374,11 +368,8 @@ def _load_state() -> dict:
 
 
 def _save_state_unlocked(state: dict):
-    os.makedirs(LAB_DIR, exist_ok=True)
-    tmp = LAB_FILE + '.tmp'
-    with open(tmp, 'w') as f:
-        json.dump(state, f, indent=2, default=str)
-    os.replace(tmp, LAB_FILE)
+    from app.state_db import save_state as _db_save
+    _db_save(state)
 
 
 def _save_state(state: dict):

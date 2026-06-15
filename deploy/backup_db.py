@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """
-deploy/backup_db.py — Daily database backup for FlinkTrade.
+deploy/backup_db.py — Daily backup for FlinkTrade.
 
-Copies users.db and strategy_lab/state.json to /home/deploy/backups/
-with a timestamp in the filename. Deletes backups older than 7 days.
+Backs up users.db and state.db (SQLite .backup API — safe during active writes).
+Deletes backups older than 7 days.
 
 Cron (installed by deploy/setup_cron.sh):
-  0 */6 * * * cd /home/deploy/FlinkTrade && venv/bin/python deploy/backup_db.py >> logs/backup.log 2>&1
+  0 3 * * * cd /home/deploy/FlinkTrade && venv/bin/python deploy/backup_db.py >> logs/backup.log 2>&1
 """
 
+import glob
 import os
 import shutil
-import glob
+import sqlite3
 from datetime import datetime, timedelta
 
 PROJ       = "/home/deploy/FlinkTrade"
@@ -19,9 +20,9 @@ BACKUP_DIR = "/home/deploy/backups"
 LOG_FILE   = os.path.join(PROJ, "logs", "backup.log")
 KEEP_DAYS  = 7
 
-FILES = [
+SQLITE_FILES = [
     os.path.join(PROJ, "data", "users.db"),
-    os.path.join(PROJ, "data", "strategy_lab", "state.json"),
+    os.path.join(PROJ, "data", "strategy_lab", "state.db"),
 ]
 
 
@@ -37,6 +38,16 @@ def _log(msg: str):
         pass
 
 
+def _backup_sqlite(src_path: str, dst_path: str) -> int:
+    """Atomic SQLite backup — safe while the database is being written to."""
+    src = sqlite3.connect(src_path, timeout=30)
+    dst = sqlite3.connect(dst_path)
+    src.backup(dst)
+    dst.close()
+    src.close()
+    return os.path.getsize(dst_path)
+
+
 def run():
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -45,22 +56,24 @@ def run():
     backed_up  = []
     total_size = 0
 
-    for src in FILES:
+    for src in SQLITE_FILES:
         if not os.path.exists(src):
             _log(f"  SKIP {src} — file not found")
             continue
-        name, ext = os.path.splitext(os.path.basename(src))
-        dst  = os.path.join(BACKUP_DIR, f"{name}_{ts}{ext}")
-        shutil.copy2(src, dst)
-        size = os.path.getsize(dst)
-        total_size += size
-        backed_up.append(dst)
-        _log(f"  OK  {os.path.basename(src)} → {os.path.basename(dst)} ({size:,} bytes)")
+        name = os.path.splitext(os.path.basename(src))[0]
+        dst  = os.path.join(BACKUP_DIR, f"{name}_{ts}.db")
+        try:
+            size = _backup_sqlite(src, dst)
+            total_size += size
+            backed_up.append(dst)
+            _log(f"  OK  {os.path.basename(src)} → {os.path.basename(dst)} ({size:,} bytes)")
+        except Exception as e:
+            _log(f"  ERR {os.path.basename(src)}: {e}")
 
     # Delete backups older than KEEP_DAYS
     cutoff  = datetime.now() - timedelta(days=KEEP_DAYS)
     deleted = 0
-    for pattern in ["users_*.db", "state_*.json"]:
+    for pattern in ["users_*.db", "state_*.db"]:
         for old in glob.glob(os.path.join(BACKUP_DIR, pattern)):
             try:
                 if datetime.fromtimestamp(os.path.getmtime(old)) < cutoff:
@@ -70,9 +83,8 @@ def run():
             except Exception as e:
                 _log(f"  ERR could not delete {old}: {e}")
 
-    # Count what's stored
-    stored = len(glob.glob(os.path.join(BACKUP_DIR, "users_*.db"))) + \
-             len(glob.glob(os.path.join(BACKUP_DIR, "state_*.json")))
+    stored = (len(glob.glob(os.path.join(BACKUP_DIR, "users_*.db"))) +
+              len(glob.glob(os.path.join(BACKUP_DIR, "state_*.db"))))
 
     summary = (f"Done: {len(backed_up)} files backed up "
                f"({total_size / 1024:.1f} KB total), "
