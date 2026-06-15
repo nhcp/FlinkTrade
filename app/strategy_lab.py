@@ -393,13 +393,13 @@ def _compute_enhanced_metrics(trades: list) -> dict:
             p_value = round(result.pvalue, 4)
         except Exception:
             pass
-    gross_win  = sum(t['pnl'] for t in wins)
-    gross_loss = abs(sum(t['pnl'] for t in losses))
+    gross_win  = sum(t.get('pnl', 0) for t in wins)
+    gross_loss = abs(sum(t.get('pnl', 0) for t in losses))
     profit_factor = round(gross_win / gross_loss, 3) if gross_loss > 0 else None
     long_trades  = [t for t in trades if t.get('side') in ('BUY', 'LONG')]
     short_trades = [t for t in trades if t.get('side') in ('SELL', 'SHORT')]
-    long_wr  = round(sum(1 for t in long_trades  if t['pnl'] > 0) / len(long_trades),  3) if long_trades  else None
-    short_wr = round(sum(1 for t in short_trades if t['pnl'] > 0) / len(short_trades), 3) if short_trades else None
+    long_wr  = round(sum(1 for t in long_trades  if t.get('pnl', 0) > 0) / len(long_trades),  3) if long_trades  else None
+    short_wr = round(sum(1 for t in short_trades if t.get('pnl', 0) > 0) / len(short_trades), 3) if short_trades else None
     def _dur(t):
         try:
             return (datetime.fromisoformat(t['exit_time']) - datetime.fromisoformat(t['entry_time'])).total_seconds() / 60

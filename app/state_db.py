@@ -196,7 +196,9 @@ def load_state() -> dict:
         if sid not in state:
             continue
         extra = json.loads(row['data'] or '{}')
+        # extra comes first — explicit DB column values always win
         state[sid]['trades'].append({
+            **extra,
             '_db_id':                row['id'],
             'symbol':                row['symbol'],
             'side':                  row['side'],
@@ -222,7 +224,6 @@ def load_state() -> dict:
             'tp_multiplier':         row['tp_multiplier'],
             'funding_rate_at_entry': row['funding_rate_at_entry'],
             'funding_received_usd':  row['funding_received_usd'],
-            **extra,
         })
 
     return state
