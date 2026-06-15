@@ -305,13 +305,16 @@ def _load_state() -> dict:
 
     # Backfill gross_pnl / cost fields for trades created before cost tracking
     # was added (pre-June-13). Runs once; sets flag so it never re-runs.
-    if not state.get('_cost_migration_done'):
+    # _cost_migration_done_v2: distinguishes from the old run that used
+    # 'gross_pnl' in _t (key-presence check) which silently skipped NULL-valued
+    # SQLite columns. v2 uses _t.get('gross_pnl') is not None instead.
+    if not state.get('_cost_migration_done_v2'):
         for _s in STRATEGY_DEFS:
             _sid = str(_s['id'])
             if _sid not in state:
                 continue
             for _t in state[_sid].get('trades', []):
-                if 'gross_pnl' in _t:
+                if _t.get('gross_pnl') is not None:
                     continue
                 ep  = _t.get('entry_price')
                 xp  = _t.get('exit_price')
@@ -335,7 +338,8 @@ def _load_state() -> dict:
                 _t['total_cost']           = round(total_cost,       4)
                 if 'exit_reason' not in _t:
                     _t['exit_reason'] = _t.get('close_reason', 'unknown')
-        state['_cost_migration_done'] = True
+        state['_cost_migration_done']    = True
+        state['_cost_migration_done_v2'] = True
         changed = True
 
     # Migrate top-level settings
@@ -383,8 +387,8 @@ def _compute_enhanced_metrics(trades: list) -> dict:
     n = len(trades)
     if n == 0:
         return {}
-    wins   = [t for t in trades if t.get('pnl', 0) > 0]
-    losses = [t for t in trades if t.get('pnl', 0) < 0]
+    wins   = [t for t in trades if (t.get('pnl') or 0) > 0]
+    losses = [t for t in trades if (t.get('pnl') or 0) < 0]
     p_value = None
     if n >= 10:
         try:
@@ -393,13 +397,13 @@ def _compute_enhanced_metrics(trades: list) -> dict:
             p_value = round(result.pvalue, 4)
         except Exception:
             pass
-    gross_win  = sum(t.get('pnl', 0) for t in wins)
-    gross_loss = abs(sum(t.get('pnl', 0) for t in losses))
+    gross_win  = sum((t.get('pnl') or 0) for t in wins)
+    gross_loss = abs(sum((t.get('pnl') or 0) for t in losses))
     profit_factor = round(gross_win / gross_loss, 3) if gross_loss > 0 else None
     long_trades  = [t for t in trades if t.get('side') in ('BUY', 'LONG')]
     short_trades = [t for t in trades if t.get('side') in ('SELL', 'SHORT')]
-    long_wr  = round(sum(1 for t in long_trades  if t.get('pnl', 0) > 0) / len(long_trades),  3) if long_trades  else None
-    short_wr = round(sum(1 for t in short_trades if t.get('pnl', 0) > 0) / len(short_trades), 3) if short_trades else None
+    long_wr  = round(sum(1 for t in long_trades  if (t.get('pnl') or 0) > 0) / len(long_trades),  3) if long_trades  else None
+    short_wr = round(sum(1 for t in short_trades if (t.get('pnl') or 0) > 0) / len(short_trades), 3) if short_trades else None
     def _dur(t):
         try:
             return (datetime.fromisoformat(t['exit_time']) - datetime.fromisoformat(t['entry_time'])).total_seconds() / 60
@@ -433,9 +437,9 @@ def get_all_stats() -> list:
         sid    = str(s_def['id'])
         s      = state.get(sid, {})
         trades = s.get('trades', [])
-        wins   = [t for t in trades if t.get('pnl', 0) > 0]
+        wins   = [t for t in trades if (t.get('pnl') or 0) > 0]
         n      = len(trades)
-        total_pnl = sum(t.get('pnl', 0) for t in trades)
+        total_pnl = sum((t.get('pnl') or 0) for t in trades)
         result.append({
             "id":           s_def['id'],
             "name":         s_def['name'],
@@ -451,8 +455,8 @@ def get_all_stats() -> list:
             "losses":       n - len(wins),
             "win_rate":     round(len(wins) / n * 100, 1) if n else 0,
             "total_pnl":    round(total_pnl, 2),
-            "best_trade":   round(max((t.get('pnl', 0) for t in trades), default=0), 2),
-            "worst_trade":  round(min((t.get('pnl', 0) for t in trades), default=0), 2),
+            "best_trade":   round(max(((t.get('pnl') or 0) for t in trades), default=0), 2),
+            "worst_trade":  round(min(((t.get('pnl') or 0) for t in trades), default=0), 2),
             "open_count":   len(s.get('positions', {})),
         })
     return result
@@ -482,15 +486,15 @@ def get_strategy_detail(strategy_id: int) -> dict | None:
 
     trades    = s.get('trades', [])
     positions = list(s.get('positions', {}).values())
-    wins      = [t for t in trades if t.get('pnl', 0) > 0]
+    wins      = [t for t in trades if (t.get('pnl') or 0) > 0]
     n         = len(trades)
-    total_pnl    = sum(t.get('pnl',        0) for t in trades)
-    total_gross  = sum(t.get('gross_pnl',  0) for t in trades)
-    total_fees   = sum(t.get('fee_cost',   0) for t in trades)
-    total_slip   = sum(t.get('slip_cost',  0) for t in trades)
-    total_spread = sum(t.get('spread_cost',0) for t in trades)
-    total_fund   = sum(t.get('funding_cost',0) for t in trades)
-    total_costs  = sum(t.get('total_cost', 0) for t in trades)
+    total_pnl    = sum((t.get('pnl')         or 0) for t in trades)
+    total_gross  = sum((t.get('gross_pnl')   or 0) for t in trades)
+    total_fees   = sum((t.get('fee_cost')    or 0) for t in trades)
+    total_slip   = sum((t.get('slip_cost')   or 0) for t in trades)
+    total_spread = sum((t.get('spread_cost') or 0) for t in trades)
+    total_fund   = sum((t.get('funding_cost') or 0) for t in trades)
+    total_costs  = sum((t.get('total_cost')  or 0) for t in trades)
     cost_summary = {
         'gross_pnl':    round(total_gross,  2),
         'total_costs':  round(total_costs,  2),
@@ -518,7 +522,7 @@ def get_strategy_detail(strategy_id: int) -> dict | None:
     equity  = [{'x': 'Start', 'y': STARTING_BALANCE}]
     running = STARTING_BALANCE
     for t in sorted_trades:
-        running = round(running + t.get('pnl', 0), 2)
+        running = round(running + (t.get('pnl') or 0), 2)
         label   = (t.get('exit_time') or '')[:16].replace('T', ' ')
         equity.append({'x': label, 'y': running})
 
@@ -534,8 +538,8 @@ def get_strategy_detail(strategy_id: int) -> dict | None:
         'losses':        n - len(wins),
         'win_rate':      round(len(wins) / n * 100, 1) if n else 0,
         'total_pnl':     round(total_pnl, 2),
-        'best_trade':    round(max((t.get('pnl', 0) for t in trades), default=0), 2),
-        'worst_trade':   round(min((t.get('pnl', 0) for t in trades), default=0), 2),
+        'best_trade':    round(max(((t.get('pnl') or 0) for t in trades), default=0), 2),
+        'worst_trade':   round(min(((t.get('pnl') or 0) for t in trades), default=0), 2),
         'avg_dur_mins':  avg_dur_mins,
         'equity':        equity,
         'positions':     positions,
