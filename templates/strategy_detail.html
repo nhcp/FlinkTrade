@@ -128,11 +128,11 @@
         </thead>
         <tbody>
           {% for t in s.closed_trades %}
-          {% set pnl = t.pnl | default(0) %}
+          {% set pnl = t.pnl if t.pnl is not none else 0 %}
           {% set tc = 'text-green-400' if pnl > 0 else 'text-red-400' %}
-          {% set has_costs = 'gross_pnl' in t %}
-          {% set gross = t.gross_pnl | default(pnl) %}
-          {% set costs = t.total_cost | default(0) %}
+          {% set has_costs = t.gross_pnl is not none %}
+          {% set gross = t.gross_pnl if t.gross_pnl is not none else pnl %}
+          {% set costs = t.total_cost if t.total_cost is not none else 0 %}
           {% set gc = 'text-green-400' if gross >= 0 else 'text-red-400' %}
           {% if has_costs %}{% set notional = t.entry_price * t.quantity %}{% else %}{% set notional = 0 %}{% endif %}
           <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
@@ -146,10 +146,10 @@
                 onclick="openCostModal(this)"
                 data-trade="{{ loop.revindex }}"
                 data-has-costs="{{ 'true' if has_costs else 'false' }}"
-                data-fee="{{ '{:.4f}'.format(t.fee_cost | default(0)) }}"
-                data-slip="{{ '{:.4f}'.format(t.slip_cost | default(0)) }}"
-                data-spread="{{ '{:.4f}'.format(t.spread_cost | default(0)) }}"
-                data-funding="{{ '{:.4f}'.format(t.funding_cost | default(0)) }}"
+                data-fee="{{ '{:.4f}'.format(t.fee_cost if t.fee_cost is not none else 0) }}"
+                data-slip="{{ '{:.4f}'.format(t.slip_cost if t.slip_cost is not none else 0) }}"
+                data-spread="{{ '{:.4f}'.format(t.spread_cost if t.spread_cost is not none else 0) }}"
+                data-funding="{{ '{:.4f}'.format(t.funding_cost if t.funding_cost is not none else 0) }}"
                 data-total="{{ '{:.4f}'.format(costs) }}"
                 data-gross="{{ '{:.4f}'.format(gross) }}"
                 data-pnl="{{ '{:.4f}'.format(pnl) }}"

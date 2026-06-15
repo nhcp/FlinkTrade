@@ -275,6 +275,19 @@ def save_state(state: dict):
 
             for t in s.get('trades', []):
                 if '_db_id' in t:
+                    # Persist cost backfill for pre-June-14 trades: only runs once
+                    # (the WHERE gross_pnl IS NULL guard prevents double-writes)
+                    if t.get('gross_pnl') is not None:
+                        c.execute(
+                            '''UPDATE trades SET gross_pnl=?, fee_cost=?, slip_cost=?,
+                               spread_cost=?, funding_cost=?, total_cost=?,
+                               exit_reason=?, funding_received_usd=?
+                               WHERE id=? AND gross_pnl IS NULL''',
+                            (t.get('gross_pnl'), t.get('fee_cost'), t.get('slip_cost'),
+                             t.get('spread_cost'), t.get('funding_cost'), t.get('total_cost'),
+                             t.get('exit_reason'), t.get('funding_received_usd'),
+                             t['_db_id'])
+                        )
                     continue
                 extra_j = json.dumps(
                     {k: v for k, v in t.items() if k not in _TRADE_KNOWN}, default=str
