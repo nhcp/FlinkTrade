@@ -103,13 +103,29 @@ SL_TP_BY_TYPE = {
 ML_STRATEGY_IDS = set()
 TIME_STOP_CANDLES = 6   # 6 × 5m = 30 minutes
 
-# All 10 strategies go through regime and ATR filters
+# All 10 strategies go through regime and ATR filters (this set is empty —
+# intentional, not an oversight, but READ THIS before changing it again).
+#
+# _EXCLUDED_IDS gates TWO unrelated checks below, simultaneously:
+#   1. ATR entry filter (~line 2935) — skip entry when market is too quiet
+#   2. Macro SELL-block filter (~line 2955) — block SELL when 1H EMA9>EMA21
+# Adding a strategy here exempts it from BOTH at once, even if you only
+# meant to exempt it from one. This caused a real bug: emptying this set
+# during this session's Fix 1a (intended only to disable S7/S9's ML time
+# stop) also silently removed old-id-9's (now S3 Sentiment) exemption from
+# the ATR filter, permanently blocking S3's ETH/SOL legs until caught and
+# fixed via the ATR_MIN_PCT change below.
 _EXCLUDED_IDS = set()
 
 # Maker limit-order entry strategies
 _MAKER_NEW_IDS = {7, 9}  # Maker Orders ML, Maker ML
 
-ATR_MIN_ENTRY = 150.0   # Fix 5: skip entry when 5m ATR < $150
+# Fix 5 (corrected): skip entry when 5m ATR < 0.24% of price — relative, not
+# flat $, so it scales correctly across BTC/ETH/SOL. 0.24% derived from the
+# original $150 BTC threshold ($150 / ~$62,972 BTC = 0.238%, rounded). The
+# old flat-$150 rule was structurally unreachable for ETH (~8% of price) and
+# SOL (~200%+ of price) — not a quiet-market signal, just wrong units.
+ATR_MIN_PCT = 0.0024
 
 # Market regime — ADX(14) on 1H BTC
 REGIME_TRENDING   = {1, 4, 7, 8, 9, 10}   # trend / ML strategies
@@ -2931,9 +2947,10 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             if _is_volatile_paused():
                 continue
 
-            # Fix 5: ATR entry filter — skip when market is too quiet
-            if strategy_id not in _EXCLUDED_IDS and current_atr and current_atr < ATR_MIN_ENTRY:
-                continue
+            # Fix 5: ATR entry filter — skip when market is too quiet, relative to price
+            if strategy_id not in _EXCLUDED_IDS and current_atr and current_price:
+                if (current_atr / current_price) < ATR_MIN_PCT:
+                    continue
 
             # S3 Sentiment: 24h cooldown prevents re-entry within the same fear/greed event
             if strategy_id == 3:
