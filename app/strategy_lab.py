@@ -114,6 +114,12 @@ ATR_MIN_ENTRY = 150.0   # Fix 5: skip entry when 5m ATR < $150
 # Market regime — ADX(14) on 1H BTC
 REGIME_TRENDING   = {1, 4, 7, 8, 9, 10}   # trend / ML strategies
 REGIME_RANGING    = {2}                    # grid only
+# S8 deliberately excluded here — intentional, not an oversight. S1/S4/S7/S9/S10
+# run trending+transition; S8 (simplest trend benchmark: EMA cross + ADX>20 +
+# volume, no other logic) runs trending-only. This is a controlled A/B: once
+# enough trades accumulate, compare S8 vs its trending+transition peers to see
+# whether transition-regime entries add edge or just add noise. Do not add 8
+# to this set without re-running that comparison first.
 REGIME_TRANSITION = {1, 3, 4, 5, 6, 7, 9, 10}
 REGIME_ALWAYS     = {3, 5, 6}             # sentiment, DCA, stat arb
 
