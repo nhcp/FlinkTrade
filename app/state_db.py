@@ -292,8 +292,8 @@ def save_state(state: dict):
                 extra_j = json.dumps(
                     {k: v for k, v in t.items() if k not in _TRADE_KNOWN}, default=str
                 )
-                c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, extra_j))
-                t['_db_id'] = c.lastrowid
+                cur = c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, extra_j))
+                t['_db_id'] = cur.lastrowid
 
         c.commit()
     except Exception:
