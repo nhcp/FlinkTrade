@@ -1414,6 +1414,31 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
     if not pos:
         return
 
+    # Safety guard: verify the position's symbol matches what its strategy is
+    # actually configured to trade, and that the close price is plausible for
+    # that symbol — prevents fabricated P&L when a stale/wrong symbol on the
+    # position dict gets closed using another coin's price feed.
+    sid    = pos.get('strategy_id', 0)
+    s_def  = next((d for d in STRATEGY_DEFS if d['id'] == sid), None)
+    symbol = pos.get('symbol')
+
+    if s_def and symbol not in s_def['coins']:
+        print(f"[StratLab] REJECTED close for {pos_key}: symbol {symbol} is not "
+              f"configured for S{sid} ({s_def['name']}, trades {s_def['coins']}). "
+              f"Position left open — needs manual review.")
+        return
+
+    try:
+        from app.fetcher import get_current_price
+        ref_price = get_current_price(symbol)
+        if ref_price and price > 0 and abs(price - ref_price) / ref_price > 0.15:
+            print(f"[StratLab] REJECTED close for {pos_key}: exit price ${price:.2f} is "
+                  f"{abs(price - ref_price) / ref_price * 100:.0f}% off live {symbol} price "
+                  f"${ref_price:.2f}. Symbol/price mismatch suspected — position left open.")
+            return
+    except Exception as e:
+        print(f"[StratLab] Price plausibility check error for {pos_key}: {e} — closing anyway")
+
     # Gross P&L (no costs)
     if pos['side'] == 'BUY':
         gross_pnl = (price - pos['entry_price']) * pos['quantity']
