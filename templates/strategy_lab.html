@@ -7,7 +7,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
     <div>
       <h1 class="text-xl font-bold text-white">Strategy Lab</h1>
-      <p class="text-gray-500 text-sm mt-0.5">28 simultaneous paper strategies — each with a $1,000 balance</p>
+      <p class="text-gray-500 text-sm mt-0.5"><span id="lab-strategy-count">—</span> simultaneous paper strategies — each with a $1,000 balance</p>
       <p class="text-yellow-600 text-xs mt-1">P&amp;L includes Kraken taker fees (0.075%), slippage (0.05%), spread (0.02%) and perpetual funding costs.</p>
     </div>
     <div class="flex flex-wrap items-center gap-3">
@@ -17,7 +17,7 @@
         <span class="text-xs text-gray-400">Drawdown limit ($)</span>
         <input id="global-dp-input" type="number" min="10" max="1000" step="10" value="200"
           class="w-16 bg-gray-800 border border-gray-700 rounded text-white text-xs px-1.5 py-0.5 text-center focus:outline-none focus:border-blue-500"
-          title="Global drawdown protection threshold for all 28 strategies"
+          title="Global drawdown protection threshold for all active strategies"
           onchange="setGlobalDrawdownThreshold(this.value)">
       </div>
       <!-- Volatile Pause toggle -->
@@ -42,7 +42,7 @@
   <div id="hint-banner" class="hidden mb-5 bg-blue-950/40 border border-blue-800/40 rounded-xl px-4 py-3 flex items-start gap-3">
     <svg class="w-4 h-4 text-blue-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
     <div class="flex-1 text-sm text-blue-300">
-      <strong class="text-white">All 28 strategies are running.</strong>
+      <strong class="text-white">All <span id="hint-strategy-count">—</span> strategies are running.</strong>
       They check market conditions every 30 seconds and open a position when their signal fires.
       Click any strategy name to see its full detail, or wait for the first trade — usually within a few hours.
     </div>
@@ -278,6 +278,7 @@ function updateSummary(strategies) {
   const el = (id) => document.getElementById(id);
   if (el('lab-total-trades'))  el('lab-total-trades').textContent  = totalTrades;
   if (el('lab-active-count'))  el('lab-active-count').textContent  = activeCount + ' / ' + strategies.length;
+  if (el('lab-strategy-count')) el('lab-strategy-count').textContent = strategies.length;
   if (el('lab-best-strategy')) el('lab-best-strategy').textContent = best && best.total_pnl > 0 ? best.name : '—';
 
   const pnlEl = el('lab-combined-pnl');
@@ -316,6 +317,8 @@ async function refreshStats() {
     renderCards(data);
     updateSummary(data);
     const totalTrades = data.reduce((a, s) => a + s.total_trades, 0);
+    const hintCountEl = document.getElementById('hint-strategy-count');
+    if (hintCountEl) hintCountEl.textContent = data.length;
     const banner = document.getElementById('hint-banner');
     if (banner && totalTrades === 0 && !localStorage.getItem('lab_hint_dismissed')) {
       banner.classList.remove('hidden');
