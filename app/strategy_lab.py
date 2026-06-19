@@ -2951,6 +2951,12 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             atr = current_atr
             sig = _get_signal(strategy_id, symbol, fg_v, fg_lbl)
 
+            # TEMP DIAGNOSTIC (approved 2026-06-19): log HOLD reasons for S1/S3/S4/S6/S7/S9
+            # to prove they're reaching signal evaluation, not stuck before it. Remove once
+            # confirmed — see conversation re: "5th+ bots not executing" investigation.
+            if strategy_id in (1, 3, 4, 6, 7, 9) and sig.get('signal') == 'HOLD':
+                print(f'[HOLD-DIAG] S{strategy_id}/{symbol}: {sig.get("reason", "no reason given")}')
+
             # Fix 4: macro regime filter — block SELL when 1H EMA9 > EMA21
             if strategy_id not in _EXCLUDED_IDS and sig.get('signal') == 'SELL':
                 _ema9  = _regime_cache.get('ema9_1h',  {}).get(symbol)
