@@ -1,9 +1,9 @@
-# FlinkTrade Development Roadmap v8.2
+# FlinkTrade Development Roadmap v8.3
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.2 — June 20 2026**
+**Version 8.3 — June 20 2026**
 
-Adds: **Part 1.5** documenting System #1 (undocumented second trading system discovered in production — real-money risk checked and closed, origin trace still pending). Resolves the June 20 zero-trades investigation for S1/S4/S6/S9 (confirmed ATR_MIN_PCT gate working as designed, not a bug). Logs the PI_ETHUSD zero-volume finding (confirmed real exchange behavior, not a pipeline defect — see `docs/known_issues.md`).
+Closes System #1's origin trace (Part 1.5): confirmed day-one scaffold code (`7dfd921`), ML/live-execution layer added ~17h later (`36f937e`) — no further action needed. Adds **Part 1.6**, a full commit-message audit (138 commits scanned): 3 mismatched-message commits found (`36f937e`, `2896885`, `f8b62e3`), all large diffs from rushed sessions — established as a working rule, not a one-off.
 
 ---
 
@@ -11,16 +11,17 @@ Adds: **Part 1.5** documenting System #1 (undocumented second trading system dis
 
 1. [Server and Infrastructure](#part-1--server-and-infrastructure)
 2. [Undocumented Systems](#part-15--undocumented-systems-discovered-june-20-2026)
-3. [Current 10 Strategies](#part-2--current-10-strategies-june-16-2026)
-4. [All Fixes Deployed](#part-3--all-fixes-deployed-chronological)
-5. [ML Model — Current State](#part-4--ml-model-current-state)
-6. [4 AI Review Summary](#part-5--4-ai-review-summary-june-15-2026)
-7. [Incidents Log](#part-6--incidents-log)
-8. [Future Plan](#part-7--future-plan-revised-june-19-2026-after-3-rounds-of-ai-review)
-9. [Real Money Gate](#part-8--real-money-gate-final-combined-from-all-3-review-rounds)
-10. [Strategy Kill Criteria](#part-9--strategy-kill-criteria-revised--supersedes-the-old-30-trade-rule)
-11. [Key Principles](#part-10--key-principles-updated-june-20-2026)
-12. [Immediate Action Items](#part-11--immediate-action-items)
+3. [Commit Message Audit](#part-16--commit-message-audit-june-20-2026)
+4. [Current 10 Strategies](#part-2--current-10-strategies-june-16-2026)
+5. [All Fixes Deployed](#part-3--all-fixes-deployed-chronological)
+6. [ML Model — Current State](#part-4--ml-model-current-state)
+7. [4 AI Review Summary](#part-5--4-ai-review-summary-june-15-2026)
+8. [Incidents Log](#part-6--incidents-log)
+9. [Future Plan](#part-7--future-plan-revised-june-19-2026-after-3-rounds-of-ai-review)
+10. [Real Money Gate](#part-8--real-money-gate-final-combined-from-all-3-review-rounds)
+11. [Strategy Kill Criteria](#part-9--strategy-kill-criteria-revised--supersedes-the-old-30-trade-rule)
+12. [Key Principles](#part-10--key-principles-updated-june-20-2026)
+13. [Immediate Action Items](#part-11--immediate-action-items)
 
 ---
 
@@ -99,7 +100,7 @@ Discovered during investigation into the S1/S4/S6/S9 zero-trade question (see [I
 - Version A / Version B ML+Rules ensemble
 - Trades `config.COINS` (BTC/ETH/SOL)
 - Own $1,000 paper balance, own trade count, own risk gates (`app/risk_manager.can_trade()`, `app/profit_share.is_bot_paused()`)
-- Predates the Strategy Lab; exact origin **not yet traced** (see Status below)
+- Predates the Strategy Lab — **origin confirmed** (see Status below)
 
 **Real-money risk — CHECKED AND CLOSED (June 20 2026):**
 
@@ -121,12 +122,27 @@ Two independent factors (mode + missing credentials) both block live execution t
 | Imports | `app.trader`, `app.risk_manager`, `app.profit_share`, `app.signals` | None of the above imported |
 | Shared resources | Same Python process (`bot.py`'s single loop, sequential calls); same read-only `app.fetcher` price/candle functions (market data only, not state) | |
 
-> **STATUS:** Real-money risk closed. Origin/provenance **NOT yet traced** — pending git history check:
-> ```bash
-> git log --follow --diff-filter=A -- app/signals.py
-> git blame -L 140,208 bot.py
-> ```
-> Flagging here so it can't silently disappear from view again. Do not assume "legacy, harmless" without running that trace.
+> **STATUS:** Real-money risk closed. Origin/provenance **CONFIRMED June 20 2026, closed — no further action needed.**
+> `app/signals.py` and `app/trader.py` are day-one scaffold code from the very first commit of this repository (`7dfd921`, "Initial commit — CryptoBot Pro", Jun 10 2026 01:10) — confirmed via `git log --follow --diff-filter=A -- app/signals.py` and cross-checked against `git log --oneline --all --reverse | head -3`, which shows `7dfd921` as the oldest commit in the entire repo. Not added mid-project, not hidden.
+> The day-one version had no ML and no "Version A/B" concept at all — just a single indicator-scoring `generate_signal()` function. The ML/Version-A-B ensemble, `app/kraken_trader.py` (live-execution module), `app/risk_manager.py`, and `app/profit_share.py` were all added together ~17 hours later in commit `36f937e` (Jun 10 2026 18:13) — confirmed via `git blame -L 140,208 bot.py` and `git log --follow --diff-filter=A` on each file.
+
+---
+
+## PART 1.6 — COMMIT MESSAGE AUDIT (June 20 2026)
+
+Triggered by finding `36f937e` mislabeled while tracing System #1's origin (above), and a second mislabeled commit (`2896885`) found earlier the same day during the roadmap version-mismatch fix. Scanned all 138 commits in the repo's history (`git show --shortstat` per commit, cross-referenced against each commit's subject line) to check whether this was a one-off or a pattern.
+
+**Result: 3 mismatched commits out of 138.**
+
+| Commit | Date | Message | Actual diff |
+|---|---|---|---|
+| `36f937e` | Jun 10 18:13 | "security: remove .env from tracking, strip strategy defaults from .env.example, add README" | 59 files, 7,499 insertions — introduces the ML/Version-A-B signal layer, `kraken_trader.py`, `risk_manager.py`, `profit_share.py`, Stripe billing, `retrain.py`, cron services |
+| `2896885` | Jun 20 09:08 | "Update fmt.Println message from 'Hello' to 'Goodbye'" | 1 file, 999 insertions — full roadmap v8.1 rewrite. No `fmt.Println` or Go code exists anywhere in this repo. |
+| `f8b62e3` | Jun 10 22:36 | "fix: show landing page at /" | 9 files, 189 insertions — includes a brand-new `.github/workflows/ci.yml` (73 lines) and a brand-new `healthcheck.py` (101 lines), neither related to landing-page routing |
+
+**Pattern:** all 3 are large commits written during rushed or late sessions (late-night Jun 10, early-morning Jun 20), and the two largest diffs in the entire repo's history are both among them. Two other vague-but-small messages checked (`"Mobile Versio Fixed"`, `"email Fixed"`) were proportionate to their diffs (46-69 lines) — sloppy wording, not misleading.
+
+**Working rule going forward:** small, single-purpose commits in this repo are reliable as documentation. Large commits need a direct `git show --stat` / diff review regardless of what the message says — don't trust message-implies-scope for anything above roughly 150 lines changed.
 
 ---
 
@@ -800,5 +816,5 @@ Run evaluation every Saturday via automated script, not manual SQL.
 ---
 
 **Last updated:** June 20 2026
-**Version:** 8.2 — Adds Part 1.5 (System #1 discovery, real-money risk closed, origin trace pending), Incident 11 + full Investigation Log resolving the June 20 zero-trades question, two new Key Principles on roadmap-completeness and external verification, and the PI_ETHUSD finding (logged separately to `docs/known_issues.md`).
+**Version:** 8.3 — Closes System #1's origin trace in Part 1.5 (confirmed day-one scaffold `7dfd921`, ML/live-execution layer added `36f937e`). Adds Part 1.6: commit-message audit across all 138 commits — 3 mismatched-message commits found (`36f937e`, `2896885`, `f8b62e3`), pattern confirmed (large + rushed, not random); small single-purpose commits remain reliable.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
