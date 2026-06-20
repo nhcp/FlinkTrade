@@ -1,9 +1,9 @@
-# FlinkTrade Development Roadmap v8.4
+# FlinkTrade Development Roadmap v8.5
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.4 — June 20 2026**
+**Version 8.5 — June 20 2026**
 
-Phase 0 Step 3 small-scale validation complete: **NO-GO** on the current 6-candle/1.2-2.4 ATR SL-TP label framing and 7-feature set. A single-window PF pass (1.339) inverted on an independent second window (SELL PF 1.955 → 0.635) — confirmed regime artifact, not real edge; BUY failed consistently in both (0.888, 0.945). Full numbers in Part 7 (Phase 0 Step 3 result) and Part 6 (new Investigation Log entry). Do not proceed to the full historical download or 32-feature build on this scheme.
+ATR gate calibration investigation complete: near-zero trade volume confirmed normal (not a bug) under the current 0.24% `ATR_MIN_PCT`, which sits at ~99th percentile of BTC's 90-day 5m ATR% distribution. Three external AIs disagreed on calibration; resolved empirically via outcome backtest rather than argument. Key finding: gating a 1H-horizon strategy on 5m-measured ATR vs 1H-measured ATR swings gate-open-time from 1.3% to 86.0% of hours at the identical threshold value — timeframe mismatch is a larger lever than the threshold number itself. No threshold value changed; open items carried to next session. Full writeup in Part 6 (new Investigation Log entry) and Part 7 (Phase 0 section).
 
 ---
 
@@ -577,6 +577,29 @@ Full file read, 746 lines. Structure: `fetch_and_accumulate()` → `engineer_fea
 
 > **Lesson:** a PF gate passed on a single window is not evidence of edge — it's a hypothesis that survived one test. Cross-window validation caught this before any commitment to the full historical download or 32-feature build, which is exactly what Step 3 was scoped to do.
 
+### Investigation Log — June 20 2026: ATR gate calibration — timeframe mismatch identified as dominant factor
+
+**Trigger:** Near-zero trade volume (1 trade across 10 strategies since the June 19 fixes) raised the question of whether `ATR_MIN_PCT` (0.24%) is miscalibrated.
+
+**Step 1 — Gate-frequency backtest (90 days):** confirmed the near-zero trade rate is normal under current thresholds, not an anomaly. S1/S4/S8/S10 eligible ~0.24-0.28h/day (~1.1% of period); S6 ~0.07h/day (0.3%). The 0.24% threshold sits at approximately the 99th percentile of BTC's own 90-day 5m ATR% distribution.
+
+**Step 2 — Sought external input (Claude Code + ChatGPT + Gemini) on whether 0.24% is well-calibrated. Findings disagreed:**
+- **Claude Code:** 0.24% is economically derived — approx. 2× the taker round-trip breakeven cost floor on the TP leg (cost floor ≈0.122% taker / 0.076% maker). Argued loosening it to hit a timeline would corrupt the evaluation.
+- **ChatGPT:** argued for back-solving the threshold from desired trade volume rather than a distribution percentile; flagged that extreme-tail volatility often correlates with *worse* outcomes (liquidation cascades, whipsaws), not better.
+- **Gemini:** identified a likely root mechanical issue — the strategies are 1H-horizon but the ATR gate measures 5m ATR, a timeframe mismatch. Proposed that 99th-percentile 5m spikes may represent shock/exhaustion conditions rather than healthy volatility.
+
+**Step 3 — Resolved empirically via a 90-day outcome backtest (not theory):**
+
+a) **Threshold sensitivity (0.24% → 0.10%) on actual entry signals:** even at 0.10% (~13-16× more eligible time), most strategies reach only single-to-low-double-digit trade counts in 90 days. **Loosening the ATR threshold alone does not solve the sample-size problem** — the strategies' own entry conditions (EMA pullback, SuperTrend cross, RSI extremes, momentum+confirm) are independently rare on 1H BTC.
+
+b) **Percentile-bucket PF:** thin data (n≤16 throughout — not reliable profitability estimates) but a consistent directional pattern across the two strategies with comparable data (S1, S10) — PF dropped moving from the 80-95th percentile to the 95-99th percentile in both. Partial support for Gemini's tail-quality concern, though only the 80th-99th+ range was reachable; the full 0-100th range could not be tested.
+
+c) **Timeframe-mismatch check — the key finding:** correlation between 1H and 5m ATR% is only 0.72 (meaningfully correlated, not interchangeable). Median 1H/5m ATR ratio is 9.36×, well above the ~3.46× a pure random-walk time-scaling would predict — 5m ATR appears to systematically understate the volatility that actually plays out over a full hour. Applying the identical 0.24% number to 1H-measured ATR instead of 5m-measured ATR changes gate-open-time from 1.3% to 86.0% of hours — a **66× swing from the measurement timeframe alone**, holding the threshold value fixed.
+
+**Verdict:** the choice of *which timeframe* to measure ATR on (5m vs 1H, for a 1H-horizon strategy) is a larger lever than the specific threshold *value*. Not resolved in favor of "loosen 0.24%" or "keep 0.24%" — instead surfaces that the gate may be measuring the wrong thing entirely. **No threshold value was changed as a result of this investigation.**
+
+> **Lesson:** when three external reviews disagree on a calibration question, the resolution isn't picking whichever argument sounds most authoritative — it's running the actual outcome data and checking which concerns survive contact with it. Here, two of the three concerns (sample-size impact, tail-quality) got real empirical support, while the dominant effect turned out to be one nobody had framed as the main question (timeframe mismatch) until Gemini raised it and the data confirmed it.
+
 ---
 
 ## PART 7 — FUTURE PLAN (revised June 19 2026 after 3 rounds of AI review)
@@ -640,6 +663,24 @@ Step 3 ("validate the ML pipeline on 6 months of data FIRST") was run before com
 **Open question for next session, not yet investigated:** whether the SL/TP framing itself — not just the feature set — is the wrong shape for 1H BTC. BUY's stable failure across both independent windows (rather than stable success, or noisy/inconsistent results) suggests the 1.2/2.4 ATR ratio and/or 6-candle horizon may be structurally miscalibrated for this timeframe, independent of which features feed the model. Worth testing alternate SL/TP multiples and/or horizons before assuming the fix is "more/better features."
 
 **Lesson:** cross-window validation on a small slice caught an overfit/regime-specific result before any commitment to a full historical download or feature build — exactly what Step 3 was for. A single-window backtest result should never be trusted on its own, even after passing a PF gate, without a second independent window to check whether the apparent edge generalizes or was specific to what one window's market happened to do.
+
+#### ATR gate calibration investigation — timeframe mismatch identified as dominant factor (June 20 2026)
+
+Triggered by near-zero trade volume (1 trade across all 10 strategies since the June 19 fixes), which raised the question of whether `ATR_MIN_PCT` (0.24%) is miscalibrated. Full step-by-step writeup in [Part 6's Investigation Log](#part-6--incidents-log). Summary:
+
+- A 90-day gate-frequency backtest confirmed the near-zero rate is normal under current thresholds (S1/S4/S8/S10 ~1.1% of hours eligible, S6 ~0.3%) — not an anomaly.
+- Three external AIs (Claude Code, ChatGPT, Gemini) disagreed on whether 0.24% is well-calibrated: economically-derived-from-cost vs back-solve-from-volume vs likely-timeframe-mismatch.
+- A 90-day **outcome** backtest (real entry signals, real SL/TP/trailing/fees) resolved this empirically rather than by argument:
+  - Loosening the threshold alone (0.24%→0.10%) does not fix the sample-size problem — entry signals are independently rare on 1H BTC regardless of the ATR gate.
+  - Thin but consistent evidence (n≤16) that PF drops in the most extreme volatility percentile vs. the moderately-elevated tail — partial support for the "extreme tail = shock conditions, not healthy volatility" concern.
+  - **The dominant factor: gating a 1H-horizon strategy on 5m-measured ATR vs 1H-measured ATR changes gate-open-time from 1.3% to 86.0% of hours at the identical 0.24% number** — a 66× swing from measurement timeframe alone, larger than any effect from adjusting the threshold value itself.
+
+**No threshold value was changed.** This investigation reframed the question from "what should the number be" to "is 5m the right timeframe to measure on at all for a 1H strategy" — unresolved, carried into Open Items below.
+
+**Open items for next session, not yet decided or implemented:**
+- Whether to switch `ATR_MIN_PCT` to measure against 1H-computed ATR instead of 5m-computed ATR, and if so, what the equivalent threshold value should be (cannot simply reuse 0.24% — that number was calibrated against the 5m distribution specifically).
+- Even after any timeframe fix, the Phase 1 8-12 week evaluation timeline may still not be achievable for several strategies on 1H BTC, since entry-signal rarity (not just the ATR gate) is an independent bottleneck.
+- All PF/win-rate figures generated during this investigation (n≤16 throughout) are structural diagnostics only and must not be read as reliable performance estimates for any strategy.
 
 ### Phase 1 — Run current 10 undisturbed (8–12 weeks)
 
@@ -864,5 +905,5 @@ Run evaluation every Saturday via automated script, not manual SQL.
 ---
 
 **Last updated:** June 20 2026
-**Version:** 8.4 — Phase 0 Step 3 small-scale validation complete and resolved NO-GO: single-window PF gate pass (1.339) did not replicate on an independent second window (SELL PF 1.955 → 0.635, inverted; BUY 0.888/0.945, consistent loser in both). New Investigation Log entry in Part 6, full results in Part 7's Phase 0 section, new Key Principle in Part 10 on single-window PF gates. Does not proceed to the full historical download or 32-feature build on the current label/SL-TP scheme.
+**Version:** 8.5 — ATR gate calibration investigation complete. Near-zero trade volume confirmed normal under 0.24% `ATR_MIN_PCT` (~99th percentile of 90-day BTC 5m ATR%). Three external AIs disagreed on calibration; resolved via outcome backtest, not argument. Timeframe-mismatch (5m vs 1H ATR for a 1H-horizon strategy) identified as a larger lever than the threshold value — same 0.24% number swings gate-open-time from 1.3% to 86.0% of hours depending on which timeframe it's measured on. No threshold changed. New Investigation Log entry in Part 6, full writeup in Part 7's Phase 0 section, open items carried to next session.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
