@@ -208,22 +208,28 @@ family and still be near-duplicates, exactly like S7/S9.
 
 | # | Name | Source AI | Family | Distinguishing factor | Status |
 |---|---|---|---|---|---|
-| S1 | EMA Trend 1H | ⏳ pending verification | Trend | pullback signal, ADX>20 | Active |
-| S2 | Grid Trading | ⏳ pending verification | Grid | $100/level, ADX<25 filter | Active |
-| S3 | Sentiment Contrarian | ⏳ pending verification | Sentiment | F&G extremes, 48H hold | Active |
-| S4 | SuperTrend EMA | ⏳ pending verification | Trend | 15m, multiplier 2.0 | Active |
-| S5 | DCA Bot | ⏳ pending verification | DCA | $500/4H, drawdown gate | Active |
-| S6 | BTC RSI Mean Reversion | ⏳ pending verification | Mean Rev | RSI<30/>70, ADX<25 | Active |
+| S1 | EMA Trend 1H | **OP** (confirmed — old id 3, "EMA Trend Following", pre-4AI-track "Original 10", exact name+desc match in d20eb79) | Trend | pullback signal, ADX>20 | Active |
+| S2 | Grid Trading | **OP** (confirmed — old id 6, "Grid Trading", pre-4AI-track "Original 10", exact name+desc match in d20eb79) | Grid | $100/level, ADX<25 filter | Active |
+| S3 | Sentiment Contrarian | **OP** (confirmed — old id 9, "Sentiment Contrarian", pre-4AI-track "Original 10", exact name+desc match in d20eb79) | Sentiment | F&G extremes, 48H hold | Active |
+| S4 | SuperTrend EMA | **OP** (confirmed — old id 11, "SuperTrend + EMA", pre-4AI-track "New 10", exact name+desc match in d20eb79) | Trend | 15m, multiplier 2.0 | Active |
+| S5 | DCA Bot | **OP** (confirmed — old id 18, "DCA Bot", pre-4AI-track "New 10", exact name+desc match in d20eb79) | DCA | $500/4H, drawdown gate | Active |
+| S6 | BTC RSI Mean Reversion | **OP→CC** (confirmed — slot originated as old id 20 "Stat Arb BTC/ETH", pre-4AI-track "New 10"; current RSI logic is a same-day full replacement in commit 8356e74, "Co-Authored-By: Claude Sonnet 4.6", following CC's own diagnosis in the Part 5 review that BTC/ETH correlation made Stat Arb structurally broken) | Mean Rev | RSI<30/>70, ADX<25 | Active |
 | S7 | Maker Orders ML | **Claude Code** (confirmed — old id 30, "CC: Maker Orders") | ML | confidence 58% → **70% post-retrain** | Paused |
-| S8 | Pure Trend 1H | ⏳ pending verification | Trend | trending-only, excluded from REGIME_TRANSITION (intentional A/B vs S1/S4) | Active |
+| S8 | Pure Trend 1H | **ChatGPT** (confirmed — old id 36, "GPT: Pure Trend", exact name+desc match in d20eb79) | Trend | trending-only, excluded from REGIME_TRANSITION (intentional A/B vs S1/S4) | Active |
 | S9 | Maker ML | **ChatGPT** (confirmed — old id 40, "GPT: Maker ML") | ML | confidence 58% (kept) | Active |
-| S10 | Momentum 1H | ⏳ pending verification | Momentum | 0.7% threshold, 4H direction | Active |
+| S10 | Momentum 1H | **OP** (confirmed — old id 57, "OP: Momentum Continuation", exact name+desc match in d20eb79) | Momentum | 0.7% threshold, 4H direction | Active |
 
-⏳ = source not yet traced. Claude Code asked June 19 2026 to check git
-history around the restructure commit (d20eb79) for S1-S6, S8, S10 the
-same way S7/S9 were confirmed — same standard of evidence, no guessing
-if the history doesn't clearly show it. Update this table once that
-report comes back; do not fill in sources from assumption.
+All 10 traced June 19 2026 via git history, same evidence standard as
+S7/S9: exact name+description string match against commit d20eb79
+("restructure: 10 core strategies renumbered 1-10") for S1-S5, S8, S10;
+commit 8356e74 ("fix: routing, dispatch, and 9 strategy improvements")
+for S6's actual replacement logic. No assumptions made — every row above
+is backed by a literal diff match, not inference. S1-S5, S6's original
+slot, and S10 predate the CC/GPT/GEM/OP 4-track structure entirely (they
+shipped under "Original 10" / "New 10" with no AI-source prefix in the
+code) — labeled OP per this table's own legend ("original idea, predates
+the 4-AI-track structure"), not because a specific person/AI authored
+them individually.
 
 ## Bot count projection (added June 19 2026, after 3-round AI review)
 
@@ -944,11 +950,16 @@ Formula for break-even win rate at different R:R ratios:
 
 ## Pending — Phase 0, This Week (full detail in Part 7)
 
-- [ ] Trace original source/family for S1, S2, S3, S4, S5, S6, S8, S10
-  via git history around restructure commit d20eb79, same standard of
-  evidence used for S7/S9 (no guessing if history doesn't clearly show
-  it). Fill in the source/family table in Part 2 once confirmed.
-  STATUS: sent to Claude Code, awaiting report.
+- [x] Trace original source/family for S1, S2, S3, S4, S5, S6, S8, S10 —
+  RESOLVED June 19 2026. All 8 confirmed via git history (commit d20eb79
+  exact name+desc match; S6's current logic separately traced to commit
+  8356e74). Result: S1/S2/S3/S4/S5/S10 = OP (pre-4AI-track, shipped under
+  "Original 10"/"New 10" with no AI-source prefix); S8 = ChatGPT (old id
+  36, "GPT: Pure Trend" — previously assumed unverified, now confirmed by
+  exact diff match, same standard as S7/S9); S6 = OP-origin slot (old id
+  20, Stat Arb) fully replaced same-day by CC-authored RSI Mean Reversion
+  logic (commit 8356e74, Co-Authored-By: Claude Sonnet 4.6). Source/family
+  table in Part 2 updated directly with the evidence for each row.
 
 - [ ] Validate ML pipeline on 6 months of data first
   before committing to a full historical download —
