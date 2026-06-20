@@ -1,9 +1,9 @@
-# FlinkTrade Development Roadmap v8.5
+# FlinkTrade Development Roadmap v8.6
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.5 — June 20 2026**
+**Version 8.6 — June 20 2026**
 
-ATR gate calibration investigation complete: near-zero trade volume confirmed normal (not a bug) under the current 0.24% `ATR_MIN_PCT`, which sits at ~99th percentile of BTC's 90-day 5m ATR% distribution. Three external AIs disagreed on calibration; resolved empirically via outcome backtest rather than argument. Key finding: gating a 1H-horizon strategy on 5m-measured ATR vs 1H-measured ATR swings gate-open-time from 1.3% to 86.0% of hours at the identical threshold value — timeframe mismatch is a larger lever than the threshold number itself. No threshold value changed; open items carried to next session. Full writeup in Part 6 (new Investigation Log entry) and Part 7 (Phase 0 section).
+ATR gate calibration investigation extended same-day: a proposed fix (1H-measured ATR, closed candles only) had its own threshold-derivation flaw caught by backtest before deployment (cost-margin transfer landed at the 9th percentile of 1H ATR, not a real gate); re-derived empirically from 1H ATR percentiles instead (p75-p99 swept, none selected). Three findings converged across today's separate analyses: S4/S8 show no positive signal across three independent tests, S6 is 0-for-15 across two thresholds (code review needed, not more backtesting), S10's edge concentrates in the moderate-volatility band confirmed three separate ways. No threshold chosen, nothing deployed. Full writeup in Part 6 (extended Investigation Log entry) and Part 7 (Phase 0 section).
 
 ---
 
@@ -596,9 +596,44 @@ b) **Percentile-bucket PF:** thin data (n≤16 throughout — not reliable profi
 
 c) **Timeframe-mismatch check — the key finding:** correlation between 1H and 5m ATR% is only 0.72 (meaningfully correlated, not interchangeable). Median 1H/5m ATR ratio is 9.36×, well above the ~3.46× a pure random-walk time-scaling would predict — 5m ATR appears to systematically understate the volatility that actually plays out over a full hour. Applying the identical 0.24% number to 1H-measured ATR instead of 5m-measured ATR changes gate-open-time from 1.3% to 86.0% of hours — a **66× swing from the measurement timeframe alone**, holding the threshold value fixed.
 
-**Verdict:** the choice of *which timeframe* to measure ATR on (5m vs 1H, for a 1H-horizon strategy) is a larger lever than the specific threshold *value*. Not resolved in favor of "loosen 0.24%" or "keep 0.24%" — instead surfaces that the gate may be measuring the wrong thing entirely. **No threshold value was changed as a result of this investigation.**
+**Step 4 — Proposed a fix, caught a flaw in it before deployment.** Designed a code change (not applied): decouple the gate's volatility measurement from SL/TP sizing — gate switches to 1H ATR computed from the last 14 *closed* candles (the still-forming current-hour candle is included by Kraken's API, confirmed by direct query — open=high=low=close=last price, volume=0, 25+ minutes into an hour — and would otherwise bias the reading low early in each hour); SL/TP sizing stays on 5m ATR, unchanged. Derived a new threshold (~0.193%) by re-running the original 2×-cost-margin formula using each strategy's real TP multiplier (4.0×/4.5×/3.0× rather than the `ml`-type 2.4× used for the original 0.24%).
 
-> **Lesson:** when three external reviews disagree on a calibration question, the resolution isn't picking whichever argument sounds most authoritative — it's running the actual outcome data and checking which concerns survive contact with it. Here, two of the three concerns (sample-size impact, tail-quality) got real empirical support, while the dominant effect turned out to be one nobody had framed as the main question (timeframe mismatch) until Gemini raised it and the data confirmed it.
+**Backtesting that derived threshold caught a real flaw before it reached production:** 0.193% on 1H ATR produced **91.2% gate-open-time (21.9h/day)** — barely a gate at all. Root cause: the cost-margin formula produces a fixed percentage independent of which series it's compared against; since 1H ATR readings run ~9.36× larger than 5m ATR readings, the same kind of number that sat at the 99th percentile of the 5m distribution landed at roughly the **9th percentile** of the 1H distribution. The cost-margin derivation is not timeframe-invariant the way it appears to be — confirmed empirically, not just suspected. The code-change proposal (closed-candle 1H ATR, decoupled from sizing) still stands; only the threshold-derivation *method* was wrong.
+
+**Step 5 — Re-derived the threshold empirically from the 1H ATR distribution's own percentiles** (closed candles only), same method as the original 5m investigation, no formula transfer:
+
+| Percentile | Threshold | Gate open | h/day |
+|---|---|---|---|
+| p75 | 0.530% | 25.0% | 6.00h |
+| p90 | 0.683% | 10.0% | 2.40h |
+| p95 | 0.815% | 5.0% | 1.21h |
+| p99 | 1.190% | 1.0% | 0.25h |
+
+(p99 ≈ 0.25h/day almost exactly reproduces the *original* 5m gate's 0.31h/day — a useful anchor, though "matches the old rate" isn't itself a justification, since the old rate was the thing under question.)
+
+Outcome backtest at each candidate (net PF, n in parentheses):
+
+| | p75 | p90 | p95 | p99 |
+|---|---|---|---|---|
+| S1 | 0.781 (24) | 1.092 (12) | 0.680 (8) | n/a (3) |
+| S4 | 0.152 (8) | 0.027 (5) | 0.000 (3) | n/a (0) |
+| S6 | 0.000 (2) | n/a (0) | n/a (0) | n/a (0) |
+| S8 | 0.000 (3) | 0.000 (1) | n/a (0) | n/a (0) |
+| S10 | 2.202 (12) | 0.533 (7) | 0.567 (4) | 0.154 (2) |
+
+**Three findings converged across today's separate analyses, not just one pass:**
+- **S4 and S8 showed no positive signal across three independent tests today** (the 0.10-0.24% outcome sweep, the percentile-bucket test, and this 1H percentile sweep) — every sample, at every threshold tried, with any usable n, came back at or below PF 0.15.
+- **S6 went 0 wins across 15 trades combined, on two different thresholds** (13 trades at 0.10% in the first outcome backtest, 2 more at p75 here) — consistent enough to treat as a real pattern, not noise, and specific enough (a directional strategy never once winning) to warrant looking at the entry logic itself rather than more backtesting.
+- **S10's edge concentrates in the moderate-volatility band, not the extreme tail — confirmed a third way.** The original percentile-bucket test showed this broadly (80-95th vs 95-99th); here, at finer resolution, PF drops from 2.202 (p75, n=12) to 0.533 (p90, n=7) — since p90's trades are a strict subset of p75's, the 5 trades that cleared p75 but not p90 were the better performers. Same pattern, three separate ways of looking at it.
+
+**Verdict:** the choice of *which timeframe* to measure ATR on (5m vs 1H, for a 1H-horizon strategy) is a larger lever than the specific threshold *value*. **No threshold value was chosen, and nothing was deployed** — neither the flawed cost-margin-derived 0.193% nor any of the four empirically-derived percentile candidates. The percentile sweep is informative context for choosing a threshold next session, not a mechanical answer to be read off the table.
+
+**Open items for next session:**
+1. **S6 needs a direct code review of its entry logic** (`_sig_btc_rsi_mean_rev` / S6's RSI mean-reversion conditions) — not more backtesting. 0-for-15 across two thresholds is a strong enough signal to check whether the logic is inverted or miscalibrated for 1H BTC specifically.
+2. **S4/S8's consistent lack of edge across three tests is worth a decision**: keep running them through full Phase 1 anyway (per the original "don't kill on <100 trades" rule), or treat them as lower priority for any future code/data investment, without prejudging the eventual kill/promote call.
+3. **The 1H `ATR_MIN_PCT` threshold still needs to be chosen** — informed by the percentile sweep above, but not mechanically derived from it (the sweep shows what each percentile *buys*, not which one is *correct*).
+
+> **Lesson:** when three external reviews disagree on a calibration question, the resolution isn't picking whichever argument sounds most authoritative — it's running the actual outcome data and checking which concerns survive contact with it. Here, two of the three concerns (sample-size impact, tail-quality) got real empirical support, the dominant effect turned out to be one nobody had framed as the main question (timeframe mismatch) until raised and confirmed, and the *first proposed fix* still needed its own backtest before deployment — which caught a second, independent miscalibration (the cost-margin transfer) before it ever touched production.
 
 ---
 
@@ -675,12 +710,26 @@ Triggered by near-zero trade volume (1 trade across all 10 strategies since the 
   - Thin but consistent evidence (n≤16) that PF drops in the most extreme volatility percentile vs. the moderately-elevated tail — partial support for the "extreme tail = shock conditions, not healthy volatility" concern.
   - **The dominant factor: gating a 1H-horizon strategy on 5m-measured ATR vs 1H-measured ATR changes gate-open-time from 1.3% to 86.0% of hours at the identical 0.24% number** — a 66× swing from measurement timeframe alone, larger than any effect from adjusting the threshold value itself.
 
-**No threshold value was changed.** This investigation reframed the question from "what should the number be" to "is 5m the right timeframe to measure on at all for a 1H strategy" — unresolved, carried into Open Items below.
+**Follow-up the same day — proposed a fix, then caught a flaw in it before deploying:**
+- Designed the code change: gate measures 1H ATR from the last 14 *closed* candles (Kraken's API includes the still-forming current-hour candle — confirmed by direct query — which would otherwise bias the reading low early in each hour); SL/TP sizing stays on 5m ATR, unchanged.
+- Derived a threshold (~0.193%) by re-running the original 2×-cost-margin formula with each strategy's real TP multiplier. **Backtesting it before deployment showed this was wrong**: 91.2% gate-open-time (21.9h/day) — barely a gate. The cost-margin formula isn't timeframe-invariant; since 1H ATR runs ~9.36× larger than 5m ATR, the same kind of number that sat at the 99th percentile of 5m sits at roughly the 9th percentile of 1H.
+- Re-derived the threshold empirically from the 1H distribution's own percentiles instead (p75=0.530%/6.0h/day, p90=0.683%/2.4h/day, p95=0.815%/1.2h/day, p99=1.190%/0.25h/day) and outcome-backtested each candidate. **No candidate was selected — the sweep informs the choice, it doesn't mechanically produce it.**
+
+**Three findings converged across today's separate analyses, not just one pass:**
+- **S4 and S8 showed no positive signal across three independent tests** (the original 0.10-0.24% sweep, the percentile-bucket test, and this 1H percentile sweep) — every sample at every threshold came back at or below PF 0.15.
+- **S6 went 0 wins across 15 trades on two different thresholds** — strong enough to warrant a direct code review, not more backtesting.
+- **S10's edge concentrates in the moderate-volatility band, not the extreme tail — confirmed three separate ways**, most recently: PF drops from 2.202 (p75, n=12) to 0.533 (p90, n=7), where p90's trades are a strict subset of p75's.
+
+Full step-by-step for both passes in [Part 6's Investigation Log](#part-6--incidents-log).
+
+**No threshold value was changed or chosen, and nothing was deployed.**
 
 **Open items for next session, not yet decided or implemented:**
-- Whether to switch `ATR_MIN_PCT` to measure against 1H-computed ATR instead of 5m-computed ATR, and if so, what the equivalent threshold value should be (cannot simply reuse 0.24% — that number was calibrated against the 5m distribution specifically).
-- Even after any timeframe fix, the Phase 1 8-12 week evaluation timeline may still not be achievable for several strategies on 1H BTC, since entry-signal rarity (not just the ATR gate) is an independent bottleneck.
-- All PF/win-rate figures generated during this investigation (n≤16 throughout) are structural diagnostics only and must not be read as reliable performance estimates for any strategy.
+1. **S6 needs a direct code review of its entry logic**, not more backtesting — 0-for-15 across two thresholds is strong enough to check whether the RSI mean-reversion conditions are inverted or miscalibrated for 1H BTC.
+2. **S4/S8's consistent lack of edge across three tests is worth a decision**: keep running them through full Phase 1 anyway, or treat as lower priority — without prejudging the eventual kill/promote call.
+3. **The 1H `ATR_MIN_PCT` threshold still needs to be chosen** — informed by the percentile sweep, but not mechanically derived from it.
+4. Even after any timeframe fix, the Phase 1 8-12 week evaluation timeline may still not be achievable for several strategies on 1H BTC, since entry-signal rarity (not just the ATR gate) is an independent bottleneck.
+5. All PF/win-rate figures generated during this investigation (n≤24 throughout) are structural diagnostics only and must not be read as reliable performance estimates for any strategy.
 
 ### Phase 1 — Run current 10 undisturbed (8–12 weeks)
 
@@ -905,5 +954,5 @@ Run evaluation every Saturday via automated script, not manual SQL.
 ---
 
 **Last updated:** June 20 2026
-**Version:** 8.5 — ATR gate calibration investigation complete. Near-zero trade volume confirmed normal under 0.24% `ATR_MIN_PCT` (~99th percentile of 90-day BTC 5m ATR%). Three external AIs disagreed on calibration; resolved via outcome backtest, not argument. Timeframe-mismatch (5m vs 1H ATR for a 1H-horizon strategy) identified as a larger lever than the threshold value — same 0.24% number swings gate-open-time from 1.3% to 86.0% of hours depending on which timeframe it's measured on. No threshold changed. New Investigation Log entry in Part 6, full writeup in Part 7's Phase 0 section, open items carried to next session.
+**Version:** 8.6 — ATR gate calibration investigation extended same-day. A proposed timeframe fix (1H-measured ATR, closed candles only) had its own threshold flaw caught by backtest before deployment (cost-margin transfer landed at ~9th percentile of 1H ATR — barely a gate); re-derived empirically from 1H percentiles (p75-p99 swept, none selected). Three converging findings: S4/S8 no edge across three independent tests, S6 0-for-15 across two thresholds (needs code review, not more backtesting), S10's edge concentrates in the moderate-volatility band confirmed three ways. No threshold chosen, nothing deployed. Extended Investigation Log entry in Part 6, full writeup in Part 7's Phase 0 section.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
