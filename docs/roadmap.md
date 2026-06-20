@@ -1,9 +1,9 @@
-# FlinkTrade Development Roadmap v8.3
+# FlinkTrade Development Roadmap v8.4
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.3 — June 20 2026**
+**Version 8.4 — June 20 2026**
 
-Closes System #1's origin trace (Part 1.5): confirmed day-one scaffold code (`7dfd921`), ML/live-execution layer added ~17h later (`36f937e`) — no further action needed. Adds **Part 1.6**, a full commit-message audit (138 commits scanned): 3 mismatched-message commits found (`36f937e`, `2896885`, `f8b62e3`), all large diffs from rushed sessions — established as a working rule, not a one-off.
+Phase 0 Step 3 small-scale validation complete: **NO-GO** on the current 6-candle/1.2-2.4 ATR SL-TP label framing and 7-feature set. A single-window PF pass (1.339) inverted on an independent second window (SELL PF 1.955 → 0.635) — confirmed regime artifact, not real edge; BUY failed consistently in both (0.888, 0.945). Full numbers in Part 7 (Phase 0 Step 3 result) and Part 6 (new Investigation Log entry). Do not proceed to the full historical download or 32-feature build on this scheme.
 
 ---
 
@@ -556,6 +556,27 @@ Full file read, 746 lines. Structure: `fetch_and_accumulate()` → `engineer_fea
 
 **Step 3 — PI_ETHUSD anomaly.** The same diagnostic run flagged PI_ETHUSD's ATR reading at exactly `0.0` as anomalous and investigated separately rather than waved through. Confirmed as real Kraken exchange behavior (flat candle at last price, volume=0, when no trade executes in a 5m window), independently verified against Kraken Futures' public API directly. **Full writeup logged to `docs/known_issues.md`** (not a fetch/duplication bug).
 
+### Investigation Log — June 20 2026: Phase 0 Step 3 small-scale validation, cross-window check
+
+**Trigger:** Phase 0 Step 3 ("validate the ML pipeline on 6 months of data FIRST") run via `scripts/phase0_validation.py` — 1H BTC, 7-feature minimal set, SL/TP-outcome label (1.2/2.4 ATR, 6-candle horizon), temporal split with leakage guard, basic untuned XGBoost.
+
+**Step 1 — Single window (Dec 2025–Jun 2026):** idealized PF 1.339, nominally clearing the >1.3 gate. Not accepted at face value — extended into three follow-up checks before drawing any conclusion:
+- Fee-adjusted PF (taker $185.60/RT, maker $115.00/RT): collapsed to 0.501 / 0.721.
+- Directional breakdown: BUY PF 0.888 (already a loser pre-fees), SELL PF 1.955 (carrying the entire blended result).
+- Unresolved-as-loss (75 signals that never hit TP/SL within horizon, charged a full SL-equivalent loss): PF 0.847.
+
+**Step 2 — Flagged the BUY/SELL asymmetry as a possible regime artifact rather than real model skill**, since one window can't distinguish "the model is good at shorting" from "this window happened to favor shorts." Tested directly rather than assumed either way.
+
+**Step 3 — Independent, fully non-overlapping window (Dec 2024–Jun 2025), confirmed via Kraken's public API to have real data available before running:**
+- Idealized PF: 0.745 (already below 1.0 before any fees).
+- BUY-only PF: 0.945 (consistent with Window 1's 0.888 — stable loser).
+- **SELL-only PF: 0.635 — inverted from Window 1's 1.955.**
+- Fee-adjusted: 0.414 / 0.515. Unresolved-as-loss: 0.413.
+
+**Conclusion:** SELL's Window 1 edge was a regime artifact, not real signal — confirmed by direct inversion on an independent window, not inferred. BUY's consistent failure across both windows is itself a stable (if negative) finding. **NO-GO** on the current label/SL-TP framing and feature set — see [Part 7, Phase 0 Step 3 result](#part-7--future-plan-revised-june-19-2026-after-3-rounds-of-ai-review) for full numbers and the open question for next session.
+
+> **Lesson:** a PF gate passed on a single window is not evidence of edge — it's a hypothesis that survived one test. Cross-window validation caught this before any commitment to the full historical download or 32-feature build, which is exactly what Step 3 was scoped to do.
+
 ---
 
 ## PART 7 — FUTURE PLAN (revised June 19 2026 after 3 rounds of AI review)
@@ -593,6 +614,32 @@ This plan went through three full review rounds with GPT, Gemini, and Claude. Ro
 10. **Add execution realism** before trusting any backtest number — 1.5 bps slippage on taker, 0.5 bps (or ~25% fill-failure rate on marginal touches) on maker.
 11. **Tag every trade with regime** (`trend_high_vol`/`trend_low_vol`/`range_high_vol`/`range_low_vol`) and build a per-regime attribution report.
 12. **Deploy winning model, activate S7** (or merge S7/S9 if duplicate routing turns out unintentional).
+
+#### Phase 0 Step 3 result — small-scale validation, cross-window (June 20 2026)
+
+Step 3 ("validate the ML pipeline on 6 months of data FIRST") was run before committing to the full historical download or the 32-feature build above. Methodology: 1H BTC candles, 7-feature minimal set (`rsi14`, `ema20_dist`, `ema50_dist`, `vol_ratio`, `price_chg_1`, `price_chg_3`, `atr_pct`), SL/TP-outcome label (1.2/2.4 ATR, 6-candle horizon), temporal 75/25 split with an explicit leakage guard, one basic untuned XGBoost model. Script: `scripts/phase0_validation.py`.
+
+**First pass (single window, Dec 2025–Jun 2026) looked promising:** idealized PF 1.339, clearing the >1.3 gate. But that one number didn't survive scrutiny — fee-adjusted PF dropped to 0.50–0.72, and a directional breakdown showed the entire apparent edge was concentrated in SELL (PF 1.955) while BUY was already a net loser pre-fees (PF 0.888). That asymmetry was flagged as possibly window-specific rather than real model skill, and tested directly with a second, fully non-overlapping window before drawing any conclusion.
+
+**Second pass (independent window, Dec 2024–Jun 2025) inverted the result:**
+
+| | Window 1 (Dec 2025–Jun 2026) | Window 2 (Dec 2024–Jun 2025) |
+|---|---|---|
+| Label distribution | HOLD 61.5% / SELL 20.0% / BUY 18.5% | HOLD 67.7% / SELL 16.9% / BUY 15.4% |
+| Idealized PF (no fees) | 1.339 | 0.745 |
+| BUY-only PF | 0.888 | 0.945 |
+| **SELL-only PF** | **1.955** | **0.635** |
+| PF after taker fees ($185.60/RT) | 0.501 | 0.414 |
+| PF after maker fees ($115.00/RT) | 0.721 | 0.515 |
+| PF, unresolved-as-loss | 0.847 | 0.413 |
+
+**Core finding:** SELL's apparent edge in Window 1 (PF 1.955 — the single strongest number in the entire first pass) inverted to PF 0.635 in Window 2 — not weaker, *opposite*. That's a regime artifact, not real signal: Window 1 happened to be a stretch where a SELL-leaning model looked skilled for reasons that had nothing to do with genuine predictive structure. BUY, by contrast, was a consistent loser in both windows (0.888, 0.945) — a stable negative result, not noise, meaning the model has no real long-side edge either, just less dramatically wrong about it.
+
+**Verdict: NO-GO** on the current 6-candle/1.2–2.4 ATR SL/TP label framing and 7-feature set, as tested across two independent windows. Do not proceed to the full historical download or the 32-feature build on this label/SL-TP scheme as currently specified.
+
+**Open question for next session, not yet investigated:** whether the SL/TP framing itself — not just the feature set — is the wrong shape for 1H BTC. BUY's stable failure across both independent windows (rather than stable success, or noisy/inconsistent results) suggests the 1.2/2.4 ATR ratio and/or 6-candle horizon may be structurally miscalibrated for this timeframe, independent of which features feed the model. Worth testing alternate SL/TP multiples and/or horizons before assuming the fix is "more/better features."
+
+**Lesson:** cross-window validation on a small slice caught an overfit/regime-specific result before any commitment to a full historical download or feature build — exactly what Step 3 was for. A single-window backtest result should never be trusted on its own, even after passing a PF gate, without a second independent window to check whether the apparent edge generalizes or was specific to what one window's market happened to do.
 
 ### Phase 1 — Run current 10 undisturbed (8–12 weeks)
 
@@ -729,6 +776,7 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - A set/flag that gates multiple unrelated filters simultaneously must be documented inline — changing it for one reason can silently break something unrelated.
 - **The roadmap can be wrong by omission, not just by error.** A full second trading system ran undocumented in production through every prior incident and every AI review (Incident 11). Periodically verify what's actually running in the process — grep the entry point, list every import, every cron job — rather than trusting the roadmap's account of the system to be complete. "Approved everything without reading every diff" is how this kind of gap gets in; read diffs on anything touching money logic, signal generation, or the tick loop before approving, even when working through an AI coding tool.
 - **A literal zero or otherwise too-clean reading from any external/exchange-derived value deserves a second look** before being treated as a data bug or waved through as "fine" — but also deserves independent verification against the actual external source before concluding it IS a bug. The PI_ETHUSD zero-ATR finding (June 20) was correctly investigated as a possible bug, then correctly closed as real exchange behavior once checked directly against Kraken's own API — neither assuming the worst nor assuming the convenient explanation.
+- **A backtest PF gate passed on a single window is a hypothesis, not a result.** Phase 0 Step 3's first pass cleared PF > 1.3 (1.339) on one 6-month window, entirely carried by an apparent SELL edge (PF 1.955) — which inverted to PF 0.635 on an independent, non-overlapping window. Always test a second window before trusting an edge that passed a gate on the first one, especially when the gate-passing result is concentrated in one direction rather than broad-based.
 
 ---
 
@@ -816,5 +864,5 @@ Run evaluation every Saturday via automated script, not manual SQL.
 ---
 
 **Last updated:** June 20 2026
-**Version:** 8.3 — Closes System #1's origin trace in Part 1.5 (confirmed day-one scaffold `7dfd921`, ML/live-execution layer added `36f937e`). Adds Part 1.6: commit-message audit across all 138 commits — 3 mismatched-message commits found (`36f937e`, `2896885`, `f8b62e3`), pattern confirmed (large + rushed, not random); small single-purpose commits remain reliable.
+**Version:** 8.4 — Phase 0 Step 3 small-scale validation complete and resolved NO-GO: single-window PF gate pass (1.339) did not replicate on an independent second window (SELL PF 1.955 → 0.635, inverted; BUY 0.888/0.945, consistent loser in both). New Investigation Log entry in Part 6, full results in Part 7's Phase 0 section, new Key Principle in Part 10 on single-window PF gates. Does not proceed to the full historical download or 32-feature build on the current label/SL-TP scheme.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
