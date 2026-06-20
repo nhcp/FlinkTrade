@@ -1,9 +1,9 @@
-# FlinkTrade Development Roadmap v8.7
+# FlinkTrade Development Roadmap v8.8
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.7 — June 20 2026**
+**Version 8.8 — June 20 2026**
 
-ATR gate timeframe fix deployed: S1/S4/S6/S8/S9/S10 now gate on 1H ATR (closed candles, threshold 0.683%, empirically derived) instead of 5m — full ten-strategy picture in Part 2's new ATR gate status table. S6's entry/exit logic code-reviewed following its 0-for-15 result (no bug found). S3/S2/S5/S7 confirmed untouched, each for a different documented reason. S9 deployed on the same gate but explicitly flagged as not separately backtested. Also closes out staleness in Part 11 (System #1 origin trace, commit audit, Phase 0 NO-GO, and the full ATR investigation were resolved across v8.3–v8.6 but never reflected there) and records a debugging false-alarm lesson (Python `global`-reassignment vs stale `from module import` bindings) in Part 6 and Part 10.
+Adds a prominent, impossible-to-miss status marker at the top of Part 7: **ML TRACK STATUS: NO-GO** (confirmed June 20, cross-window validated — S7 stays paused, Phase 0 steps 4–12 not being pursued under the current label/feature scheme). New "Current Focus" subsection states plainly that active work is on the 9 rule-based/hybrid strategies, the 1H ATR fix (v8.7) is deployed, a separate isolated experimental sandbox is being built for new rule-based ideas (paper-only, outside Phase 1's evaluation set), and ML rework remains a possible future direction, not abandoned.
 
 ---
 
@@ -681,7 +681,14 @@ Deployed via `git pull` + `py_compile` syntax check + `safe_restart.sh` + `flink
 
 ## PART 7 — FUTURE PLAN (revised June 19 2026 after 3 rounds of AI review)
 
-This plan went through three full review rounds with GPT, Gemini, and Claude. Round 1 proposed expanding to 60 strategies across 15m/1H/4H. Rounds 2 and 3 converged on a much smaller, family-based approach after all three AIs independently flagged the same risk: running dozens of near-identical variants creates a multiple-testing problem where some will look profitable by pure chance, not real edge.
+> 🛑 **ML TRACK STATUS: NO-GO (confirmed June 20 2026, cross-window validated).** The current label/feature scheme for S7/S9 does not produce a viable model — tested twice, on two independent 6-month windows, both failed after fee-adjustment and directional decomposition. **S7 remains paused.** Steps 4–12 of Phase 0 below are **NOT being pursued** under the current scheme. See [Part 6's Investigation Log](#part-6--incidents-log) for full evidence.
+
+### Current Focus: Rule-Based Strategies + Experimental Sandbox
+
+- Active work is on the **9 rule-based/hybrid strategies** (S1–S6, S8–S10) — not ML — while the ML question stays parked.
+- The **1H ATR timeframe fix has been deployed (v8.7)** to address the trade-frequency bottleneck on S1/S4/S6/S8/S9/S10.
+- A separate, isolated **experimental sandbox** is being built on the same Hetzner server — new rule-based strategy ideas, completely separate process/database from the Strategy Lab, paper-only, **not part of Phase 1's evaluation set** — used to test new ideas without disturbing the frozen 10.
+- **ML rework** (a different label/SL-TP framing) remains a possible future direction, **not abandoned**, but not currently being worked on.
 
 ### Phase 0 — ML retrain setup (THIS WEEK)
 
@@ -996,5 +1003,5 @@ Run evaluation every Saturday via automated script, not manual SQL.
 ---
 
 **Last updated:** June 20 2026
-**Version:** 8.7 — ATR gate timeframe fix deployed and verified live (commit `6308ec7`): S1/S4/S6/S8/S9/S10 gate on 1H ATR (closed candles, 0.683% threshold) instead of 5m. S6 code-reviewed (no bug found, one stale comment fixed). S3/S2/S5/S7 confirmed untouched with documented reasons; S9 flagged as deployed-but-not-separately-backtested. New Part 2 table gives the full ten-strategy picture in one place. Closed out multi-version staleness in Part 11's action items (several items resolved in v8.3–v8.6 were never marked done). Records a `global`-reassignment-vs-stale-import debugging lesson from deployment verification.
+**Version:** 8.8 — Adds a prominent NO-GO status marker at the top of Part 7 for the ML track (S7/S9 label/feature scheme, confirmed June 20, cross-window validated — Phase 0 steps 4–12 not being pursued). New "Current Focus" subsection: active work is on the 9 rule-based/hybrid strategies, the 1H ATR fix (v8.7) is deployed, an isolated experimental sandbox is being built for new rule-based ideas outside Phase 1's evaluation set, and ML rework remains a possible future direction, not abandoned.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
