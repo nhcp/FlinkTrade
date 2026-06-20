@@ -89,7 +89,7 @@ def fetch(symbol, interval, days, chunk_days):
         candles = r.json().get("candles", [])
         if candles:
             df_c = pd.DataFrame(candles)
-            df_c["time"] = pd.to_datetime(df_c["time"], unit="ms")
+            df_c["time"] = pd.to_datetime(df_c["time"], unit="ms").astype('datetime64[ns]')
             for col in ["open", "high", "low", "close", "volume"]:
                 df_c[col] = pd.to_numeric(df_c[col], errors="coerce")
             frames.append(df_c[["time", "open", "high", "low", "close", "volume"]])
@@ -106,7 +106,7 @@ def fetch_fng(days):
     r.raise_for_status()
     data = r.json().get("data", [])
     df = pd.DataFrame(data)
-    df["time"] = pd.to_datetime(df["timestamp"].astype(int), unit="s")
+    df["time"] = pd.to_datetime(df["timestamp"].astype(int), unit="s").astype('datetime64[ns]')
     df["value"] = df["value"].astype(int)
     return df[["time", "value"]].sort_values("time").reset_index(drop=True)
 
