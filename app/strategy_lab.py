@@ -385,7 +385,10 @@ def toggle_strategy(strategy_id: int) -> bool | None:
         if state[sid]['is_active']:
             state[sid].pop('pause_reason', None)
         _save_state(state)
-        return state[sid]['is_active']
+        new_state = state[sid]['is_active']
+        print(f"[S{strategy_id}] Toggled {'active' if new_state else 'inactive'} "
+              f"at {datetime.now(timezone.utc).isoformat()}")
+        return new_state
 
 
 def get_strategy_detail(strategy_id: int) -> dict | None:
