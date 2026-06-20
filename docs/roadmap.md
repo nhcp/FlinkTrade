@@ -1070,10 +1070,9 @@ Formula for break-even win rate at different R:R ratios:
 ---
 
 *Last updated: June 19 2026*
-*Version: 8.0 — Adds regime filter system documentation, 3 full rounds of AI
-review on the future plan (60-bot expansion superseded by family-based
-approach), Incidents 8-10 (4-day freeze, $8,430 fabrication bug, ATR unit
-mismatch) fully documented with root cause and fix, revised Phase 0-6 plan,
-revised kill criteria (100 trades not 30), revised real-money gate
-(Calmar ratio, correlation limit, adverse-event survival added).*
+*Version: 8.1 — Phase 0 Step 1 complete: retrain.py cron disabled and
+verified, retrain.py file audit confirmed, S7/S9 duplicate resolved into
+deliberate confidence-threshold comparison. Adds: strategy source/family
+tracking table (S1-S6/S8/S10 origin pending verification), bot count
+growth projection (~18-22 ceiling, family-gated).*
 *Sources: Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking*
