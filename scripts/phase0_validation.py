@@ -20,6 +20,7 @@ that later work, or not.
 import sys
 sys.path.insert(0, '.')
 
+import argparse
 import json
 import time
 from datetime import datetime, timedelta, timezone
@@ -45,13 +46,17 @@ OUT_PATH = 'data/phase0_validation_result.json'
 
 # ── Step 1: fetch 6 months of 1H candles, paginated ─────────────────────────
 
-def fetch_1h_candles() -> pd.DataFrame:
-    now_s   = int(datetime.now(timezone.utc).timestamp())
-    start_s = int((datetime.now(timezone.utc) - timedelta(days=FETCH_DAYS)).timestamp())
+def fetch_1h_candles(end_dt: datetime = None) -> pd.DataFrame:
+    """Fetch FETCH_DAYS of 1H candles ending at end_dt (defaults to now).
+    Pass a fixed end_dt to pull a specific, non-overlapping historical
+    window instead of the most recent 6 months."""
+    end_dt  = end_dt or datetime.now(timezone.utc)
+    now_s   = int(end_dt.timestamp())
+    start_s = int((end_dt - timedelta(days=FETCH_DAYS)).timestamp())
     chunk_s = CHUNK_DAYS * 24 * 60 * 60
 
-    print(f"Fetching {FETCH_DAYS}d of {SYMBOL} 1H candles in "
-          f"{-(-FETCH_DAYS // CHUNK_DAYS)} chunks...")
+    print(f"Fetching {FETCH_DAYS}d of {SYMBOL} 1H candles ending {end_dt.isoformat()} "
+          f"in {-(-FETCH_DAYS // CHUNK_DAYS)} chunks...")
 
     frames = []
     t = start_s
@@ -329,7 +334,23 @@ def evaluate(train: pd.DataFrame, test: pd.DataFrame):
 
 
 def main():
-    raw = fetch_1h_candles()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--end-date', type=str, default=None,
+                         help='ISO date (YYYY-MM-DD) for the END of the 6-month window. '
+                              'Defaults to now. Use this to test a different, '
+                              'non-overlapping historical window.')
+    parser.add_argument('--out', type=str, default=OUT_PATH,
+                         help='Output JSON path (defaults to data/phase0_validation_result.json — '
+                              'override so a second window run does not clobber the first).')
+    args = parser.parse_args()
+
+    end_dt = datetime.fromisoformat(args.end_date).replace(tzinfo=timezone.utc) if args.end_date else None
+
+    raw = fetch_1h_candles(end_dt)
+    window_start = raw['time'].iloc[0].isoformat() if len(raw) else None
+    window_end   = raw['time'].iloc[-1].isoformat() if len(raw) else None
+    print(f"Actual window tested: {window_start} -> {window_end}")
+
     feat = engineer_minimal_features(raw)
     labeled = build_labels(feat)
 
@@ -345,13 +366,16 @@ def main():
 
     if len(train) < 200 or len(test) < 50:
         print("\nINSUFFICIENT DATA after leakage guard — stopping before training.")
-        result = {'label_distribution': dist.to_dict(), 'leak_check': leak_check,
+        result = {'window_start': window_start, 'window_end': window_end,
+                   'label_distribution': dist.to_dict(), 'leak_check': leak_check,
                    'status': 'insufficient_data'}
     else:
         eval_result = evaluate(train, test)
         print("\nModel evaluation on held-out (temporal) test slice:")
         print(json.dumps(eval_result, indent=2, default=str))
         result = {
+            'window_start': window_start,
+            'window_end': window_end,
             'fetched_candles': len(raw),
             'label_distribution_counts': dist.to_dict(),
             'label_distribution_pct': dist_pct.to_dict(),
@@ -360,9 +384,9 @@ def main():
             'status': 'ok',
         }
 
-    with open(OUT_PATH, 'w') as f:
+    with open(args.out, 'w') as f:
         json.dump(result, f, indent=2, default=str)
-    print(f"\nWrote {OUT_PATH}")
+    print(f"\nWrote {args.out}")
 
 
 if __name__ == '__main__':
