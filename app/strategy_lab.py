@@ -107,8 +107,9 @@ TIME_STOP_CANDLES = 6   # 6 × 5m = 30 minutes
 # intentional, not an oversight, but READ THIS before changing it again).
 #
 # _EXCLUDED_IDS gates TWO unrelated checks below, simultaneously:
-#   1. ATR entry filter (~line 2935) — skip entry when market is too quiet
-#   2. Macro SELL-block filter (~line 2955) — block SELL when 1H EMA9>EMA21
+#   1. ATR entry filter (~line 2995, the elif branch — strategies in
+#      ATR_1H_GATED_IDS skip this and use the 1H gate instead, see below)
+#   2. Macro SELL-block filter (~line 3027) — block SELL when 1H EMA9>EMA21
 # Adding a strategy here exempts it from BOTH at once, even if you only
 # meant to exempt it from one. This caused a real bug: emptying this set
 # during this session's Fix 1a (intended only to disable S7/S9's ML time
@@ -125,7 +126,32 @@ _MAKER_NEW_IDS = {7, 9}  # Maker Orders ML, Maker ML
 # original $150 BTC threshold ($150 / ~$62,972 BTC = 0.238%, rounded). The
 # old flat-$150 rule was structurally unreachable for ETH (~8% of price) and
 # SOL (~200%+ of price) — not a quiet-market signal, just wrong units.
+# STILL USED for every ATR-gated strategy NOT in ATR_1H_GATED_IDS below
+# (S3, and S7/S9 if ATR_1H_GATED_IDS is ever narrowed) — see roadmap.md
+# Part 7, ATR gate calibration investigation, June 20 2026.
 ATR_MIN_PCT = 0.0024
+
+# Fix 5 revision (June 20 2026): the gate above measures 5m ATR for
+# strategies whose actual decision horizon is 1H — confirmed via backtest
+# to be the dominant miscalibration (66x gate-open-time swing from
+# measurement timeframe alone, larger than any effect from the threshold
+# value). These 6 strategies now gate on 1H ATR computed from the last 14
+# CLOSED hourly candles (the still-forming current-hour candle is dropped —
+# confirmed via live API query that Kraken returns it, which would
+# otherwise bias the reading low early in each hour). SL/TP sizing is
+# UNCHANGED (still 5m ATR) — only this entry gate's measurement changed.
+# Threshold (0.683%) is the empirical 90th percentile of BTC's 90-day 1H
+# ATR% distribution (closed candles) — NOT a cost-margin transfer; that
+# approach was tried and backtested first, found to land at ~9th percentile
+# of the 1H distribution (barely a gate at all), and rejected before
+# deployment. S9 is included here sharing the same gate as S1/S4/S6/S8/S10,
+# but its own signal quality at this gate was NOT separately backtested —
+# flagged as an open item, see roadmap.md Part 7/11.
+# S3 deliberately NOT included — different decision cadence (48h hold,
+# F&G-driven, multi-coin), not part of this investigation, stays on the
+# 5m ATR_MIN_PCT above unchanged.
+ATR_1H_GATED_IDS = {1, 4, 6, 8, 9, 10}
+ATR_MIN_PCT_1H = 0.00683
 
 # Market regime — ADX(14) on 1H BTC
 REGIME_TRENDING   = {1, 4, 7, 8, 9, 10}   # trend / ML strategies
@@ -156,6 +182,7 @@ HARD_STOP_AMOUNT = 40.0   # $20 intended max (2% risk) × 2 = $40
 _regime_cache         = {
     'regime':            'unknown',
     'adx':               0.0,
+    'atr_1h_pct_btc':    0.0,
     'adx_4h':            {'PI_XBTUSD': 0.0,  'PI_ETHUSD': 0.0,  'PF_SOLUSD': 0.0},
     'atr_ratio_1h':      {'PI_XBTUSD': 1.0,  'PI_ETHUSD': 1.0,  'PF_SOLUSD': 1.0},
     'ema9_1h':           {'PI_XBTUSD': None, 'PI_ETHUSD': None, 'PF_SOLUSD': None},
@@ -2433,7 +2460,11 @@ def _get_signal(strategy_id: int, symbol: str, fg_value: int = 50, fg_label: str
         if strategy_id in (7, 9):    return _sig_cc_maker_ml(symbol)
         if strategy_id == 8:         return _sig_gpt_pure_trend(symbol)
         if strategy_id == 10:        return _sig_op_momentum_continuation(symbol)
-        # S2 (Grid), S5 (DCA), S6 (StatArb) have dedicated tick paths — no signal needed
+        # S2 (Grid) and S5 (DCA) have dedicated tick paths — no signal needed.
+        # S6 is NOT in this category — it dispatches above (RSI mean rev, since
+        # Fix 9 replaced its old Stat Arb logic). This comment used to say
+        # otherwise; it was stale, not the routing — verified June 20 2026
+        # during the 0-for-15 investigation.
     except Exception as e:
         return {'signal': 'HOLD', 'reason': f'Error: {e}'}
     return {'signal': 'HOLD', 'reason': 'Unknown strategy'}
@@ -2468,6 +2499,21 @@ def _update_market_regime():
                         regime = 'trending' if v > 25 else ('ranging' if v < 20 else 'transition')
         except Exception as e:
             print(f'[StratLab] 1H BTC candle/ADX error: {e}')
+
+        # ── 1H ATR%% for ATR_1H_GATED_IDS (June 20 2026 fix) — reuses df_btc_1h,
+        # no extra API call. Drops the still-forming current-hour candle before
+        # computing ATR, to avoid biasing the reading low early in each hour.
+        atr_1h_pct_btc = _regime_cache.get('atr_1h_pct_btc', 0.0)
+        try:
+            if df_btc_1h is not None and len(df_btc_1h) >= 16:
+                df_closed = df_btc_1h.iloc[:-1]
+                atr_1h_series = ta.atr(df_closed['high'], df_closed['low'], df_closed['close'], length=14)
+                v_atr = atr_1h_series.iloc[-1]
+                last_close = df_closed['close'].iloc[-1]
+                if pd.notna(v_atr) and last_close:
+                    atr_1h_pct_btc = float(v_atr) / float(last_close)
+        except Exception as e:
+            print(f'[StratLab] 1H ATR%% calc error: {e}')
 
         # ── Per-coin maps (carry forward existing values on error) ───────────
         adx_4h_map   = dict(_regime_cache.get('adx_4h',           {}))
@@ -2561,6 +2607,7 @@ def _update_market_regime():
         _regime_cache = {
             'regime':            regime,
             'adx':               round(adx_1h_btc, 2),
+            'atr_1h_pct_btc':    atr_1h_pct_btc,
             'adx_4h':            adx_4h_map,
             'atr_ratio_1h':      atr_ratio_map,
             'ema9_1h':           ema9_1h_map,
@@ -2950,8 +2997,13 @@ def _tick_strategy(state: dict, sid: str, s_def: dict, fg_v: int, fg_lbl: str):
             if _is_volatile_paused():
                 continue
 
-            # Fix 5: ATR entry filter — skip when market is too quiet, relative to price
-            if strategy_id not in _EXCLUDED_IDS and current_atr and current_price:
+            # Fix 5 (revised June 20 2026): ATR entry filter — skip when market is
+            # too quiet. ATR_1H_GATED_IDS strategies now gate on 1H ATR (see
+            # constants above); everyone else (S3) keeps the original 5m gate.
+            if strategy_id in ATR_1H_GATED_IDS:
+                if _regime_cache.get('atr_1h_pct_btc', 0.0) < ATR_MIN_PCT_1H:
+                    continue
+            elif strategy_id not in _EXCLUDED_IDS and current_atr and current_price:
                 if (current_atr / current_price) < ATR_MIN_PCT:
                     continue
 
