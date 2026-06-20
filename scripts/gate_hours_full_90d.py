@@ -250,6 +250,10 @@ def main():
         feat['day_of_week'] = feat['time'].dt.dayofweek
 
         if df_fund is not None:
+            feat = feat.copy()
+            feat['time'] = feat['time'].astype('datetime64[ns]')
+            df_fund = df_fund.copy()
+            df_fund['time'] = df_fund['time'].astype('datetime64[ns]')
             feat = pd.merge_asof(feat.sort_values('time'), df_fund, on='time', direction='backward')
             feat['current_funding_rate'] = feat['funding_rate'].fillna(0.0)
         else:
