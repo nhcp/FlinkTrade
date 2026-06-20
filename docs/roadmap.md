@@ -231,6 +231,13 @@ code) — labeled OP per this table's own legend ("original idea, predates
 the 4-AI-track structure"), not because a specific person/AI authored
 them individually.
 
+**Note on S8:** its current name ("Pure Trend 1H") carries no source
+prefix despite confirmed ChatGPT origin (old id 36, "GPT: Pure Trend") —
+the CC/GPT/GEM/OP naming convention wasn't applied retroactively when
+strategies were renumbered during the 58→10 restructure. Don't assume
+the absence of a prefix in any current strategy name means unknown
+origin — check this table, not the name.
+
 ## Bot count projection (added June 19 2026, after 3-round AI review)
 
 Current: 10 strategies, frozen through Phase 0 and all of Phase 1
