@@ -196,6 +196,18 @@ def walk_forward_split(df: pd.DataFrame):
 
 # ── Step 5: basic untuned model + idealized Profit Factor ──────────────────
 
+# Round-trip cost, expressed as a BTC price-move equivalent (matches the
+# units gross_win/gross_loss are already in — see roadmap Part 7: cost%
+# and qty both scale with notional, so the break-even price move is the
+# same figure at any notional). Source: docs/roadmap.md Part 7.
+ROUND_TRIP_COST_TAKER_USD = 185.60
+ROUND_TRIP_COST_MAKER_USD = 115.00
+
+
+def _pf(win, loss):
+    return round(win / loss, 3) if loss > 0 else None
+
+
 def evaluate(train: pd.DataFrame, test: pd.DataFrame):
     label_map = {'SELL': 0, 'HOLD': 1, 'BUY': 2}
     inv_map   = {v: k for k, v in label_map.items()}
@@ -212,45 +224,107 @@ def evaluate(train: pd.DataFrame, test: pd.DataFrame):
                                      output_dict=True, zero_division=0)
     cm = confusion_matrix(y_test, preds).tolist()
 
-    # Idealized Profit Factor: only counts trades that actually resolved
-    # (WIN or LOSS) within HORIZON candles. Unresolved ('NONE') predictions
-    # are excluded, not counted as breakeven. No fees/slippage — that's
-    # deliberately deferred to Phase 0 step 10 (execution realism), this
-    # step only gates raw signal quality.
+    # Build one per-trade record per non-HOLD prediction. Everything below
+    # (fee adjustment, directional split, unresolved handling) derives from
+    # this single list — no separate re-derivation, so the three follow-up
+    # checks can't silently disagree with each other or with the headline
+    # number.
     test = test.reset_index(drop=True)
-    gross_win, gross_loss, n_win, n_loss, n_unresolved, n_traded = 0.0, 0.0, 0, 0, 0, 0
+    trades = []
     for i, pred in enumerate(preds):
         pred_label = inv_map[pred]
-        atr = test.loc[i, 'atr']
-        if pred_label == 'BUY':
-            outcome = test.loc[i, 'long_outcome']
-        elif pred_label == 'SELL':
-            outcome = test.loc[i, 'short_outcome']
-        else:
+        if pred_label not in ('BUY', 'SELL'):
             continue
-        n_traded += 1
+        atr = float(test.loc[i, 'atr'])
+        outcome = test.loc[i, 'long_outcome'] if pred_label == 'BUY' else test.loc[i, 'short_outcome']
         if outcome == 'WIN':
-            gross_win += TP_MULT * atr
-            n_win += 1
+            gross_pnl = TP_MULT * atr
         elif outcome == 'LOSS':
-            gross_loss += SL_MULT * atr
-            n_loss += 1
+            gross_pnl = -SL_MULT * atr
         else:
-            n_unresolved += 1
+            gross_pnl = None   # unresolved — price never hit TP or SL within HORIZON
+        trades.append({'pred_label': pred_label, 'atr': atr, 'outcome': outcome,
+                        'gross_pnl': gross_pnl})
 
-    profit_factor = (gross_win / gross_loss) if gross_loss > 0 else None
+    resolved = [t for t in trades if t['outcome'] in ('WIN', 'LOSS')]
+    unresolved = [t for t in trades if t['outcome'] == 'NONE']
+
+    # ── Original idealized PF (no fees, unresolved excluded) ───────────────
+    gross_win  = sum(t['gross_pnl'] for t in resolved if t['gross_pnl'] > 0)
+    gross_loss = sum(-t['gross_pnl'] for t in resolved if t['gross_pnl'] < 0)
+    n_win  = sum(1 for t in resolved if t['gross_pnl'] > 0)
+    n_loss = sum(1 for t in resolved if t['gross_pnl'] < 0)
+
+    idealized = {
+        'n_win': n_win, 'n_loss': n_loss, 'n_unresolved_excluded': len(unresolved),
+        'gross_win': round(gross_win, 2), 'gross_loss': round(gross_loss, 2),
+        'profit_factor': _pf(gross_win, gross_loss),
+    }
+
+    # ── Check 1: fee-adjusted PF, same resolved-trade set, side by side ────
+    def fee_adjusted(cost):
+        win, loss = 0.0, 0.0
+        for t in resolved:
+            net = t['gross_pnl'] - cost   # cost applies regardless of win/loss
+            if net > 0:
+                win += net
+            else:
+                loss += -net
+        return {'cost_per_round_trip_usd': cost, 'gross_win': round(win, 2),
+                 'gross_loss': round(loss, 2), 'profit_factor': _pf(win, loss)}
+
+    fee_adjusted_check = {
+        'before_no_fees': idealized,
+        'after_taker_185.60': fee_adjusted(ROUND_TRIP_COST_TAKER_USD),
+        'after_maker_115.00': fee_adjusted(ROUND_TRIP_COST_MAKER_USD),
+    }
+
+    # ── Check 2: directional breakdown (no fees, same resolved set) ────────
+    directional_check = {}
+    for direction in ('BUY', 'SELL'):
+        sub = [t for t in resolved if t['pred_label'] == direction]
+        w = sum(t['gross_pnl'] for t in sub if t['gross_pnl'] > 0)
+        l = sum(-t['gross_pnl'] for t in sub if t['gross_pnl'] < 0)
+        directional_check[direction] = {
+            'n_win': sum(1 for t in sub if t['gross_pnl'] > 0),
+            'n_loss': sum(1 for t in sub if t['gross_pnl'] < 0),
+            'gross_win': round(w, 2), 'gross_loss': round(l, 2),
+            'profit_factor': _pf(w, l),
+        }
+
+    # ── Check 3: unresolved counted as full-SL losses, no fees ─────────────
+    # "Unresolved" = within HORIZON candles after entry, price touched
+    # neither the TP level nor the SL level for the predicted direction —
+    # the move just wasn't big enough either way in the window. Treating
+    # them as losses (your instruction) means charging each one the same
+    # loss magnitude as an actual stop-out (SL_MULT * its own ATR), i.e.
+    # the conservative "what if this had been a forced time-stop at max
+    # loss" reading — not a mark-to-market of what price actually did.
+    unresolved_loss_total = sum(SL_MULT * t['atr'] for t in unresolved)
+    gross_loss_with_unresolved = gross_loss + unresolved_loss_total
+    unresolved_as_loss_check = {
+        'definition': "price hit neither TP nor SL within HORIZON candles after entry",
+        'n_unresolved_now_counted_as_loss': len(unresolved),
+        'assumption': 'each charged a full SL_MULT*ATR loss (its own ATR), not mark-to-market',
+        'gross_win_unchanged': round(gross_win, 2),
+        'gross_loss_before': round(gross_loss, 2),
+        'unresolved_loss_added': round(unresolved_loss_total, 2),
+        'gross_loss_after': round(gross_loss_with_unresolved, 2),
+        'profit_factor': _pf(gross_win, gross_loss_with_unresolved),
+    }
 
     return {
         'classification_report': report,
         'confusion_matrix': cm,
         'confusion_matrix_label_order': ['SELL', 'HOLD', 'BUY'],
-        'n_test_signals_traded': n_traded,
-        'n_win': n_win,
-        'n_loss': n_loss,
-        'n_unresolved_excluded': n_unresolved,
-        'gross_win': round(gross_win, 2),
-        'gross_loss': round(gross_loss, 2),
-        'idealized_profit_factor_no_fees': round(profit_factor, 3) if profit_factor else None,
+        'n_test_signals_traded': len(trades),
+        'idealized_profit_factor_no_fees': idealized['profit_factor'],
+        'gross_win': idealized['gross_win'],
+        'gross_loss': idealized['gross_loss'],
+        'n_win': n_win, 'n_loss': n_loss, 'n_unresolved_excluded': len(unresolved),
+        'check1_fee_adjusted_pf': fee_adjusted_check,
+        'check2_directional_breakdown': directional_check,
+        'check3_unresolved_as_loss': unresolved_as_loss_check,
     }
 
 
