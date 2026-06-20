@@ -1,9 +1,9 @@
-# FlinkTrade Development Roadmap v8.6
+# FlinkTrade Development Roadmap v8.7
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.6 — June 20 2026**
+**Version 8.7 — June 20 2026**
 
-ATR gate calibration investigation extended same-day: a proposed fix (1H-measured ATR, closed candles only) had its own threshold-derivation flaw caught by backtest before deployment (cost-margin transfer landed at the 9th percentile of 1H ATR, not a real gate); re-derived empirically from 1H ATR percentiles instead (p75-p99 swept, none selected). Three findings converged across today's separate analyses: S4/S8 show no positive signal across three independent tests, S6 is 0-for-15 across two thresholds (code review needed, not more backtesting), S10's edge concentrates in the moderate-volatility band confirmed three separate ways. No threshold chosen, nothing deployed. Full writeup in Part 6 (extended Investigation Log entry) and Part 7 (Phase 0 section).
+ATR gate timeframe fix deployed: S1/S4/S6/S8/S9/S10 now gate on 1H ATR (closed candles, threshold 0.683%, empirically derived) instead of 5m — full ten-strategy picture in Part 2's new ATR gate status table. S6's entry/exit logic code-reviewed following its 0-for-15 result (no bug found). S3/S2/S5/S7 confirmed untouched, each for a different documented reason. S9 deployed on the same gate but explicitly flagged as not separately backtested. Also closes out staleness in Part 11 (System #1 origin trace, commit audit, Phase 0 NO-GO, and the full ATR investigation were resolved across v8.3–v8.6 but never reflected there) and records a debugging false-alarm lesson (Python `global`-reassignment vs stale `from module import` bindings) in Part 6 and Part 10.
 
 ---
 
@@ -192,6 +192,23 @@ No ML improvement can fix a structural math problem.
 | S9 | Maker ML | 1H | ML | XGBoost ≥58%, maker limit entry | Active |
 | S10 | Momentum 1H | 1H | Momentum | 1H return >0.7% + vol + 4H direction | Active |
 
+### ATR gate status by strategy (updated June 20 2026 — full picture, nothing silently missed)
+
+| # | ATR gate mechanism | Threshold | Touched today? |
+|---|---|---|---|
+| S1 | **1H ATR, closed candles** | 0.683% | ✅ Deployed (`ATR_1H_GATED_IDS`) |
+| S2 | None — dedicated tick path, bypasses ATR/regime entirely | own 4H ADX>25 pause gate | Confirmed untouched, different mechanism |
+| S3 | 5m ATR (original), per-coin BTC/ETH/SOL + F&G + 24h cooldown | 0.24% (unchanged) | Confirmed untouched — deliberately excluded, deserves its own dedicated look later |
+| S4 | **1H ATR, closed candles** | 0.683% | ✅ Deployed |
+| S5 | None — dedicated tick path, bypasses ATR/regime entirely | own 4h timer + $150 drawdown gate | Confirmed untouched, different mechanism |
+| S6 | **1H ATR, closed candles** | 0.683% | ✅ Deployed + entry/exit logic code-reviewed (no bug found) |
+| S7 | 5m ATR (original) — moot, strategy is paused | 0.24% (unchanged) | Confirmed untouched, stays paused pending separate ML rework |
+| S8 | **1H ATR, closed candles** | 0.683% | ✅ Deployed |
+| S9 | **1H ATR, closed candles** | 0.683% | ✅ Deployed — **but signal quality at this gate was NOT backtested** (open item) |
+| S10 | **1H ATR, closed candles** | 0.683% | ✅ Deployed |
+
+S2 and S5 were never on the 5m `ATR_MIN_PCT` mechanism in the first place (confirmed via code: both `continue` past it via dedicated tick paths) — they were never candidates for today's fix, not exceptions carved out of it.
+
 ### Strategy details
 
 **S1 — EMA Trend 1H**
@@ -365,6 +382,17 @@ Applied:
 | 8 | S10 | 0.7% threshold, volume 1.5×, 4H direction, max_hours=4 |
 | 9 | S6 | replaced Stat Arb with BTC RSI Mean Reversion (RSI<30/>70, ADX<25) |
 | 10 | S7 | paused until 1H ML retrain |
+
+**June 20 2026 — ATR gate timeframe fix deployed**
+
+Root cause (identified earlier the same day): the ATR entry gate measured 5m volatility for strategies whose decision horizon is 1H — a 66× gate-open-time swing depending on measurement timeframe alone, larger than any effect from the threshold value. Fix:
+- S1, S4, S6, S8, S9, S10 now gate on 1H ATR (last 14 *closed* candles — the still-forming current-hour candle is dropped, confirmed via live API query that Kraken returns it and that including it biases the reading low early in each hour).
+- Threshold 0.683%, the empirical 90th percentile of BTC's 90-day 1H ATR% distribution — not a cost-margin transfer (that approach was tried, backtested, and rejected first: it landed at ~9th percentile of 1H ATR, barely a gate at all).
+- SL/TP sizing unchanged (still 5m ATR) — only the entry gate's measurement changed.
+- S3 deliberately excluded — different decision cadence (48h hold, F&G-driven, multi-coin), stays on the original 5m `ATR_MIN_PCT` (0.24%), unchanged.
+- S9 included on the same gate as the others but not separately backtested for signal quality — flagged open item.
+- S6's entry/exit logic was code-reviewed during the same session (its 0-for-15 result across two thresholds prompted it) — no functional bug found, one stale comment fixed.
+- Commit `6308ec7`. Full investigation and deployment verification in Part 6/7.
 
 ---
 
@@ -635,6 +663,20 @@ Outcome backtest at each candidate (net PF, n in parentheses):
 
 > **Lesson:** when three external reviews disagree on a calibration question, the resolution isn't picking whichever argument sounds most authoritative — it's running the actual outcome data and checking which concerns survive contact with it. Here, two of the three concerns (sample-size impact, tail-quality) got real empirical support, the dominant effect turned out to be one nobody had framed as the main question (timeframe mismatch) until raised and confirmed, and the *first proposed fix* still needed its own backtest before deployment — which caught a second, independent miscalibration (the cost-margin transfer) before it ever touched production.
 
+**Step 6 — Deployed and verified, same day.** With the percentile sweep as context (not a mechanical answer), p90 (0.683%) was chosen as the threshold. Code change applied to `app/strategy_lab.py`:
+- New constants `ATR_1H_GATED_IDS = {1, 4, 6, 8, 9, 10}` and `ATR_MIN_PCT_1H = 0.00683`.
+- 1H ATR (closed candles, current-hour bar dropped) computed inside `_update_market_regime()`, reusing the 1H BTC candles already fetched for regime — zero new API calls — cached as `_regime_cache['atr_1h_pct_btc']`.
+- Gate check branches: `ATR_1H_GATED_IDS` members use the new 1H gate; everyone else (S3) keeps the original 5m `ATR_MIN_PCT` (0.24%), unchanged.
+- SL/TP sizing untouched — still 5m ATR. Only the entry gate's measurement changed.
+- S9 included in the deployment (sharing the same gate as S1/S4/S6/S8/S10) but **its own signal quality at this gate was not separately backtested** — open item, not a gap that was overlooked, a deliberate scope call made explicit at deployment time.
+- S3, S2, S5, and paused S7 are explicitly unaffected — confirmed via code, not assumed (full per-strategy table in Part 2).
+
+Deployed via `git pull` + `py_compile` syntax check + `safe_restart.sh` + `flinktrade.service` restart, in that order. Commit `6308ec7`.
+
+**Verification hit a false alarm — worth recording as its own debugging lesson.** A one-off diagnostic script (`from app.strategy_lab import _update_market_regime, _regime_cache`) reported `regime: unknown, adx: 0.0, atr_1h_pct_btc: 0.0` after calling the function — looking exactly like a silent deployment failure, with no error printed anywhere to explain it. Traced systematically rather than assumed: confirmed `get_candles()` worked fine in isolation (real data, 50 rows); confirmed no exception was being thrown by wrapping the call in an explicit `try/except` with forced traceback. The actual cause: `from module import name` binds a *local* name to whatever object `name` referenced *at import time*. `_update_market_regime()` does `global _regime_cache; _regime_cache = {...}` — a full reassignment, not a mutation — which rebinds the *module's* attribute to a new dict, but the diagnostic script's separately-imported local name still pointed at the original (default) dict object, untouched by the module-level rebind. Switching to `import app.strategy_lab as sl; sl._regime_cache` (reading the attribute fresh off the module each time, after the call) immediately showed the real, correct values: `regime: trending, adx: 35.85, atr_1h_pct_btc: 0.292%` — sane, in-range, and confirming the gate is currently closed (0.292% < 0.683%) exactly as expected for BTC's current relatively quiet stretch.
+
+> **Lesson:** when a Python module reassigns one of its own module-level variables via `global` (a full rebind, not an in-place mutation), any code that did `from module import that_variable` earlier is holding a stale reference and will never see the update — it has to re-read the attribute off the module (`module.variable`) after the fact. This produced a deployment scare that was actually a diagnostic-tooling artifact; resolved by isolating each layer (raw fetch → function call with forced traceback → correct import pattern) rather than assuming the new code was broken.
+
 ---
 
 ## PART 7 — FUTURE PLAN (revised June 19 2026 after 3 rounds of AI review)
@@ -867,6 +909,7 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - **The roadmap can be wrong by omission, not just by error.** A full second trading system ran undocumented in production through every prior incident and every AI review (Incident 11). Periodically verify what's actually running in the process — grep the entry point, list every import, every cron job — rather than trusting the roadmap's account of the system to be complete. "Approved everything without reading every diff" is how this kind of gap gets in; read diffs on anything touching money logic, signal generation, or the tick loop before approving, even when working through an AI coding tool.
 - **A literal zero or otherwise too-clean reading from any external/exchange-derived value deserves a second look** before being treated as a data bug or waved through as "fine" — but also deserves independent verification against the actual external source before concluding it IS a bug. The PI_ETHUSD zero-ATR finding (June 20) was correctly investigated as a possible bug, then correctly closed as real exchange behavior once checked directly against Kraken's own API — neither assuming the worst nor assuming the convenient explanation.
 - **A backtest PF gate passed on a single window is a hypothesis, not a result.** Phase 0 Step 3's first pass cleared PF > 1.3 (1.339) on one 6-month window, entirely carried by an apparent SELL edge (PF 1.955) — which inverted to PF 0.635 on an independent, non-overlapping window. Always test a second window before trusting an edge that passed a gate on the first one, especially when the gate-passing result is concentrated in one direction rather than broad-based.
+- **`from module import some_global` takes a snapshot, not a live link.** If the module later does `global some_global; some_global = {...}` (a full rebind, not a mutation), code holding the earlier import will silently keep reading the stale object forever. A post-deployment diagnostic check on the new 1H ATR gate (June 20) produced exactly this false alarm — looked like a silent failure, was actually the verification script's own import pattern. Re-read via `module.attribute` after the call, not a name imported beforehand, when checking whether a `global`-reassigned variable actually updated.
 
 ---
 
@@ -892,19 +935,15 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - [x] Strategy source/family table fully traced via git history (Part 2)
 - [x] S7/S9 duplicate routing resolved — deliberate confidence-threshold comparison (58% vs 70%)
 - [x] Sunday `retrain.py` cron risk resolved — cron disabled, confirmed via `crontab -l`
-- [x] **Incident 11 discovered and resolved:** undocumented System #1 found in production. Real-money risk checked and closed. Confirmed isolated from Strategy Lab. Documented in Part 1.5. Origin trace still pending.
+- [x] **Incident 11 discovered and resolved:** undocumented System #1 found in production. Real-money risk checked and closed. Confirmed isolated from Strategy Lab. Documented in Part 1.5.
 - [x] **June 20 zero-trades investigation (S1/S4/S6/S9) resolved** — confirmed ATR_MIN_PCT gate working as designed; not a bug.
 - [x] **PI_ETHUSD zero-ATR anomaly investigated and closed** as real Kraken exchange behavior — logged to `docs/known_issues.md`.
-- [x] Roadmap updated to v8.2
-
-### Pending — URGENT
-
-- [ ] **Trace origin of System #1** (`app/signals.py`) via git history:
-  ```bash
-  git log --follow --diff-filter=A -- app/signals.py
-  git blame -L 140,208 bot.py
-  ```
-  Confirm who/when/why this was added — it predates documented project history and is not recognized by the project owner as something knowingly authored in full.
+- [x] **System #1 origin traced and closed (v8.3):** confirmed day-one scaffold (`7dfd921`), ML/live-execution layer added ~17h later (`36f937e`). No further action needed.
+- [x] **Commit-message audit completed (v8.3):** 138 commits scanned, 3 mismatched-message commits found, pattern confirmed (large+rushed, not random).
+- [x] **Phase 0 Step 3 small-scale ML validation resolved NO-GO (v8.4):** cross-window check inverted the apparent SELL edge (PF 1.955 → 0.635) — confirmed regime artifact, not real signal.
+- [x] **ATR gate calibration investigation resolved and deployed (v8.5–v8.7):** timeframe mismatch identified as dominant factor over threshold value; cost-margin-derived threshold tried and rejected by backtest before deployment; empirically re-derived (p90, 0.683%) and deployed for S1/S4/S6/S8/S9/S10. Full picture (which strategies fixed, untouched, or flagged) in Part 2's ATR gate status table.
+- [x] **S6 entry/exit logic code-reviewed** following its 0-for-15 result — no functional bug found; one stale comment fixed.
+- [x] Roadmap updated to v8.7
 
 ### Pending — Phase 0, This Week
 
@@ -918,6 +957,9 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - [ ] Tag every trade with regime and build the per-regime attribution report
 - [ ] Deploy retrained model and activate S7
 - [ ] Monitor first trades under the ATR fix — watch for first `HOLD-DIAG` line showing S3 evaluating ETH/SOL signals (not stopping at the ATR gate)
+- [ ] **S9's signal quality at the new 1H ATR gate was never separately backtested** — it was deployed sharing S1/S4/S6/S8/S10's gate as a deliberate scope call, not validated the way the other five were. Needs its own outcome backtest before being trusted at the same level as the others.
+- [ ] **S3 deserves its own dedicated ATR/F&G/cooldown review** — it shares the literal 5m `ATR_MIN_PCT` mechanism (confirmed June 20, corrected an earlier belief that it used a different mechanism entirely) but has a fundamentally different decision cadence (48h hold, F&G-driven, multi-coin) that was never part of the 1H-strategy ATR investigation.
+- [ ] **S4/S8 decision pending:** both showed no positive signal across three independent tests June 20. Currently left running through Phase 1 deliberately (the "more data doesn't hurt, don't kill before 100 trades" call) — but worth a deliberate prioritization decision once Phase 1 data accumulates, rather than defaulting to "keep running" forever by inertia.
 
 ### Pending — Small Fixes
 
@@ -954,5 +996,5 @@ Run evaluation every Saturday via automated script, not manual SQL.
 ---
 
 **Last updated:** June 20 2026
-**Version:** 8.6 — ATR gate calibration investigation extended same-day. A proposed timeframe fix (1H-measured ATR, closed candles only) had its own threshold flaw caught by backtest before deployment (cost-margin transfer landed at ~9th percentile of 1H ATR — barely a gate); re-derived empirically from 1H percentiles (p75-p99 swept, none selected). Three converging findings: S4/S8 no edge across three independent tests, S6 0-for-15 across two thresholds (needs code review, not more backtesting), S10's edge concentrates in the moderate-volatility band confirmed three ways. No threshold chosen, nothing deployed. Extended Investigation Log entry in Part 6, full writeup in Part 7's Phase 0 section.
+**Version:** 8.7 — ATR gate timeframe fix deployed and verified live (commit `6308ec7`): S1/S4/S6/S8/S9/S10 gate on 1H ATR (closed candles, 0.683% threshold) instead of 5m. S6 code-reviewed (no bug found, one stale comment fixed). S3/S2/S5/S7 confirmed untouched with documented reasons; S9 flagged as deployed-but-not-separately-backtested. New Part 2 table gives the full ten-strategy picture in one place. Closed out multi-version staleness in Part 11's action items (several items resolved in v8.3–v8.6 were never marked done). Records a `global`-reassignment-vs-stale-import debugging lesson from deployment verification.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
