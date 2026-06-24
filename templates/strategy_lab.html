@@ -191,7 +191,7 @@ function renderTable(strategies) {
           <span class="text-xs px-2 py-0.5 rounded-full ${s.is_active ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-500'}">
             ${s.is_active ? 'Active' : 'Paused'}
           </span>
-          ${s.drawdown_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40">Drawdown</span>' : ''}
+          ${s.loss_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40" title="Realized balance below $900 — display only, does not pause entries">Loss Warning</span>' : ''}
           ${s.drawdown_protection_active ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-900/60 text-red-300 border border-red-700/40">DP Active</span>' : ''}
         </div>
       </td>
@@ -236,7 +236,7 @@ function renderCards(strategies) {
           <span class="text-xs px-2 py-0.5 rounded-full ${s.is_active ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-500'}">
             ${s.is_active ? 'Active' : 'Paused'}
           </span>
-          ${s.drawdown_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40">Drawdown</span>' : ''}
+          ${s.loss_warning ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/50 text-yellow-400 border border-yellow-700/40" title="Realized balance below $900 — display only, does not pause entries">Loss Warning</span>' : ''}
           ${s.drawdown_protection_active ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-900/60 text-red-300 border border-red-700/40">DP Active</span>' : ''}
         </div>
       </div>

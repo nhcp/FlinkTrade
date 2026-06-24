@@ -131,6 +131,14 @@ _MAKER_NEW_IDS = {7, 9}  # Maker Orders ML, Maker ML
 # Part 7, ATR gate calibration investigation, June 20 2026.
 ATR_MIN_PCT = 0.0024
 
+# Same flat-$/relative-% bug as ATR_MIN_PCT above, found in the SL distance
+# floor (Fix 3) on 2026-06-24: a flat $50 floor is ~0.08% of BTC's price but
+# ~77% of SOL's (~$65) — produced a stop_loss 77% below entry on a live S3
+# SOL position. 0.0008 (0.08%) reproduces the original $50 floor at BTC's
+# price scale ($50 / ~$62,972 = 0.0794%, rounded) while scaling correctly
+# for ETH/SOL.
+SL_FLOOR_PCT = 0.0008
+
 # Fix 5 revision (June 20 2026): the gate above measures 5m ATR for
 # strategies whose actual decision horizon is 1H — confirmed via backtest
 # to be the dominant miscalibration (66x gate-open-time swing from
@@ -387,7 +395,12 @@ def get_all_stats() -> list:
             "coins":        s_def['coins'],
             "is_active":              s.get('is_active', True),
             "pause_reason":           s.get('pause_reason', None),
-            "drawdown_warning":       s.get('balance', STARTING_BALANCE) < 900,
+            # Renamed from "drawdown_warning" (2026-06-24) — this is a realized-balance
+            # display flag only and has no effect on entry/exit logic. The actual
+            # entry-blocking mechanism is "drawdown_protection_active" below ($200
+            # unrealised-loss threshold). Keeping the name distinct so it stops
+            # implying a protection that isn't happening.
+            "loss_warning":           s.get('balance', STARTING_BALANCE) < 900,
             "drawdown_protection_active": s.get('drawdown_protection_blocked_until') == today_str,
             "balance":                round(s.get('balance', STARTING_BALANCE), 2),
             "total_trades": n,
@@ -1397,7 +1410,7 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
         tp_dist  = price * 0.030
         sl_mult  = tp_mult = None
 
-    sl_dist = max(sl_dist, 50.0)   # Fix 3: floor $50 (was $0.50)
+    sl_dist = max(sl_dist, price * SL_FLOOR_PCT)   # Fix 3 corrected: relative floor, not flat $50
 
     # Fix 3: direct sizing from MAX_NOTIONAL — risk_amt/sl_dist formula removed
     max_notional = max_notional_override if max_notional_override is not None else MAX_NOTIONAL.get(strategy_id, 1000)
