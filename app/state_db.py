@@ -94,6 +94,13 @@ def init_db():
         );
 
         CREATE INDEX IF NOT EXISTS idx_trades_sid ON trades(strategy_id);
+
+        -- Guards against duplicate close-writes from two racing bot.py instances
+        -- (incident June 23-24 2026, S2/S3/S5). entry_time is microsecond-precision
+        -- isoformat(), so a genuine second buy/close colliding on all four columns
+        -- is not realistically possible.
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_unique_close
+            ON trades(strategy_id, symbol, entry_time, entry_price, quantity);
     ''')
 
 
@@ -292,8 +299,23 @@ def save_state(state: dict):
                 extra_j = json.dumps(
                     {k: v for k, v in t.items() if k not in _TRADE_KNOWN}, default=str
                 )
-                cur = c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, extra_j))
-                t['_db_id'] = cur.lastrowid
+                try:
+                    cur = c.execute(_TRADE_INSERT_SQL, _trade_params(sid, t, extra_j))
+                    t['_db_id'] = cur.lastrowid
+                except sqlite3.IntegrityError:
+                    # idx_trades_unique_close rejected this — another writer already
+                    # persisted the same close. Adopt its row id instead of retrying
+                    # the insert every tick.
+                    existing = c.execute(
+                        'SELECT id FROM trades WHERE strategy_id=? AND symbol=? AND '
+                        'entry_time=? AND entry_price=? AND quantity=?',
+                        (sid, t.get('symbol'), t.get('entry_time'),
+                         t.get('entry_price'), t.get('quantity')),
+                    ).fetchone()
+                    if existing:
+                        t['_db_id'] = existing['id']
+                    print(f'[StateDB] Duplicate close rejected for S{sid} '
+                          f'(entry_time={t.get("entry_time")}) — adopted existing row')
 
         c.commit()
     except Exception:

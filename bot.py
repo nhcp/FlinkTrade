@@ -57,7 +57,42 @@ def is_eod_close_time():
     return now_str >= eod_time
 
 
+def _pid_is_running_bot(pid):
+    """True if `pid` is alive and its cmdline looks like this same bot.py."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # process exists, just owned by another user — still alive
+    try:
+        with open(f'/proc/{pid}/cmdline', 'rb') as f:
+            return b'bot.py' in f.read()
+    except OSError:
+        return True  # can't read cmdline (e.g. non-Linux) — assume alive to be safe
+
+
+def _acquire_singleton_lock():
+    """Refuse to start a second bot.py instance against the same state.
+    A stray second process was found racing the systemd-managed one on
+    June 23-24 2026, producing duplicate trade rows (S2/S3/S5)."""
+    pid_path = "data/bot.pid"
+    if os.path.exists(pid_path):
+        try:
+            existing_pid = int(open(pid_path).read().strip())
+        except (ValueError, OSError):
+            existing_pid = None
+        if existing_pid is not None and _pid_is_running_bot(existing_pid):
+            print(f"FATAL: bot.py already running as PID {existing_pid} (per {pid_path}). "
+                  f"Refusing to start a second instance. If that PID is stale, remove {pid_path} and retry.")
+            sys.exit(1)
+    os.makedirs("data", exist_ok=True)
+    with open(pid_path, "w") as f:
+        f.write(str(os.getpid()))
+
+
 def run_bot():
+    _acquire_singleton_lock()
     _load_saved_settings()   # apply settings saved from the UI
     _log("=" * 50)
     _log("FlinkTrade bot started  [INTRADAY MODE]" if getattr(config, 'INTRADAY_MODE', False) else "FlinkTrade bot started")
@@ -68,10 +103,6 @@ def run_bot():
     _log("=" * 50)
     portfolio = get_portfolio()
     alert_bot_started(portfolio['balance'])
-
-    os.makedirs("data", exist_ok=True)
-    with open("data/bot.pid", "w") as f:
-        f.write(str(os.getpid()))
 
     def cleanup(signum, frame):
         _log("Bot stopping...")
