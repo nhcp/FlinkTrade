@@ -1633,7 +1633,10 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
 
         # ── Time limit ───────────────────────────────────────────────────────
         try:
-            elapsed = (datetime.now() - datetime.fromisoformat(pos['entry_time'])).total_seconds()
+            _et = datetime.fromisoformat(pos['entry_time'])
+            if _et.tzinfo is None:
+                _et = _et.replace(tzinfo=timezone.utc)
+            elapsed = (datetime.now(timezone.utc) - _et).total_seconds()
             if max_mins  and elapsed / 60   >= max_mins:
                 to_close.append((pos_key, 'max_duration'))
                 continue
@@ -1671,7 +1674,10 @@ def _check_sl_tp_hold(s_state: dict, symbol: str, price: float,
 
             # Guard: only activate trailing if held 15min AND gross P&L > round-trip costs
             try:
-                hold_seconds = (datetime.now() - datetime.fromisoformat(pos['entry_time'])).total_seconds()
+                _et = datetime.fromisoformat(pos['entry_time'])
+                if _et.tzinfo is None:
+                    _et = _et.replace(tzinfo=timezone.utc)
+                hold_seconds = (datetime.now(timezone.utc) - _et).total_seconds()
             except Exception:
                 hold_seconds = 9999
             notional_ts   = pos['entry_price'] * pos['quantity']
