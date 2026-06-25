@@ -35,7 +35,7 @@ MAX_NOTIONAL = {
     3:  1000,   # Sentiment Contrarian — 1×
     4:  1000,   # SuperTrend EMA — 1×
     5:  1000,   # DCA Bot — 1× (multi-position)
-    6:  2000,   # Stat Arb BTC ETH — 2× (pair trade)
+    6:  2000,   # BTC RSI Mean Reversion — 2×
     7:  1000,   # Maker Orders ML — 1×
     8:  1000,   # Pure Trend 1H — 1×
     9:  1000,   # Maker ML — 1×
@@ -1236,7 +1236,7 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
             'quantity':    qty,
             'stop_loss':   None,
             'take_profit': None,
-            'entry_time':  datetime.now().isoformat(),
+            'entry_time':  datetime.now(timezone.utc).isoformat(),
             'reason':      f'DCA ${buy_amount:.0f} ({buy_mult:.2f}x — {rsi_reason}) @ ${current_price:,.2f}',
             'strategy_id': 5,
             'dca_cost':    buy_amount,
@@ -1267,10 +1267,10 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
         s_state.pop('last_dca_time', None)  # reset cycle after exit
 
 
-# ── Stat Arb tick (Strategy 6) ───────────────────────────────────────────────
+# ── Stat Arb tick (Strategy 20, orphaned from S6 after Fix 9) ───────────────────────────────────────────────
 
 def _run_stat_arb_tick(s_state: dict):
-    """BTC/ETH ratio z-score pairs trade. Entry at ±2σ, exit at ±0.5σ."""
+    """BTC/ETH ratio z-score pairs trade. Entry at ±2σ, exit at ±0.5σ. S6 no longer uses this (Fix 9 replaced it with _sig_btc_rsi_mean_rev)."""
     from app.fetcher import get_current_price, get_candles
     import numpy as np
 
@@ -1354,14 +1354,14 @@ def _run_stat_arb_tick(s_state: dict):
             'id': 'SA_BTC', 'symbol': 'PI_XBTUSD', 'side': 'SELL',
             'entry_price': btc_price, 'quantity': btc_qty,
             'stop_loss': round(btc_price * (1 + sl_pct), 4), 'take_profit': None,
-            'entry_time': datetime.now().isoformat(),
+            'entry_time': datetime.now(timezone.utc).isoformat(),
             'reason': f'StatArb z={z_score:.2f} → SHORT BTC', 'strategy_id': 20,
         }
         s_state['positions']['ETH_LEG'] = {
             'id': 'SA_ETH', 'symbol': 'PI_ETHUSD', 'side': 'BUY',
             'entry_price': eth_price, 'quantity': eth_qty,
             'stop_loss': round(eth_price * (1 - sl_pct), 4), 'take_profit': None,
-            'entry_time': datetime.now().isoformat(),
+            'entry_time': datetime.now(timezone.utc).isoformat(),
             'reason': f'StatArb z={z_score:.2f} → LONG ETH', 'strategy_id': 20,
         }
 
@@ -1373,14 +1373,14 @@ def _run_stat_arb_tick(s_state: dict):
             'id': 'SA_BTC', 'symbol': 'PI_XBTUSD', 'side': 'BUY',
             'entry_price': btc_price, 'quantity': btc_qty,
             'stop_loss': round(btc_price * (1 - sl_pct), 4), 'take_profit': None,
-            'entry_time': datetime.now().isoformat(),
+            'entry_time': datetime.now(timezone.utc).isoformat(),
             'reason': f'StatArb z={z_score:.2f} → LONG BTC', 'strategy_id': 20,
         }
         s_state['positions']['ETH_LEG'] = {
             'id': 'SA_ETH', 'symbol': 'PI_ETHUSD', 'side': 'SELL',
             'entry_price': eth_price, 'quantity': eth_qty,
             'stop_loss': round(eth_price * (1 + sl_pct), 4), 'take_profit': None,
-            'entry_time': datetime.now().isoformat(),
+            'entry_time': datetime.now(timezone.utc).isoformat(),
             'reason': f'StatArb z={z_score:.2f} → SHORT ETH', 'strategy_id': 20,
         }
 
@@ -1439,7 +1439,7 @@ def _open_position(s_state: dict, pos_key: str, symbol: str, side: str,
         'quantity':              qty,
         'stop_loss':             sl,
         'take_profit':           tp,
-        'entry_time':            datetime.now().isoformat(),
+        'entry_time':            datetime.now(timezone.utc).isoformat(),
         'reason':                reason,
         'strategy_id':           strategy_id,
         'atr':                   round(atr, 4) if atr else None,
@@ -1541,7 +1541,7 @@ def _close_position(s_state: dict, pos_key: str, price: float, reason: str):
     total_cost = fee_cost + slip_cost + spread_cost + funding_cost
     net_pnl    = gross_pnl - total_cost
 
-    exit_time = datetime.now().isoformat()
+    exit_time = datetime.now(timezone.utc).isoformat()
     closed = {
         **pos,
         'exit_price':           price,
@@ -1836,7 +1836,7 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
                     'side': 'BUY', 'entry_price': current_price, 'quantity': qty,
                     'take_profit': round(level * (1 + GRID_TP_PCT), 2),
                     'stop_loss':   round(level * (1 - GRID_SL_PCT), 2),
-                    'entry_time':  datetime.now().isoformat(),
+                    'entry_time':  datetime.now(timezone.utc).isoformat(),
                     'reason': f'Grid LONG @ {level}', 'strategy_id': 2,
                 }
                 crossed.append(level)
@@ -1848,7 +1848,7 @@ def _run_grid_tick(s_state: dict, symbol: str, current_price: float):
                     'side': 'SELL', 'entry_price': current_price, 'quantity': qty,
                     'take_profit': round(level * (1 - GRID_TP_PCT), 2),
                     'stop_loss':   round(level * (1 + GRID_SL_PCT), 2),
-                    'entry_time':  datetime.now().isoformat(),
+                    'entry_time':  datetime.now(timezone.utc).isoformat(),
                     'reason': f'Grid SHORT @ {level}', 'strategy_id': 2,
                 }
                 crossed.append(level)
