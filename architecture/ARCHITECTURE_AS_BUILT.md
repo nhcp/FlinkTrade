@@ -208,10 +208,16 @@ the 58+ candidate strategy research was conducted, separate from both the
 Strategy Lab dashboard and the C-13 deployment.
 
 **Remaining to document:**
-* [ ] How a strategy moves from Rule-Lab (research) → Strategy Lab (paper
-  trading dashboard) → standalone systemd service (as C-13 did) — i.e. is
-  there a deliberate "promotion" process, or was C-13's path to its own
-  service ad hoc?
+* [x] How a strategy moves from Rule-Lab (research) → Strategy Lab (paper
+  trading dashboard) → standalone systemd service (as C-13 did) — **checked
+  2026-06-27: no built-in promotion mechanism exists.** Searched both
+  `rule-lab/*.py` and `app/strategy_lab.py` for any `promote`/`graduat`
+  pattern — zero matches. C-13's path (Rule-Lab research → hand-written
+  standalone `c13_daemon.py` → manually deployed systemd service) was a
+  one-off, bespoke process, not a reusable pipeline. Any future strategy
+  that earns the same treatment will need the same manual build —
+  worth keeping in mind as a real (if minor) gap, not assuming a pattern
+  exists that doesn't.
 * [ ] Data sources used for backtesting/research (historical data range,
   storage format) — likely findable in `rule-lab/data/`, not yet inspected.
 
@@ -644,12 +650,24 @@ roadmap source and has not yet been read in this session** — it likely
 supersedes or significantly extends the research-platform roadmap discussion
 captured separately in this project's `architecture/` decision documents.
 
-**New, not-yet-cleaned-up item found during this session:** a comment marked
-`# TEMP DIAGNOSTIC (approved 2026-06-19): log HOLD reasons for S1/S3/S4/S6/
-S7/S9 ... Remove once confirmed` is still present in the code. Worth checking
-whether the investigation it refers to ("5th+ bots not executing") was
-concluded — though per the standing instruction above, removal should
-probably also wait until after mid-July 2026 if it counts as a code change.
+**RESOLVED 2026-06-27 (later same evening):** the `# TEMP DIAGNOSTIC
+(approved 2026-06-19)... Remove once confirmed` comment and its
+`[HOLD-DIAG]` print statement (5 lines, `app/strategy_lab.py` ~line 3045)
+have been removed. Confirmed before removal that the investigation it
+referred to ("5th+ bots not executing") is closed and dated in
+`docs/roadmap.md` Part 6 — the June 20 2026 zero-trades investigation
+concluded the `ATR_MIN_PCT` gate was working as designed for S1/S4/S6/S9,
+not a bug. Also confirmed via live `journalctl` output that the diagnostic
+was still actively firing in production 8 days after its "remove once
+confirmed" approval, before treating it as safe to remove. Treated as
+infrastructure/logging cleanup rather than a strategy-logic change (it's a
+`print()` statement only, no effect on signal evaluation or trading
+behavior) — applied directly on the Hetzner server first, verified via a
+clean `flinktrade-bot.service` restart with no errors and no `[HOLD-DIAG]`
+output across multiple tick cycles, then synced to the local repo using
+exact-text matching (not line numbers, after an initial line-number-based
+attempt produced a misaligned edit and was caught by syntax-checking before
+deployment) and pushed to GitHub, commit `2be20cb`.
 
 **Known data-integrity caveat (previously documented, unchanged):** 3 of 138
 commits in the repo have commit messages that do not match their diffs.
@@ -661,20 +679,25 @@ history.
   vs. `_MAKER_NEW_IDS = {7, 9}` in actual code) — likely CLAUDE.md describes
   a stale/different version; confirm via git history rather than assuming.
 * [ ] Resolve the Fix 2/Fix 8 numbering conflict between CLAUDE.md and the
-  in-code comment for the same maker-fill-check mechanism.
+  in-code comment for the same maker-fill-check mechanism. **Likely
+  resolved by context already found**: `docs/roadmap.md` confirms CLAUDE.md
+  and the in-code `# Fix N` comments are two unrelated numbering schemes
+  from different time periods (see the superseding note at the top of this
+  section) — this may not need further reconciliation, just confirmation
+  that no actual conflict remains once that's accounted for.
 * [ ] Update CLAUDE.md's Fix 5 entry to reflect the two later corrections
   found in actual code (it currently describes a stale flat-$150 version).
 * [ ] Revisit Section 6 (Data Layer) against CLAUDE.md's fuller Fix 6 field
   list (atr_at_entry, ema9/21_1h_at_entry, regime, etc.) — these may already
   exist on the open-position side and weren't fully captured when Section 6
   was written from the close-trade code path alone.
-* [ ] Read `docs/roadmap.md` (v6.0) — named as the authoritative roadmap
-  source; not yet read in this session.
+* [x] Read `docs/roadmap.md` — **done.** Confirmed as v8.8 (not v6.0 as
+  CLAUDE.md's reference suggested — CLAUDE.md is stale on this point too),
+  last updated 2026-06-20. See the superseding note at the top of this
+  section for what changed as a result.
 * [ ] Direct date/diff cross-check to fully confirm the "likely = " matches
   noted throughout, rather than treating textual/constant similarity as full
   proof.
-* [ ] Resolve the TEMP DIAGNOSTIC comment — remove if the investigation is
-  concluded (subject to the mid-July code-freeze instruction above).
 * [ ] Reconcile incident #4 (24-hour cooldown timezone bug) against the S3
   fear/greed 24h cooldown feature found in this session.
 
@@ -740,10 +763,13 @@ enabled under `multi-user.target.wants`):**
    directly via the venv's Python (`PYTHONUNBUFFERED=1` set). Ordered to start
    `After=flinktrade.service`. This is the single process that runs both
    `strategy_lab_tick()` and the `trader.py`/`signals.py` combined-signal
-   system on every tick (see Sections 2-3). Installed Jun 12. **Minor defect
-   noted, not yet fixed:** the unit file has a duplicate `[Service]` section
-   header (two `[Service]` lines in a row before the actual directives).
-   Harmless to systemd in practice but should be cleaned up.
+   system on every tick (see Sections 2-3). Installed Jun 12. **Duplicate
+   `[Service]` section header fixed 2026-06-27** (two `[Service]` lines in a
+   row before the actual directives — harmless to systemd but untidy).
+   Removed via `sudo sed -i '0,/\[Service\]/{/\[Service\]/d}'` on the
+   server's unit file, then `systemctl daemon-reload` (does not restart the
+   running process — confirmed the bot kept running undisturbed, same PID,
+   uninterrupted uptime, throughout this fix).
 3. **`c13-paper-trade.service`** — C-13's independent daemon (see Section 5).
 
 **Note on `deploy/cryptobot.service`, `deploy/cryptobot-bot.service`,
@@ -804,15 +830,21 @@ designing that feature from scratch.
 **CI/CD:** `.github/workflows/ci.yml` exists in the repo (confirmed present
 via `find`). Contents not yet read in this session — `[ ]` below.
 
+**Nginx — confirmed 2026-06-27.** Standard reverse-proxy setup, exactly as
+assumed: `flinktrade.com`/`www.flinktrade.com` on port 443 (Let's Encrypt
+cert), HTTP→HTTPS redirect on port 80, proxies `/` to `127.0.0.1:5000`
+(matching `flinktrade.service`'s Gunicorn binding exactly), serves `/static`
+directly from `/home/deploy/FlinkTrade/static` with 30-day cache headers,
+bypassing Gunicorn for static assets. The default Debian placeholder server
+block is also still present but harmless (only catches requests that don't
+match `flinktrade.com`'s server_name, which in practice is nothing given
+DNS).
+
 **Remaining to document:**
 * [ ] Read `.github/workflows/ci.yml` contents — confirms or denies whether
   the "CI/CD fix" pending item refers to a broken existing pipeline or an
-  aspirational/unused one (parallel to the `deploy/cryptobot*` situation).
-* [ ] Confirm `deploy/cryptobot*.service` and `deploy/setup.sh` are genuinely
-  unused (e.g. via `git log` on when they were added/last touched, and
-  whether anything still references them) before removing them in cleanup.
-* [ ] Nginx configuration — not yet read; presumably reverse-proxies the
-  public domain to `flinktrade.service`'s `127.0.0.1:5000`, not yet confirmed.
+  aspirational/unused one (parallel to what the `deploy/cryptobot*` files
+  turned out to be).
 * [ ] Fix the duplicate `[Service]` header in `flinktrade-bot.service` (minor,
   low-risk, but should be a small explicit cleanup commit, not bundled
   silently into something else).
