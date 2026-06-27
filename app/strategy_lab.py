@@ -210,7 +210,7 @@ _volatile_pause_until = None          # datetime | None
 
 STRATEGY_DEFS = [
     {"id": 1,  "name": "EMA Trend 1H",          "desc": "EMA 9/21 cross on 1H + EMA 200 filter.",                         "coins": ["PI_XBTUSD"],              "max_hours": 12,  "max_mins": None},
-    {"id": 2,  "name": "Grid Trading",           "desc": "20 grid levels ±0.5%. $25/position.",                            "coins": ["PI_XBTUSD"],              "max_hours": None,"max_mins": None},
+    {"id": 2,  "name": "Grid Trading",           "desc": "10 levels each side, ±1% steps, $100/position. Pauses on 4H trend (ADX>25). Resets every 24h.",                            "coins": ["PI_XBTUSD"],              "max_hours": None,"max_mins": None},
     {"id": 3,  "name": "Sentiment Contrarian",   "desc": "F&G <20 BUY, >80 SELL + MACD confirm.",                         "coins": ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"], "max_hours": 48, "max_mins": None},
     {"id": 4,  "name": "SuperTrend EMA",         "desc": "SuperTrend(10,3) + EMA21 + vol spike 5m.",                      "coins": ["PI_XBTUSD"],              "max_hours": 6,   "max_mins": None},
     {"id": 5,  "name": "DCA Bot",                "desc": "$100 BUY every 4h. Exit at +2% or -1.5%.",                      "coins": ["PI_XBTUSD"],              "max_hours": None,"max_mins": None},
