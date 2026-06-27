@@ -403,117 +403,170 @@ research platform roadmap):**
 ## 7. Known Bugs Fixed
 
 **Verified 2026-06-27** against numbered `# Fix N` comments found directly in
-`app/strategy_lab.py` (`grep -n "# Fix [0-9]"`). This list is **more
-extensive than previously documented** — at least 9 distinct numbered fixes
-exist in code, several not previously captured in any incident log. This
-section is a record for historical context, not a TODO — none of these need
-re-fixing.
+`app/strategy_lab.py`, and cross-checked against `CLAUDE.md` (found at
+`/home/deploy/FlinkTrade/CLAUDE.md` on the production server), which contains
+its own authoritative-looking fix table (Fix 1–10) plus a dedicated "Fix 10 —
+DO NOT RETRAIN UNTIL APPROVED" section. **The two sources disagree in a few
+places — both are recorded below rather than silently picking one as
+correct**, since the disagreement itself is useful information about
+documentation drift.
 
-**Recurring bug pattern, worth naming explicitly:** two separate fixes (SL
-distance floor, and the ATR entry-gate threshold below) were caused by the
-same underlying mistake — **a flat dollar threshold used where a
+This section is a record for historical context, not a TODO — none of these
+need re-fixing. **Also found in `CLAUDE.md`: an explicit standing instruction
+not to change strategy code until mid-July 2026** (see note at the end of
+this section) — relevant to any future temptation to fix the Grid Trading
+text mismatch (Section 7a) or anything else found in this document.
+
+**Recurring bug pattern, worth naming explicitly:** at least two separate
+fixes (the SL distance floor, and the ATR entry-gate threshold) were caused
+by the same underlying mistake — **a flat dollar threshold used where a
 relative-to-price percentage was needed**, which works fine for BTC but
 breaks for ETH (~8% of BTC's price) and SOL (~200%+ of BTC's price at the
 time). One instance produced a stop-loss 77% below entry on a live SOL
-position before being caught (2026-06-24). Given this exact bug shape
-recurred independently in two different places, **a deliberate sweep for any
-remaining flat-$ thresholds elsewhere in the codebase is worth doing
-proactively**, rather than waiting to find a third instance the same way —
-this is a real candidate for the next round of code auditing.
+position before being caught (2026-06-24). **CLAUDE.md's Fix 1 entry adds a
+third, earlier instance of a similar-shaped problem**: "SL floor $0.50→$50,"
+a 100x correction — likely a magnitude/typo bug rather than a units-mismatch
+bug, but in the same general family of "the floor value was wrong for the
+price scale being traded." Given this shape of bug has now surfaced three
+times, **a deliberate proactive sweep for any remaining flat-value
+thresholds elsewhere in the codebase is a real candidate for the next round
+of code auditing**, not just a closed two-incident pattern.
 
-**Numbered fixes, by ID, with full context:**
+**Numbered fixes, reconciled against both `app/strategy_lab.py` comments and
+`CLAUDE.md`'s fix table:**
 
-* **Fix 1** — type-based SL/TP multipliers (`STRATEGY_TYPE` /
-  `SL_TP_BY_TYPE` lookup at position open) — not yet reconciled against any
-  previously documented incident.
-* **Fix 2** — maker order handling: (a) check pending maker fills before
-  SL/TP check, (b) skip generating a new signal if a maker limit order is
-  already pending for that symbol. Applies to Maker Orders ML / Maker ML
-  (strategy IDs 7, 9). Not yet reconciled against any previously documented
+* **Fix 1** — `CLAUDE.md`: "Type-based SL/TP via STRATEGY_TYPE +
+  SL_TP_BY_TYPE dicts. SL floor $0.50→$50. Trailing removed from all 5m
+  strategies (TRAILING_SKIP_IDS → TRAILING_KEEP_IDS)." Code comment only
+  covers the SL/TP-multiplier part; the "$0.50→$50" floor correction and the
+  trailing-stop removal were not visible in the code comment alone — found
+  only via CLAUDE.md. Not yet reconciled against any previously documented
   incident.
-* **Fix 3** — two parts: (a) direct position sizing from `MAX_NOTIONAL` per
-  strategy, replacing an earlier risk_amt/stop-distance formula (removed
-  entirely); (b) **the SL-floor flat-$/relative-% bug** described above — a
+* **Fix 2** — `CLAUDE.md`: "Maker limit-order entry for **52 strategies**
+  (_MAKER_NEW_IDS). S5 stays taker. S30/S40 unchanged (existing maker)."
+  **Code shows `_MAKER_NEW_IDS = {7, 9}`** — 2 strategies, not 52, and there
+  is no S30/S40 (the dashboard only has 10 strategies, IDs 1–10). **This is a
+  real, unresolved discrepancy** — CLAUDE.md's Fix 2 description appears to
+  describe either a much larger/different system than what currently exists,
+  or CLAUDE.md is significantly stale on this entry. Not resolved in this
+  session; flagged for direct follow-up rather than guessed at.
+* **Fix 3** — both sources agree: (a) direct position sizing from
+  `MAX_NOTIONAL` per strategy, replacing an earlier risk_amt/stop-distance
+  formula (removed entirely); (b) **the SL-floor flat-$/relative-% bug** — a
   flat $50 stop-loss floor was ~0.08% of BTC's price but ~77% of SOL's,
   producing a stop-loss 77% below entry on a live S3 SOL position. Fixed
-  2026-06-24 by switching to `SL_FLOOR_PCT = 0.0008` (0.08%, calibrated to
-  reproduce the original $50 floor at BTC's price scale). **This is likely
-  the same incident as "S3 stop-loss floor unit scaling bug" already in the
-  prior incident list** — same strategy (S3), same symptom class (unit
-  scaling) — treat as confirmed-matched rather than a new finding, pending a
-  direct date/detail cross-check.
-* **Fix 4** — macro regime filter: blocks SELL signals when 1H EMA9 > EMA21
-  (i.e. don't sell into an uptrend at the 1-hour macro level), for all
-  strategies not in a small excluded set. Not yet reconciled against any
-  previously documented incident — appears to be a new finding from this
-  session, not previously logged.
-* **Fix 5** — two-part history, both parts a "flat-$ vs relative-%" bug
-  (see pattern note above): (a) original correction — ATR entry-gate
-  threshold changed from a flat $150 (unreachable for ETH/SOL given their
-  price scale) to `ATR_MIN_PCT = 0.0024` (0.24% of price, calibrated from the
-  original $150-at-BTC's-price ratio). **This is very likely the same
-  incident as the already-documented "ATR entry filter unit mismatch, fixed
-  with ATR_MIN_PCT=0.0024" — confirmed by the identical constant value.**
-  (b) **Separate, later revision** (June 20 2026): discovered the gate was
-  measuring 5-minute ATR for strategies whose actual decision horizon is
-  1-hour — a measurement-timeframe mismatch, not a threshold-value mismatch,
-  confirmed via backtest to cause a 66x swing in how often the gate opens,
-  larger than any effect from the threshold number itself. Six strategies
-  (`ATR_1H_GATED_IDS`) now gate on 1H ATR computed from the last 14 *closed*
-  hourly candles (explicitly drops the still-forming current-hour candle,
-  since Kraken's API returns it and including it would bias the reading low
-  early in each hour). SL/TP sizing itself is unchanged (still uses 5m ATR) —
-  only the entry gate's measurement changed. **This revision is not yet
-  reflected in the prior incident list and should be added as a follow-on
-  to the original Fix 5/Incident 10, since it's a refinement of the same gate,
-  not a brand-new bug.**
-* **Fix 6** — enhanced entry logging. Observability only, not a behavioral
-  fix.
-* **Fix 7** — ML strategies get a time-stop: positions auto-close after 6
-  candles (30 minutes) regardless of other exit conditions
-  (`ML_STRATEGY_IDS`, `TIME_STOP_CANDLES`). **This is very likely connected
-  to the previously-found migration comment** ("Ensure existing strategy
-  states have 'id' so `_open_position_maker` can pass correct strategy_id —
-  avoids ML time-stop silently breaking," found earlier in `STRATEGY_DEFS`'s
-  state-loading code) — i.e. Fix 7 introduced the time-stop, and a *later*,
-  separate fix (the `STRATEGY_DEFS` migration) addressed a way this time-stop
-  could silently fail to apply. Two related but distinct fixes, not one.
-* **Fix 9** — funding cost direction correctness: capture the funding rate
-  at entry (not just at exit) so the paid/received calculation uses the
-  correct historical rate and the correct sign (long pays when rate is
-  positive, short receives) — also includes a fallback to current rate for
-  positions opened before this fix existed. Not yet reconciled against any
-  previously documented incident — appears to be the same fix referenced
-  multiple times in Section 6's trade-record schema, not previously logged
-  as a standalone "incident."
-* **Fix 8** — not found by this grep pass; either it doesn't exist as a
-  numbered comment, was removed, or uses different phrasing. Not yet located.
+  2026-06-24 via `SL_FLOOR_PCT = 0.0008`. **Likely the same incident as "S3
+  stop-loss floor unit scaling bug" already in the prior incident list** —
+  pending direct date/detail cross-check.
+* **Fix 4** — both sources agree: macro regime filter, blocks SELL when 1H
+  EMA9 > EMA21, BUY always passes. Not yet reconciled against any previously
+  documented incident — appears to be a new finding from this session.
+* **Fix 5** — **sources disagree, and CLAUDE.md appears stale here.**
+  `CLAUDE.md`'s table says, present tense: "ATR entry filter: skip signal
+  when ATR < $150 for non-excluded strategies" — i.e. CLAUDE.md describes
+  Fix 5 as still being the original flat-$150 version. **The actual code has
+  moved past this twice**: first corrected to `ATR_MIN_PCT = 0.0024` (0.24%
+  of price, replacing the unreachable-for-ETH/SOL flat $150 — this is
+  likely the same incident as the already-documented "ATR entry filter unit
+  mismatch, fixed with ATR_MIN_PCT=0.0024"), then revised again on June 20
+  2026 to fix a *measurement-timeframe* mismatch (gating on 5-minute ATR for
+  strategies whose real decision horizon is 1-hour, confirmed via backtest
+  to cause a 66x swing in gate-open frequency — larger than any effect from
+  the threshold value itself). Six strategies (`ATR_1H_GATED_IDS`) now gate
+  on 1H ATR from the last 14 *closed* hourly candles. **Neither of these two
+  later corrections is reflected in CLAUDE.md's Fix 5 entry** — CLAUDE.md
+  should be updated to match the code, not the other way around.
+* **Fix 6** — `CLAUDE.md` is more detailed than the code comment alone:
+  "atr_at_entry, sl/tp_multiplier, maker_entry, regime, ema9/21_1h_at_entry,
+  funding_rate_at_entry stored on every trade open." This is a meaningfully
+  richer set of entry-time fields than Section 6 of this document currently
+  lists as confirmed — **Section 6 should be revisited**, since several of
+  these (ema9/21_1h_at_entry, regime) overlap directly with the Trade Journal
+  Phase 1b fields the research-platform roadmap assumed were missing. They
+  may already partially exist on the open-position side and simply weren't
+  surfaced by the close-trade code excerpt reviewed earlier — worth a direct
+  check of the open-position dict's full field list before finalizing the
+  Trade Journal schema work.
+* **Fix 7** — both sources agree: ML strategies get a time-stop, auto-close
+  after 6 candles (30 min). Likely connected to the previously-found
+  `STRATEGY_DEFS` migration comment about `_open_position_maker` needing
+  `strategy_id` to avoid "ML time-stop silently breaking" — i.e. two related
+  but distinct fixes (Fix 7 introduced the time-stop; a later fix addressed
+  a way it could silently fail to apply).
+* **Fix 8 — RESOLVED.** `CLAUDE.md`: "Maker fill check
+  (_check_and_fill_maker_order) runs before SL/TP check each tick for all
+  _MAKER_NEW_IDS." **This exact behavior is what this document previously
+  attributed to "Fix 2(a)," based on a `# Fix 2` comment found in code at
+  `strategy_lab.py` ~line 2969.** There is a direct numbering conflict
+  between CLAUDE.md (calls it Fix 8) and the in-code comment (calls it Fix
+  2). Both describe the identical mechanism. **Recorded as a real
+  discrepancy, not resolved by picking one** — possibly the code comment was
+  written before CLAUDE.md was renumbered, or vice versa. Worth a direct
+  git-blame/diff check to establish which numbering is more current.
+* **Fix 9** — both sources agree: funding cost direction correctness
+  (capture rate at entry, correct sign for long/short, fallback for older
+  positions, `funding_received_usd` field added). `CLAUDE.md` confirms one
+  detail the code comment alone didn't make explicit: "removed abs()" — i.e.
+  the bug was specifically that an `abs()` call was masking the sign error.
+* **Fix 10 — newly found, not in the original code-comment grep (this fix
+  lives only in CLAUDE.md, not as an in-code `# Fix 10` comment).** "New
+  SL/TP label distribution confirmed: BUY 25% / SELL 25% / HOLD 50%. Models
+  NOT retrained." Full detail in CLAUDE.md's dedicated "Fix 10 — DO NOT
+  RETRAIN UNTIL APPROVED" section: the original ML training labels were
+  severely imbalanced (BUY 6% / SELL 6.6% / HOLD 87.4%) due to a "first
+  event wins ±0.5%" labeling rule that was spike-biased, causing the model
+  to effectively learn to predict HOLD. New labels (25/25/50) are confirmed
+  better-balanced but **models have not been retrained on them yet** — this
+  matches and elaborates on the "Phase 0 ML validation... no-go on current
+  label/feature scheme" finding already in prior documentation. Retraining
+  is explicitly gated on 30 days of clean data following the June 14 fixes,
+  targeted for **mid-July 2026**. The weekly ML retrain cron
+  (`retrain.py`, Sundays 01:00 UTC) is **currently disabled** in the
+  production crontab specifically because it would otherwise retrain on
+  these now-known-bad labels.
 
-**Previously documented incidents (from prior conversation/memory — not
-re-verified line-by-line in this session, listed for completeness):**
+**Previously documented incidents (from prior conversation/memory):**
 1. Duplicate-process PID-lock issue.
 2. S3 stop-loss floor unit scaling bug — **likely = Fix 3(b) above.**
 3. Dashboard badge label bug.
 4. 24-hour cooldown timezone bug (plus a follow-on bug introduced by that
    fix) — note: a "24h cooldown" for S3 (Sentiment Contrarian) is referenced
-   in code near the Fix 2 context above ("S3 Sentiment: 24h cooldown prevents
-   re-entry within the same fear/greed event") — likely the same feature this
-   incident refers to, not yet cross-checked in full.
+   in code ("S3 Sentiment: 24h cooldown prevents re-entry within the same
+   fear/greed event") — likely the same feature this incident refers to, not
+   yet cross-checked in full.
 5. S6 stale label bug.
 6. Incident 8 — 4-day silent save freeze (`.lastrowid` AttributeError in
-   `state_db.py`).
+   `state_db.py`). **Note:** this is an unrelated "Incident 8" from the prior
+   incident-numbering scheme, not the same as CLAUDE.md's "Fix 8" above —
+   two independent numbering systems exist in this project's history; don't
+   conflate "Incident N" with "Fix N."
 7. Incident 9 — phantom $8,430 Grid P&L from 10 mismatched positions.
 8. Incident 10 — ATR entry filter unit mismatch, `ATR_MIN_PCT=0.0024` —
-   **likely = Fix 5(a) above**, confirmed by identical constant.
+   **likely = Fix 5 (first correction) above**, confirmed by identical
+   constant.
 9. Incident 11 — zero-trades investigation, confirmed working-as-designed,
    not a bug; PI_ETHUSD zero-ATR confirmed as real Kraken behavior.
 
+**Standing instruction found in CLAUDE.md, relevant to all future work on
+this project, not just this document:** *"Next task — do not change code
+until mid-July 2026. Let all 58 strategies run undisturbed for 30 days
+collecting clean trade data. Next code session: Fix 10 retraining (P2a) +
+locked holdout partition (Prompt 2.5). Full v2 plan: see docs/roadmap.md
+(v6.0 — authoritative source for all roadmap detail)."* This means even
+low-risk fixes identified in this document (e.g. the Grid Trading
+description text in Section 7a) should likely wait until after mid-July
+2026, to avoid disturbing the clean-data collection window this instruction
+is protecting. **`docs/roadmap.md` (v6.0) is named as the authoritative
+roadmap source and has not yet been read in this session** — it likely
+supersedes or significantly extends the research-platform roadmap discussion
+captured separately in this project's `architecture/` decision documents.
+
 **New, not-yet-cleaned-up item found during this session:** a comment marked
 `# TEMP DIAGNOSTIC (approved 2026-06-19): log HOLD reasons for S1/S3/S4/S6/
-S7/S9 ... Remove once confirmed` is still present in the code (near the Fix 4
-context). Worth checking whether the investigation it refers to ("5th+ bots
-not executing") was concluded and this diagnostic logging can now actually be
-removed as originally intended.
+S7/S9 ... Remove once confirmed` is still present in the code. Worth checking
+whether the investigation it refers to ("5th+ bots not executing") was
+concluded — though per the standing instruction above, removal should
+probably also wait until after mid-July 2026 if it counts as a code change.
 
 **Known data-integrity caveat (previously documented, unchanged):** 3 of 138
 commits in the repo have commit messages that do not match their diffs.
@@ -521,12 +574,24 @@ Large commits should be reviewed by diff, not by message, when reconstructing
 history.
 
 **Remaining to document:**
+* [ ] Resolve the Fix 2 discrepancy ("52 strategies" / S30/S40 in CLAUDE.md
+  vs. `_MAKER_NEW_IDS = {7, 9}` in actual code) — likely CLAUDE.md describes
+  a stale/different version; confirm via git history rather than assuming.
+* [ ] Resolve the Fix 2/Fix 8 numbering conflict between CLAUDE.md and the
+  in-code comment for the same maker-fill-check mechanism.
+* [ ] Update CLAUDE.md's Fix 5 entry to reflect the two later corrections
+  found in actual code (it currently describes a stale flat-$150 version).
+* [ ] Revisit Section 6 (Data Layer) against CLAUDE.md's fuller Fix 6 field
+  list (atr_at_entry, ema9/21_1h_at_entry, regime, etc.) — these may already
+  exist on the open-position side and weren't fully captured when Section 6
+  was written from the close-trade code path alone.
+* [ ] Read `docs/roadmap.md` (v6.0) — named as the authoritative roadmap
+  source; not yet read in this session.
 * [ ] Direct date/diff cross-check to fully confirm the "likely = " matches
-  above (Fix 3↔Incident "S3 stop-loss," Fix 5(a)↔Incident 10) rather than
-  treating textual/constant similarity as full proof.
-* [ ] Locate "Fix 8" or confirm it doesn't exist under that numbering.
+  noted throughout, rather than treating textual/constant similarity as full
+  proof.
 * [ ] Resolve the TEMP DIAGNOSTIC comment — remove if the investigation is
-  concluded.
+  concluded (subject to the mid-July code-freeze instruction above).
 * [ ] Reconcile incident #4 (24-hour cooldown timezone bug) against the S3
   fear/greed 24h cooldown feature found in this session.
 
@@ -702,15 +767,39 @@ here rather than silently smoothed over:
 * [x] **The same "flat-$ vs relative-%" bug occurred independently at least
   twice** (SL floor, ATR entry gate) — a real pattern worth a proactive sweep
   rather than two isolated incidents. See Section 7.
-* [x] **`deploy/cryptobot*.service` and `deploy/setup.sh` describe a
+* [x] **`deploy/cryptobot*.service` and `deploy/setup.sh` described a
   different architecture than what's actually deployed** (different app
   directory, system user, and repo name) — confirmed via git history as
-  added once on 2026-06-10 and never touched again. Strong candidate for
-  removal. See Section 8.
+  added once on 2026-06-10 and never touched again. **RESOLVED 2026-06-27:
+  removed in this session** (along with the two paired systemd timer units,
+  `billing-cron.timer`/`check-payments.timer`, which `Require=` the deleted
+  `.service` files). Confirmed via direct crontab inspection on Hetzner that
+  the real billing/payment/backup/data-collection scheduling runs via cron,
+  not systemd timers — nothing operational was affected by this removal. See
+  Section 8.
 * [x] **`c13_check.py`'s own framing ("minimum days before capital
   discussion") may not exactly match Decision #005's framing ("90-day
   evaluation milestone")** — worth resolving explicitly which governs the
   eventual revisit decision. See Section 8.
+* [x] **`CLAUDE.md` exists as a second, independent fix-numbering system**
+  (found at `/home/deploy/FlinkTrade/CLAUDE.md`), separate from the in-code
+  `# Fix N` comments in `app/strategy_lab.py` — the two sources disagree on
+  several points (Fix 2's scope, Fix 5's current state, and a Fix 2/Fix 8
+  numbering conflict for the same mechanism). CLAUDE.md also revealed Fix 10
+  (ML label rebalancing, models not yet retrained) which has no in-code
+  comment at all. See Section 7 for full reconciliation.
+* [x] **CLAUDE.md contains a standing instruction not to change strategy
+  code until mid-July 2026**, to preserve a clean 30-day data-collection
+  window following the June 14 fixes, ahead of a planned ML retraining
+  decision. This affects the timing of any future fix to issues found in
+  this document (e.g. Grid Trading's stale description text) — they should
+  likely wait until after that date. See Section 7.
+* [x] **`docs/roadmap.md` (v6.0) is named in CLAUDE.md as "the authoritative
+  source for all roadmap detail"** — not yet read in this session. Likely
+  contains a more complete and current version of planning information this
+  document and the separate `architecture/` decision docs have been
+  reconstructing piecemeal. Reading it directly should be an early step in
+  any future continuation of this documentation effort.
 * [ ] (Add further items here as remaining `[ ]` checklist items throughout
   this document get resolved in future sessions.)
 
