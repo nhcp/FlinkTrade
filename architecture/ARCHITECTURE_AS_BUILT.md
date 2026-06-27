@@ -402,6 +402,67 @@ research platform roadmap):**
 
 ## 7. Known Bugs Fixed
 
+> **SUPERSEDED 2026-06-27 (later same evening) — `docs/roadmap.md` (v8.8,
+> last updated 2026-06-20) has now been read directly on Hetzner and is
+> confirmed to be exactly what CLAUDE.md described it as: "the authoritative
+> source for all roadmap detail." It is far more current and far more
+> detailed than this section, CLAUDE.md, or the in-code `# Fix N` comments.
+> Several corrections to what's written below:**
+>
+> 1. **The "Fix N" numbering conflict described below is not a
+>    documentation-drift problem to resolve — it's two genuinely different
+>    numbering schemes from two different points in time.** The roadmap's
+>    own "Strategy improvements applied June 15 2026" table (Fix 0–10) is a
+>    *per-strategy* fix list (e.g. roadmap-Fix-1 = S9 changes, roadmap-Fix-9
+>    = S6's Stat-Arb→RSI replacement) — entirely different from the
+>    *cross-cutting mechanism* fixes numbered in `app/strategy_lab.py`'s
+>    `# Fix N` comments (SL/TP multipliers, maker handling, ATR gates,
+>    etc.). CLAUDE.md is the stale snapshot here, not a competing
+>    authority — defer to the roadmap, don't try to reconcile CLAUDE.md
+>    against the code further.
+> 2. **Grid Trading's code is correct and intentional, not a leftover bug
+>    sitting next to stale text.** Roadmap Part 2 confirms: "Changed June 15
+>    2026: $25/level → $100/level, 20 levels → 10, ±0.5% → ±1.0%." The
+>    `GRID_LEVELS=10`/`GRID_STEP=0.010`/`GRID_SIZE=100.0` constants found in
+>    code in this session **are** that June 15 fix, already correctly
+>    deployed. Only the dashboard `"desc"` string (Section 7a) was never
+>    updated to match — the fix itself, the conclusion to update that one
+>    line, is unchanged, but the framing "code vs. description mismatch"
+>    undersold how deliberate and already-resolved the underlying change
+>    was.
+> 3. **Several items below marked "not yet reconciled" or "new finding from
+>    this session" are already fully resolved, dated, and documented in the
+>    roadmap** — notably: System #1's full origin trace (commit `7dfd921`
+>    day-one scaffold, live-execution layer added ~17h later in `36f937e`,
+>    closed as Incident 11, v8.3), the full ATR-gate timeframe investigation
+>    (far more detailed than this document's reconstruction — includes a
+>    *rejected* first threshold attempt before the deployed one), and the
+>    3-of-138 commit-message-mismatch audit (closed, v8.3). These should be
+>    read as independent confirmation that this session's findings were
+>    real, not as new discoveries — credit and cross-reference the roadmap's
+>    dated entries rather than this document's reconstruction of them.
+> 4. **The "no code changes" instruction is more nuanced than CLAUDE.md's
+>    framing suggested.** The roadmap's actual Phase 1 rule: *"No new
+>    strategies, no code changes except critical bug fixes... 30 trades =
+>    blowup check ONLY... 100 trades = real evaluation."* This is not a flat
+>    freeze until a fixed calendar date — it's "no changes except critical
+>    bug fixes," for the 8-12 week Phase 1 window, with defined evaluation
+>    checkpoints. Whether the Grid Trading text fix counts as "critical" is
+>    a judgment call, not a clear yes — likely no, given it's cosmetic and
+>    doesn't affect the strategy's actual trading behavior, but this is
+>    different from "definitely wait until mid-July" as previously recorded.
+> 5. **C-13 does not appear anywwhere in this roadmap** (last updated
+>    June 20, predating C-13's June 26 deployment) — its governing
+>    documentation likely lives elsewhere, not yet found. The `c13_check.py`
+>    vs. Decision #005 framing question (Section 8) remains genuinely
+>    unresolved by this roadmap and needs a direct decision, not a document
+>    lookup.
+>
+> The detailed Fix-by-Fix reconciliation below is preserved as-written for
+> historical record of this session's reasoning process, but should not be
+> treated as more authoritative than `docs/roadmap.md` Part 3 and Part 6
+> going forward — read the roadmap directly for anything not covered here.
+
 **Verified 2026-06-27** against numbered `# Fix N` comments found directly in
 `app/strategy_lab.py`, and cross-checked against `CLAUDE.md` (found at
 `/home/deploy/FlinkTrade/CLAUDE.md` on the production server), which contains
@@ -427,10 +488,32 @@ position before being caught (2026-06-24). **CLAUDE.md's Fix 1 entry adds a
 third, earlier instance of a similar-shaped problem**: "SL floor $0.50→$50,"
 a 100x correction — likely a magnitude/typo bug rather than a units-mismatch
 bug, but in the same general family of "the floor value was wrong for the
-price scale being traded." Given this shape of bug has now surfaced three
-times, **a deliberate proactive sweep for any remaining flat-value
-thresholds elsewhere in the codebase is a real candidate for the next round
-of code auditing**, not just a closed two-incident pattern.
+price scale being traded." The project's own `docs/roadmap.md` (Part 10, Key
+Principles) independently states this exact rule: *"Any dollar-denominated
+threshold used across multiple assets at different price scales must be
+relative (% of price), never flat."*
+
+**Proactive sweep completed 2026-06-27.** Checked the two other flat-dollar
+constants found in `app/strategy_lab.py`: `DRAWDOWN_PROTECTION_THRESHOLD =
+200.0` and `HARD_STOP_AMOUNT = 40.0`. **Neither violates the principle
+above — both compare against dollar P&L on equal $1,000-per-strategy paper
+balances, not against price**, so they don't have the multi-asset
+price-scale failure mode that affected the SL floor and ATR gate (which
+compared against *price levels*, where BTC/ETH/SOL differ by orders of
+magnitude). `DRAWDOWN_PROTECTION_THRESHOLD` is the dashboard's editable
+global "Drawdown limit ($)" setting — confirmed via `state['global_
+drawdown_threshold']`, consistently 20% of the equal $1,000 starting balance
+across all strategies. `HARD_STOP_AMOUNT` similarly compares against
+`unrealised` dollar P&L per position, not price. **Minor, lower-severity
+note, not a bug:** the comment "$20 intended max (2% risk) × 2 = $40" implies
+this was derived as a percentage, then frozen as a flat number — if any
+strategy's `MAX_NOTIONAL` differs meaningfully from others, this flat $40
+represents a different *actual* risk percentage per strategy than the
+comment's "2%" framing suggests uniformly. Worth a note for awareness, not a
+fix — it's a much milder version of the same shape of issue, not a live bug
+with the SOL-stop-loss-77%-away severity. **No third flat-$/relative-%
+defect found by this sweep** — the pattern search is closed for now, with a
+clean result.
 
 **Numbered fixes, reconciled against both `app/strategy_lab.py` comments and
 `CLAUDE.md`'s fix table:**
