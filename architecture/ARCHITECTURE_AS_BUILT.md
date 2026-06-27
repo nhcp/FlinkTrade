@@ -703,36 +703,29 @@ history.
 
 ---
 
-## 7a. Separately Identified Defect (not from the "Fix N" list)
+## 7a. Grid Trading Description Text (RESOLVED 2026-06-27)
 
-**Grid Trading dashboard description does not match its actual
-implementation.** Found at `app/strategy_lab.py:213`:
+**Was: a stale dashboard description not matching the actual implementation.**
+Found at `app/strategy_lab.py:213`, original text: `"20 grid levels ±0.5%.
+$25/position."` Actual constants (lines 46-49): `GRID_LEVELS = 10`,
+`GRID_STEP = 0.010` (1.0%), `GRID_SIZE = 100.0` ($100/position) — none of
+which matched the description. As established via `docs/roadmap.md` Part 2,
+these constants are the already-correctly-deployed June 15 2026 fix; only
+the description string was never updated to match. The description also
+omitted two real mechanisms found while reading the grid tick logic: a
+4-hour-ADX trend-regime pause (new grid entries pause when 4H ADX > 25 —
+existing positions continue) and a 24-hour grid reset (closes all open grid
+positions and re-centers).
 
-```python
-{"id": 2, "name": "Grid Trading", "desc": "20 grid levels ±0.5%. $25/position.", ...}
-```
-
-Actual constants (lines 46-49):
-```python
-GRID_LEVELS  = 10     # not 20
-GRID_STEP    = 0.010  # 1.0%, not 0.5%
-GRID_SIZE    = 100.0  # $100/position, not $25
-```
-
-`GRID_LEVELS = 10` produces 10 levels above and 10 below center (20 total
-price levels) — possibly the source of "20" in the stale text, but the text
-reads as 20 *per side*, which is incorrect either way; the step and position
-size are both wrong outright. The description also omits two real mechanisms
-discovered while reading the grid tick logic: a 4-hour-ADX trend-regime pause
-(new grid entries pause when 4H ADX > 25, i.e. when BTC is trending rather
-than ranging — existing positions continue) and a 24-hour grid reset
-(closes all open grid positions and re-centers if the grid hasn't reset in
-24 hours).
-
-**This is a simple, low-risk text fix** — update the `"desc"` string at line
-213 to match reality, e.g.: `"10 levels each side, ±1% steps, $100/position. Pauses on 4H trend (ADX>25). Resets every 24h."`
-Not done as part of this documentation pass (out of scope per Section 10 —
-no fixes during the as-built documentation, only recording).
+**Fixed.** Treated as safe to apply despite the Phase 1 data-collection
+window, since it's a pure display string with no effect on
+`strategy_lab.py`'s tick loop, signal evaluation, or trading behavior —
+distinct in kind from a strategy-logic change. New text: `"10 levels each
+side, ±1% steps, $100/position. Pauses on 4H trend (ADX>25). Resets every
+24h."` Applied directly on Hetzner first (exact-text-match Python script,
+syntax-checked, both `flinktrade-bot.service` and `flinktrade.service`
+restarted cleanly with no errors), then synced to the local repo using the
+identical method and pushed — commit `58c72a6`.
 
 ---
 
