@@ -74,7 +74,7 @@ TRAILING_KEEP_IDS     = {1, 8, 10}    # 1H signal strategies (EMA Trend, Pure Tr
 STRATEGY_TYPE = {
     1:  'trend_htf',   # EMA Trend 1H
     2:  'grid',        # Grid Trading
-    3:  'mean_rev',    # Sentiment Contrarian
+    3:  'sentiment',   # Sentiment Contrarian — wider SL for 48h hold
     4:  'trend',       # SuperTrend EMA
     5:  'dca',         # DCA Bot
     6:  'mean_rev_1h', # BTC RSI Mean Reversion
@@ -97,6 +97,7 @@ SL_TP_BY_TYPE = {
     'dca':          (2.0, 4.0),
     'stat_arb':     (2.0, 4.0),
     'mean_rev_1h':  (1.5, 3.0),   # S6: 1H RSI mean rev — wider SL/TP than 5m mean_rev
+    'sentiment':    (3.0, 6.0),   # S3: Sentiment Contrarian — 48h hold needs wide SL to survive noise; TP overridden to fixed 5% anyway
 }
 
 # Time stop disabled for S7/S9 — they are 1H plays post-retrain
