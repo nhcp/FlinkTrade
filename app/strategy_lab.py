@@ -53,7 +53,7 @@ GRID_SIZE    = 100.0
 DCA_INTERVAL_HOURS = 4
 DCA_FIXED_AMOUNT   = 500.0
 DCA_EXIT_PROFIT    = 0.02
-DCA_EXIT_LOSS      = 0.03
+DCA_EXIT_LOSS      = 0.015  # fixed: was 0.03 (3%), documented intent is -1.5% (confirmed via git log commit 8f14540)
 
 # Stat Arb constants (Strategy 20)
 STAT_ARB_LOOKBACK = 20
