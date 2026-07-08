@@ -1204,6 +1204,13 @@ def _run_dca_tick(s_state: dict, symbol: str, current_price: float):
             print(f'[DCA] Entry skipped — unrealised ${_unrealised:.2f} exceeds $150 safety limit')
             should_buy = False
 
+    # EMA200 trend filter (DCA Bot v2 gate): skip new buys when BTC is below 1H EMA200
+    if should_buy:
+        ema200_btc = _regime_cache.get('ema200_1h', {}).get('PI_XBTUSD')
+        if ema200_btc is not None and current_price < ema200_btc:
+            print(f'[DCA] Entry skipped — BTC ${current_price:,.2f} below 1H EMA200 ${ema200_btc:,.2f} (downtrend filter)')
+            should_buy = False
+
     if should_buy:
         # ── Daily RSI buy-size modifier ──────────────────────────────────────
         buy_mult   = 1.0
@@ -2549,6 +2556,7 @@ def _update_market_regime():
         bb_upper_map = dict(_regime_cache.get('bb_upper_1h',       {}))
         bb_lower_map = dict(_regime_cache.get('bb_lower_1h',       {}))
         st_dir_map   = dict(_regime_cache.get('supertrend_dir_1h', {}))
+        ema200_1h_map = dict(_regime_cache.get('ema200_1h',         {}))
 
         for sym in _REGIME_COINS:
             # 4H data: ADX + EMA9/21 + RSI
@@ -2599,6 +2607,9 @@ def _update_market_regime():
                     if not pd.isna(rv1): rsi_1h_map[sym] = round(rv1, 2)
                     price_1h_map[sym] = round(float(df1h['close'].iloc[-1]), 4)
                     if sym == 'PI_XBTUSD':
+                        e200 = ta.ema(df1h['close'], length=200)
+                        v200 = float(e200.iloc[-1])
+                        if not pd.isna(v200): ema200_1h_map[sym] = round(v200, 4)
                         bb = ta.bbands(df1h['close'], length=20, std=2)
                         bbu_col = next((c for c in bb.columns if 'BBU_' in c), None)
                         bbl_col = next((c for c in bb.columns if 'BBL_' in c), None)
@@ -2641,6 +2652,7 @@ def _update_market_regime():
             'bb_lower_1h':       bb_lower_map,
             'price_1h':          price_1h_map,
             'supertrend_dir_1h': st_dir_map,
+            'ema200_1h':         ema200_1h_map,
         }
     except Exception as e:
         print(f'[StratLab] Regime update error: {e}')
