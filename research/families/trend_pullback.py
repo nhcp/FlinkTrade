@@ -63,6 +63,8 @@ def positions(df: pd.DataFrame, **params) -> pd.Series:
     ema    = df["close"].ewm(span=ema_period, adjust=False).mean()
     rsi    = _rsi(df["close"])
     atr    = _atr(df).values
+    ema_v  = ema.values
+    rsi_v  = rsi.values
     closes = df["close"].values
     n      = len(df)
     pos    = [0] * n
@@ -83,8 +85,8 @@ def positions(df: pd.DataFrame, **params) -> pd.Series:
                 pos[i] = side
                 continue
 
-        r    = rsi.iloc[i]
-        e    = ema.iloc[i]
+        r    = float(rsi_v[i])
+        e    = float(ema_v[i])
         atrv = float(atr[i])
 
         if pd.isna(r) or pd.isna(e) or pd.isna(atrv) or atrv <= 0.0:
