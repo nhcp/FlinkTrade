@@ -5,8 +5,8 @@ Usage:
     python research/sweep.py <family_name>
 
 Pre-registration rule:
-    Both the family manifest (research/families/<name>.json) and the strategy
-    file (research/strategies/<strategy>.py) must be committed to git before any
+    Both the gate manifest (research/gates/sweep/<name>.json) and the family
+    module (research/families/<strategy>.py) must be committed to git before any
     run.  The engine exits with an error if either file is untracked or has
     uncommitted changes, matching the same rule enforced by harness.py.
 
@@ -42,9 +42,10 @@ Dual cost columns:
                              flagged as optimistic-bound in output)
 
 Strategy interface for walk-forward mode:
-    The strategy file must expose:
+    Family modules (research/families/<name>.py) must expose:
         positions(df: pd.DataFrame, **params) -> pd.Series
-    where params is a dict of one parameter combo from the family's param_grid.
+        PARAM_GRID: dict  (source of truth; embedded in the gate JSON by generate_gates.py)
+    where params is a dict of one parameter combo from the gate's param_grid.
     This is a superset of the standard positions(df) interface used by harness.py.
 """
 
@@ -73,11 +74,11 @@ from harness import (  # noqa: E402
     evaluate_gate,
     KILL_LOG,
     REPO_ROOT,
-    STRATEGIES_DIR,
 )
 
-RESEARCH_DIR  = Path(__file__).resolve().parent
-FAMILIES_DIR  = RESEARCH_DIR / "families"
+RESEARCH_DIR    = Path(__file__).resolve().parent
+FAMILIES_DIR    = RESEARCH_DIR / "families"
+GATES_SWEEP_DIR = RESEARCH_DIR / "gates" / "sweep"
 
 TAKER_COST = 0.00145
 MAKER_COST  = 0.0006
@@ -418,9 +419,9 @@ def sweep_symbol(
 
 def _load_family(family_name: str) -> tuple:
     """Return (family_dict, family_path). Exits on missing file."""
-    family_path = FAMILIES_DIR / f"{family_name}.json"
+    family_path = GATES_SWEEP_DIR / f"{family_name}.json"
     if not family_path.exists():
-        print(f"family manifest not found: {family_path}", file=sys.stderr)
+        print(f"sweep gate not found: {family_path}", file=sys.stderr)
         sys.exit(1)
     with open(family_path) as fh:
         return json.load(fh), family_path
@@ -428,10 +429,10 @@ def _load_family(family_name: str) -> tuple:
 
 def _load_strategy_wf(strategy_name: str) -> tuple:
     """
-    Import walk-forward strategy module and return (mod, strategy_path).
-    The module must expose positions(df, **params).
+    Import walk-forward family module and return (mod, strategy_path).
+    Family modules live in research/families/ and must expose positions(df, **params).
     """
-    strategy_path = STRATEGIES_DIR / f"{strategy_name}.py"
+    strategy_path = FAMILIES_DIR / f"{strategy_name}.py"
     if not strategy_path.exists():
         print(f"strategy file not found: {strategy_path}", file=sys.stderr)
         sys.exit(1)
