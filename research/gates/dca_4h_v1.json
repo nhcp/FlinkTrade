@@ -1,0 +1,20 @@
+{
+  "strategy": "dca_4h",
+  "mode": "lots",
+  "lot_notional": 500.0,
+  "entry_cadence_bars": 4,
+  "entry_cadence_resets_after_exit": true,
+  "symbols": ["BTCUSDT"],
+  "timeframe": "1h",
+  "data_range": "full_history",
+  "cost_per_side": 0.00145,
+  "pass_mode": "any_symbol",
+  "_cost_note": "Kraken Futures taker 0.075% + slippage 0.05% + half-spread 0.01% = 0.145% per side",
+  "conditions": [
+    {"metric": "total_return_h1",      "operator": ">",  "threshold": 0},
+    {"metric": "total_return_h2",      "operator": ">",  "threshold": 0},
+    {"metric": "sharpe_minus_buyhold", "operator": ">=", "threshold": 0},
+    {"metric": "win_rate",             "operator": ">=", "threshold": 0.50},
+    {"metric": "num_trades",           "operator": ">=", "threshold": 1000}
+  ]
+}
