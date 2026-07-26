@@ -1,0 +1,15 @@
+{
+  "strategy": "funding_capture",
+  "externally_run": true,
+  "data_source": "Kraken Futures historical funding rates",
+  "symbols": ["PF_XBTUSD", "PF_ETHUSD", "PF_SOLUSD"],
+  "timeframe": "1h",
+  "data_range": "1y",
+  "cost_round_trip": 1.00,
+  "pass_mode": "any_symbol",
+  "conditions": [
+    {"metric": "total_net_carry_pct",  "operator": ">=", "threshold": 3.0},
+    {"metric": "num_positive_trades",  "operator": ">=", "threshold": 2}
+  ],
+  "note": "cost_round_trip 1.00 is a full round-trip (taker). Gate evaluated at taker costs only. See research/reference/phase_b.py for exact rule."
+}
