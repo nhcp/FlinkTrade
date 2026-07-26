@@ -206,3 +206,633 @@ Two standing findings from this session:
 RSI below 30 on 1H data acts as a continuation signal in BTC bear grinds, not a reversal signal. The ADX below 25 filter, intended to select ranging markets where mean reversion is valid, selects exactly the slow low-volatility downtrends where price continues to fall in an orderly way. An oversold RSI reading inside a quiet, persistent downtrend is not a reversal cue; it reflects that the trend is calm and uninterrupted. Every configuration tested — raw signal, SL/TP exits, long-only — confirmed this.
 
 Retail round-trip costs of 0.3 to 1.0 percent are the dominant failure mode across every high-frequency variant tested. The RSI mean reversion strategy required approximately 0.9 percent coverage per trade on Kraken venue costs. The DCA Bot required 0.29 percent (Kraken Futures taker), where a 47.6 percent win rate with a 2.0 percent profit target and 1.5 percent loss stop could not survive it at scale. Edges must be large enough or trades slow enough that costs become irrelevant as a fraction of the expected move; no configuration tested in this session achieved either.
+
+---
+
+## 2026-07-26 | dual_momentum | WF-SWEEP | 746a9860
+
+**Family:** dual_momentum  
+**Strategy:** dual_momentum  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 192 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.32 | 247 | +1.81 | +68.8 | +2.01 | +81.0 | 82 | {'long_period': 72, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.80 | 253 | +1.01 | +22.3 | +1.28 | +31.8 | 88 | {'long_period': 72, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.72 | 244 | +1.22 | +41.2 | +1.36 | +50.2 | 72 | {'long_period': 48, 'short_period': 6, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +2.09 | 310 | -0.53 | -30.1 | -0.25 | -21.9 | 131 | {'long_period': 24, 'short_period': 3, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.74 | 347 | +0.96 | +25.5 | +1.22 | +40.3 | 131 | {'long_period': 72, 'short_period': 6, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.65 | 360 | -1.98 | -51.1 | -1.57 | -44.2 | 154 | {'long_period': 72, 'short_period': 6, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.28 | 259 | +0.68 | +12.1 | +0.91 | +21.5 | 95 | {'long_period': 72, 'short_period': 3, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.83 | 408 | +0.01 | -5.5 | +0.49 | +6.2 | 138 | {'long_period': 48, 'short_period': 3, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.28 | 292 | -0.40 | -12.0 | +0.03 | -3.7 | 106 | {'long_period': 96, 'short_period': 3, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.35 | 460 | -0.72 | -17.3 | -0.06 | -5.3 | 159 | {'long_period': 72, 'short_period': 3, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.35 | 263 | +0.10 | -4.6 | +0.42 | +4.2 | 103 | {'long_period': 48, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.27 | 280 | +0.17 | -1.9 | +0.48 | +6.0 | 91 | {'long_period': 48, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.57 | 253 | -1.78 | -35.5 | -1.43 | -30.2 | 92 | {'long_period': 24, 'short_period': 6, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | -0.05 | 230 | +0.27 | +1.1 | +0.58 | +8.3 | 81 | {'long_period': 24, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.36 | 275 | +0.47 | +1.5 | +0.66 | +10.0 | 94 | {'long_period': 24, 'short_period': 12, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +2.27 | 220 | +1.42 | +44.9 | +1.60 | +53.8 | 70 | {'long_period': 24, 'short_period': 3, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +2.23 | 249 | +1.72 | +84.0 | +1.88 | +99.5 | 95 | {'long_period': 48, 'short_period': 6, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +2.15 | 273 | +0.40 | -4.3 | +0.58 | +4.5 | 104 | {'long_period': 48, 'short_period': 3, 'sl_mult': 3.0, 'tp_mult': 2.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.98 | 287 | +2.21 | +157.1 | +2.36 | +180.4 | 102 | {'long_period': 48, 'short_period': 3, 'sl_mult': 3.0, 'tp_mult': 2.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +2.19 | 246 | -1.76 | -58.0 | -1.54 | -54.2 | 102 | {'long_period': 72, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.45 | 273 | +1.47 | +58.4 | +1.65 | +71.8 | 95 | {'long_period': 72, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +1.49 | 240 | -0.16 | -15.0 | +0.05 | -8.7 | 84 | {'long_period': 24, 'short_period': 3, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.69 | 447 | -1.90 | -37.2 | -1.30 | -28.2 | 156 | {'long_period': 48, 'short_period': 3, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.72 | 472 | -1.56 | -32.7 | -0.78 | -19.9 | 204 | {'long_period': 48, 'short_period': 6, 'sl_mult': 1.5, 'tp_mult': 4.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | -0.12 | 467 | -1.18 | -39.5 | -0.77 | -30.6 | 161 | {'long_period': 24, 'short_period': 3, 'sl_mult': 2.0, 'tp_mult': 2.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.30 | 548 | -3.17 | -68.3 | -2.59 | -61.6 | 227 | {'long_period': 72, 'short_period': 3, 'sl_mult': 2.0, 'tp_mult': 2.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | -0.08 | 323 | -0.25 | -19.5 | +0.03 | -11.1 | 118 | {'long_period': 48, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 2.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.39 | 245 | +0.58 | +8.7 | +0.79 | +16.7 | 84 | {'long_period': 24, 'short_period': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -41.1 | -7.3 | 0.19 | 88.1 | +115.1 | +11.6 | 0.49 | 68.5 | +1792.9 | 0.98 | 77.3 | -0.79 | 1523 | 18.13 |
+| ETHUSDT | -73.4 | -17.2 | 0.15 | 98.2 | +12.8 | +1.7 | 0.41 | 95.6 | +1556.7 | 0.90 | 81.2 | -0.75 | 1696 | 20.19 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | PASS | PASS |
+| `total_return_h2 > 0` | FAIL (-61.057) | FAIL (-94.590) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-0.794) | FAIL (-0.750) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-26 | momentum_breakout | WF-SWEEP | 746a9860
+
+**Family:** momentum_breakout  
+**Strategy:** momentum_breakout  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 240 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.23 | 460 | +0.26 | -3.8 | +0.63 | +9.8 | 155 | {'breakout_period': 20, 'sl_mult': 2.0, 'time_exit_bars': 48, 'tp_mult': 4.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.05 | 317 | +2.33 | +75.1 | +2.61 | +89.2 | 91 | {'breakout_period': 40, 'sl_mult': 2.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.70 | 294 | +1.22 | +38.9 | +1.45 | +52.5 | 110 | {'breakout_period': 40, 'sl_mult': 2.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.62 | 300 | -0.19 | -17.7 | +0.10 | -8.8 | 121 | {'breakout_period': 40, 'sl_mult': 2.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.30 | 401 | -0.43 | -26.8 | -0.11 | -17.5 | 141 | {'breakout_period': 40, 'sl_mult': 1.5, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +0.98 | 405 | -2.09 | -51.2 | -1.66 | -44.4 | 152 | {'breakout_period': 40, 'sl_mult': 3.0, 'time_exit_bars': 48, 'tp_mult': 5.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.56 | 220 | +0.88 | +20.2 | +1.08 | +28.8 | 81 | {'breakout_period': 20, 'sl_mult': 3.0, 'time_exit_bars': 96, 'tp_mult': 4.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.69 | 411 | -0.13 | -8.5 | +0.41 | +4.1 | 152 | {'breakout_period': 15, 'sl_mult': 1.5, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.95 | 223 | -1.59 | -31.8 | -1.22 | -26.3 | 91 | {'breakout_period': 15, 'sl_mult': 3.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +1.12 | 382 | +1.19 | +23.3 | +1.74 | +38.3 | 135 | {'breakout_period': 10, 'sl_mult': 1.5, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.71 | 390 | -0.87 | -26.7 | -0.35 | -15.7 | 165 | {'breakout_period': 10, 'sl_mult': 1.5, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.67 | 488 | -1.03 | -26.2 | -0.34 | -13.0 | 194 | {'breakout_period': 10, 'sl_mult': 1.5, 'time_exit_bars': 96, 'tp_mult': 3.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +1.01 | 233 | -0.96 | -22.8 | -0.65 | -17.4 | 80 | {'breakout_period': 10, 'sl_mult': 3.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.66 | 237 | +0.04 | -3.9 | +0.30 | +1.8 | 68 | {'breakout_period': 10, 'sl_mult': 3.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.41 | 209 | +0.38 | -2.2 | +0.52 | +3.9 | 71 | {'breakout_period': 10, 'sl_mult': 3.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.98 | 282 | +1.76 | +61.5 | +2.02 | +75.7 | 99 | {'breakout_period': 20, 'sl_mult': 2.0, 'time_exit_bars': 96, 'tp_mult': 4.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +2.09 | 356 | -0.26 | -30.8 | -0.00 | -21.5 | 148 | {'breakout_period': 10, 'sl_mult': 1.5, 'time_exit_bars': 96, 'tp_mult': 4.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.72 | 478 | +0.71 | +12.0 | +0.99 | +27.8 | 155 | {'breakout_period': 20, 'sl_mult': 2.0, 'time_exit_bars': 48, 'tp_mult': 5.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +2.10 | 453 | +1.26 | +45.6 | +1.52 | +66.2 | 156 | {'breakout_period': 40, 'sl_mult': 2.0, 'time_exit_bars': 48, 'tp_mult': 3.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.83 | 456 | -2.49 | -64.3 | -2.01 | -57.5 | 203 | {'breakout_period': 40, 'sl_mult': 2.0, 'time_exit_bars': 48, 'tp_mult': 3.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.27 | 346 | +0.89 | +21.4 | +1.09 | +33.1 | 108 | {'breakout_period': 15, 'sl_mult': 3.0, 'time_exit_bars': 48, 'tp_mult': 3.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +1.04 | 355 | -1.14 | -37.8 | -0.78 | -30.1 | 136 | {'breakout_period': 20, 'sl_mult': 3.0, 'time_exit_bars': 48, 'tp_mult': 3.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.85 | 594 | -1.83 | -36.0 | -0.96 | -22.7 | 223 | {'breakout_period': 10, 'sl_mult': 1.5, 'time_exit_bars': 48, 'tp_mult': 3.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.85 | 349 | -0.47 | -14.4 | -0.07 | -6.3 | 107 | {'breakout_period': 20, 'sl_mult': 2.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.23 | 344 | +0.55 | +7.5 | +0.85 | +18.8 | 117 | {'breakout_period': 20, 'sl_mult': 2.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.75 | 226 | -0.24 | -17.2 | -0.02 | -11.1 | 83 | {'breakout_period': 15, 'sl_mult': 3.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.80 | 224 | +0.29 | -3.0 | +0.46 | +3.4 | 76 | {'breakout_period': 10, 'sl_mult': 3.0, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.73 | 479 | -2.45 | -54.8 | -1.94 | -47.6 | 175 | {'breakout_period': 40, 'sl_mult': 1.5, 'time_exit_bars': 96, 'tp_mult': 5.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -74.5 | -17.7 | -0.03 | 94.1 | +11.8 | +1.6 | 0.32 | 82.3 | +1792.9 | 0.98 | 77.3 | -1.01 | 1736 | 20.67 |
+| ETHUSDT | -89.7 | -27.8 | -0.05 | 97.3 | -50.2 | -9.5 | 0.25 | 90.4 | +1556.7 | 0.90 | 81.2 | -0.95 | 1857 | 22.11 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | FAIL (-11.244) | FAIL (-23.199) |
+| `total_return_h2 > 0` | FAIL (-71.237) | FAIL (-86.636) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-1.014) | FAIL (-0.955) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | trend_pullback | WF-SWEEP | df6cfa03
+
+**Family:** trend_pullback  
+**Strategy:** trend_pullback  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 192 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +0.98 | 196 | +2.04 | +35.4 | +2.38 | +42.9 | 63 | {'ema_period': 100, 'rsi_pullback_lo': 42, 'sl_mult': 1.5, 'tp_mult': 4.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.94 | 199 | -1.35 | -16.4 | -0.82 | -10.8 | 76 | {'ema_period': 100, 'rsi_pullback_lo': 42, 'sl_mult': 1.0, 'tp_mult': 4.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +0.74 | 186 | -1.35 | -25.3 | -1.05 | -20.8 | 68 | {'ema_period': 100, 'rsi_pullback_lo': 42, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +0.39 | 202 | +0.79 | +11.2 | +1.11 | +17.4 | 64 | {'ema_period': 50, 'rsi_pullback_lo': 46, 'sl_mult': 3.0, 'tp_mult': 2.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +0.67 | 443 | +0.85 | +17.7 | +1.36 | +36.7 | 176 | {'ema_period': 100, 'rsi_pullback_lo': 50, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.96 | 220 | +1.38 | +12.4 | +2.01 | +19.0 | 67 | {'ema_period': 50, 'rsi_pullback_lo': 46, 'sl_mult': 1.0, 'tp_mult': 2.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +2.64 | 213 | -0.58 | -7.0 | -0.07 | -1.8 | 64 | {'ema_period': 50, 'rsi_pullback_lo': 46, 'sl_mult': 1.0, 'tp_mult': 2.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +2.16 | 210 | -0.67 | -5.6 | +0.09 | +0.1 | 69 | {'ema_period': 50, 'rsi_pullback_lo': 46, 'sl_mult': 1.0, 'tp_mult': 2.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.64 | 191 | -0.09 | -1.6 | +0.61 | +4.7 | 72 | {'ema_period': 50, 'rsi_pullback_lo': 46, 'sl_mult': 3.0, 'tp_mult': 2.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.80 | 30 | +1.26 | +4.5 | +1.55 | +5.6 | 12 | {'ema_period': 50, 'rsi_pullback_lo': 42, 'sl_mult': 1.5, 'tp_mult': 5.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +1.77 | 38 | +0.51 | +1.5 | +0.62 | +1.9 | 4 | {'ema_period': 50, 'rsi_pullback_lo': 42, 'sl_mult': 2.0, 'tp_mult': 5.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +1.50 | 94 | -1.26 | -7.1 | -0.78 | -4.5 | 32 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +1.14 | 92 | -2.33 | -11.6 | -1.94 | -9.8 | 24 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.5, 'tp_mult': 5.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.12 | 82 | -0.71 | -5.1 | -0.33 | -2.7 | 30 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.5, 'tp_mult': 5.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.38 | 493 | +0.76 | +14.2 | +1.30 | +31.9 | 170 | {'ema_period': 50, 'rsi_pullback_lo': 50, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.98 | 398 | +0.52 | +7.0 | +1.10 | +21.2 | 147 | {'ema_period': 50, 'rsi_pullback_lo': 50, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.41 | 414 | -0.77 | -28.4 | -0.44 | -20.5 | 122 | {'ema_period': 50, 'rsi_pullback_lo': 50, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.15 | 65 | -0.62 | -12.4 | -0.49 | -10.4 | 26 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +0.55 | 74 | +1.33 | +22.5 | +1.49 | +25.8 | 32 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.0, 'tp_mult': 5.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.24 | 76 | -1.31 | -15.5 | -1.02 | -12.5 | 40 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.0, 'tp_mult': 4.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.96 | 98 | -0.40 | -4.5 | -0.11 | -1.9 | 32 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.0, 'tp_mult': 2.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.96 | 224 | -1.73 | -22.0 | -1.24 | -16.7 | 77 | {'ema_period': 50, 'rsi_pullback_lo': 46, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.72 | 105 | -1.07 | -7.5 | -0.68 | -5.0 | 32 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 3.0, 'tp_mult': 2.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.52 | 96 | +0.47 | +2.1 | +0.90 | +4.3 | 25 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.81 | 91 | +2.09 | +15.9 | +2.42 | +18.6 | 28 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +1.22 | 78 | +0.20 | +1.0 | +0.43 | +3.1 | 24 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 3.0, 'tp_mult': 3.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +1.82 | 74 | +0.90 | +9.9 | +1.10 | +12.6 | 29 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +1.51 | 79 | -1.95 | -20.4 | -1.72 | -18.4 | 30 | {'ema_period': 100, 'rsi_pullback_lo': 38, 'sl_mult': 3.0, 'tp_mult': 5.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -11.0 | -1.7 | 0.07 | 49.8 | +78.9 | +8.7 | 0.45 | 42.3 | +1792.9 | 0.98 | 77.3 | -0.91 | 821 | 9.77 |
+| ETHUSDT | -42.9 | -7.7 | -0.09 | 60.8 | +14.2 | +1.9 | 0.22 | 48.9 | +1556.7 | 0.90 | 81.2 | -0.99 | 814 | 9.69 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | PASS | FAIL (-19.874) |
+| `total_return_h2 > 0` | FAIL (-25.670) | FAIL (-28.737) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-0.915) | FAIL (-0.989) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | volatility_expansion | WF-SWEEP | df6cfa03
+
+**Family:** volatility_expansion  
+**Strategy:** volatility_expansion  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 128 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.25 | 66 | -1.87 | -23.3 | -1.70 | -21.5 | 27 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 3.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.63 | 93 | +1.58 | +24.2 | +1.81 | +28.6 | 41 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.67 | 111 | +0.27 | -0.1 | +0.39 | +3.1 | 37 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.31 | 32 | +3.74 | +16.5 | +3.83 | +17.1 | 6 | {'atr_period': 21, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 2.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +0.87 | 72 | +0.00 | -2.8 | +0.05 | -2.0 | 10 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 5.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.04 | 30 | +0.67 | +3.7 | +0.75 | +4.2 | 6 | {'atr_period': 21, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 2.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.74 | 44 | -1.08 | -4.5 | -0.87 | -3.7 | 10 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +1.26 | 72 | +1.84 | +24.7 | +2.21 | +30.7 | 56 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +1.88 | 114 | +0.65 | +5.3 | +1.21 | +11.1 | 62 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +1.38 | 149 | +0.97 | +9.3 | +1.46 | +14.9 | 59 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +1.61 | 176 | -0.95 | -14.2 | -0.65 | -10.4 | 51 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +1.18 | 36 | -2.94 | -9.4 | -2.82 | -9.0 | 5 | {'atr_period': 21, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 4.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.54 | 30 | -2.12 | -4.7 | -2.00 | -4.4 | 4 | {'atr_period': 21, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | -0.69 | 78 | -0.26 | -1.4 | +0.09 | +0.2 | 19 | {'atr_period': 21, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 2.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +0.44 | 30 | +1.65 | +14.7 | +1.75 | +15.6 | 10 | {'atr_period': 21, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 3.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.70 | 70 | +0.85 | +9.4 | +0.96 | +10.9 | 16 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 4.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.82 | 78 | +0.36 | +3.2 | +0.46 | +5.5 | 26 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 2.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.16 | 30 | -0.82 | -6.6 | -0.77 | -6.2 | 5 | {'atr_period': 21, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +0.77 | 54 | +0.52 | +6.9 | +0.56 | +7.8 | 10 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 4.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +0.68 | 48 | -0.04 | -1.3 | +0.05 | -0.4 | 10 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 4.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.65 | 65 | +0.47 | +3.8 | +0.58 | +5.1 | 14 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 4.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.35 | 55 | -0.16 | -5.0 | +0.02 | -2.3 | 33 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 4.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +1.32 | 46 | -1.44 | -11.8 | -1.06 | -8.9 | 38 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 5.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.87 | 66 | +0.74 | +6.0 | +1.07 | +9.1 | 34 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 5.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.56 | 99 | +0.04 | -1.3 | +0.18 | +0.6 | 22 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 5.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.11 | 91 | -0.52 | -8.7 | -0.37 | -6.8 | 24 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 5.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.40 | 120 | -0.53 | -11.7 | -0.37 | -9.3 | 32 | {'atr_period': 14, 'avg_period': 40, 'expansion_mult': 1.5, 'sl_mult': 2.5, 'tp_mult': 5.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.30 | 68 | +0.67 | +5.3 | +0.97 | +8.0 | 30 | {'atr_period': 14, 'avg_period': 20, 'expansion_mult': 1.5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | +12.0 | +1.6 | 0.19 | 42.0 | +56.4 | +6.6 | 0.38 | 38.9 | +1792.9 | 0.98 | 77.3 | -0.79 | 393 | 4.68 |
+| ETHUSDT | -1.5 | -0.2 | 0.13 | 47.1 | +27.6 | +3.5 | 0.26 | 43.7 | +1556.7 | 0.90 | 81.2 | -0.77 | 304 | 3.62 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | PASS | PASS |
+| `total_return_h2 > 0` | PASS | FAIL (-25.647) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-0.792) | FAIL (-0.772) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | guarded_meanrev | WF-SWEEP | df6cfa03
+
+**Family:** guarded_meanrev  
+**Strategy:** guarded_meanrev  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 162 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | -0.31 | 304 | -3.13 | -57.2 | -2.83 | -53.8 | 91 | {'bb_period': 120, 'bb_std': 1.5, 'rsi_entry': 30, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | -1.18 | 344 | -3.12 | -53.6 | -2.74 | -49.4 | 102 | {'bb_period': 80, 'bb_std': 1.5, 'rsi_entry': 35, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | -1.68 | 324 | -1.39 | -45.3 | -1.13 | -40.2 | 106 | {'bb_period': 80, 'bb_std': 1.5, 'rsi_entry': 30, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | -1.33 | 205 | -1.61 | -31.4 | -1.34 | -27.5 | 66 | {'bb_period': 120, 'bb_std': 2.5, 'rsi_entry': 35, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | -0.97 | 260 | -0.00 | -6.2 | +0.25 | -0.1 | 74 | {'bb_period': 120, 'bb_std': 2.0, 'rsi_entry': 30, 'sl_mult': 2.0, 'tp_mult': 2.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | -0.34 | 176 | -3.06 | -41.5 | -2.83 | -39.2 | 46 | {'bb_period': 120, 'bb_std': 2.5, 'rsi_entry': 30, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | -0.47 | 324 | +0.37 | +2.9 | +0.74 | +12.9 | 108 | {'bb_period': 120, 'bb_std': 1.5, 'rsi_entry': 35, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.19 | 325 | -1.23 | -22.5 | -0.79 | -15.9 | 95 | {'bb_period': 120, 'bb_std': 1.5, 'rsi_entry': 35, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | -0.44 | 332 | +1.37 | +22.6 | +1.98 | +36.0 | 122 | {'bb_period': 120, 'bb_std': 1.5, 'rsi_entry': 40, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.02 | 337 | -1.79 | -27.4 | -1.21 | -20.1 | 112 | {'bb_period': 120, 'bb_std': 1.5, 'rsi_entry': 40, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | -0.52 | 396 | -1.80 | -37.7 | -1.31 | -30.1 | 135 | {'bb_period': 60, 'bb_std': 1.5, 'rsi_entry': 35, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | -0.70 | 436 | -1.07 | -25.0 | -0.54 | -15.7 | 138 | {'bb_period': 60, 'bb_std': 1.5, 'rsi_entry': 40, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | -1.01 | 345 | -1.15 | -18.5 | -0.58 | -10.9 | 104 | {'bb_period': 120, 'bb_std': 1.5, 'rsi_entry': 40, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | -0.61 | 438 | -1.93 | -34.4 | -1.34 | -26.2 | 138 | {'bb_period': 60, 'bb_std': 1.5, 'rsi_entry': 40, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +0.13 | 182 | -1.93 | -37.7 | -1.70 | -34.4 | 59 | {'bb_period': 120, 'bb_std': 2.5, 'rsi_entry': 30, 'sl_mult': 2.0, 'tp_mult': 2.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | -1.35 | 175 | -3.91 | -57.8 | -3.67 | -55.5 | 60 | {'bb_period': 120, 'bb_std': 2.5, 'rsi_entry': 35, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | -1.60 | 401 | -2.58 | -71.1 | -2.32 | -67.8 | 126 | {'bb_period': 80, 'bb_std': 1.5, 'rsi_entry': 35, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | -1.35 | 208 | -1.03 | -26.4 | -0.78 | -21.9 | 70 | {'bb_period': 120, 'bb_std': 2.5, 'rsi_entry': 35, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | -1.43 | 319 | -2.07 | -57.4 | -1.86 | -54.0 | 90 | {'bb_period': 60, 'bb_std': 2.5, 'rsi_entry': 30, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | -0.13 | 234 | -2.83 | -46.7 | -2.59 | -44.0 | 58 | {'bb_period': 120, 'bb_std': 2.5, 'rsi_entry': 35, 'sl_mult': 1.0, 'tp_mult': 2.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | -0.37 | 328 | -1.13 | -31.1 | -0.81 | -25.0 | 100 | {'bb_period': 120, 'bb_std': 2.0, 'rsi_entry': 35, 'sl_mult': 1.0, 'tp_mult': 2.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | -0.24 | 286 | -1.93 | -33.8 | -1.57 | -29.0 | 82 | {'bb_period': 120, 'bb_std': 2.0, 'rsi_entry': 30, 'sl_mult': 1.0, 'tp_mult': 2.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | -0.15 | 426 | +0.86 | +12.7 | +1.59 | +28.1 | 150 | {'bb_period': 60, 'bb_std': 1.5, 'rsi_entry': 35, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.18 | 307 | -1.70 | -26.2 | -1.16 | -19.4 | 104 | {'bb_period': 80, 'bb_std': 2.0, 'rsi_entry': 30, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.31 | 316 | -2.09 | -42.1 | -1.78 | -37.6 | 87 | {'bb_period': 80, 'bb_std': 2.0, 'rsi_entry': 30, 'sl_mult': 2.0, 'tp_mult': 3.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | -0.75 | 438 | -0.50 | -18.4 | -0.02 | -7.3 | 150 | {'bb_period': 60, 'bb_std': 1.5, 'rsi_entry': 35, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | -0.74 | 453 | -1.51 | -44.4 | -1.11 | -36.9 | 150 | {'bb_period': 60, 'bb_std': 1.5, 'rsi_entry': 40, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | -0.71 | 349 | -0.52 | -18.0 | -0.16 | -10.0 | 109 | {'bb_period': 120, 'bb_std': 1.5, 'rsi_entry': 40, 'sl_mult': 1.0, 'tp_mult': 3.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -99.3 | -50.5 | -1.37 | 99.4 | -97.5 | -41.1 | -0.97 | 98.0 | +1792.9 | 0.98 | 77.3 | -2.35 | 1437 | 17.11 |
+| ETHUSDT | -99.9 | -62.5 | -1.62 | 99.9 | -99.7 | -55.6 | -1.30 | 99.7 | +1556.7 | 0.90 | 81.2 | -2.52 | 1395 | 16.61 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | FAIL (-95.799) | FAIL (-99.123) |
+| `total_return_h2 > 0` | FAIL (-82.737) | FAIL (-88.140) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-2.349) | FAIL (-2.524) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | volume_confirm | WF-SWEEP | df6cfa03
+
+**Family:** volume_confirm  
+**Strategy:** volume_confirm  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 192 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +2.13 | 221 | +0.37 | +3.4 | +0.82 | +12.8 | 103 | {'lookback': 10, 'sl_mult': 2.0, 'tp_mult': 3.0, 'vol_mult': 3.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.99 | 293 | +1.11 | +19.1 | +1.71 | +33.3 | 133 | {'lookback': 20, 'sl_mult': 1.5, 'tp_mult': 3.0, 'vol_mult': 3.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.52 | 352 | -0.22 | -11.7 | +0.19 | -1.8 | 125 | {'lookback': 30, 'sl_mult': 1.0, 'tp_mult': 2.0, 'vol_mult': 3.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.51 | 499 | -1.21 | -26.8 | -0.54 | -15.2 | 173 | {'lookback': 30, 'sl_mult': 1.0, 'tp_mult': 3.0, 'vol_mult': 2.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.14 | 324 | -0.21 | -9.3 | +0.05 | -3.8 | 69 | {'lookback': 30, 'sl_mult': 1.0, 'tp_mult': 4.0, 'vol_mult': 3.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +0.91 | 260 | -1.09 | -16.7 | -0.45 | -8.5 | 111 | {'lookback': 10, 'sl_mult': 1.0, 'tp_mult': 2.0, 'vol_mult': 3.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.19 | 262 | +0.03 | -1.4 | +0.76 | +8.7 | 114 | {'lookback': 30, 'sl_mult': 1.0, 'tp_mult': 2.0, 'vol_mult': 3.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +1.17 | 353 | +0.16 | +0.6 | +0.97 | +9.6 | 100 | {'lookback': 30, 'sl_mult': 1.5, 'tp_mult': 2.0, 'vol_mult': 2.5} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +1.27 | 236 | -2.49 | -26.5 | -1.73 | -19.5 | 107 | {'lookback': 30, 'sl_mult': 1.5, 'tp_mult': 4.0, 'vol_mult': 3.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | -0.17 | 399 | -0.05 | -2.4 | +0.92 | +11.2 | 154 | {'lookback': 30, 'sl_mult': 1.0, 'tp_mult': 3.0, 'vol_mult': 2.5} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.14 | 367 | -1.37 | -24.6 | -0.71 | -14.9 | 142 | {'lookback': 30, 'sl_mult': 2.0, 'tp_mult': 3.0, 'vol_mult': 2.5} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | -0.21 | 483 | -0.36 | -8.6 | +0.46 | +5.1 | 164 | {'lookback': 15, 'sl_mult': 1.5, 'tp_mult': 4.0, 'vol_mult': 2.5} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.99 | 351 | -0.67 | -11.2 | +0.04 | -1.5 | 122 | {'lookback': 10, 'sl_mult': 3.0, 'tp_mult': 3.0, 'vol_mult': 3.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.67 | 364 | +1.63 | +24.7 | +2.41 | +39.9 | 135 | {'lookback': 10, 'sl_mult': 3.0, 'tp_mult': 3.0, 'vol_mult': 3.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.07 | 426 | +0.01 | -14.6 | +0.33 | -2.8 | 152 | {'lookback': 15, 'sl_mult': 3.0, 'tp_mult': 3.0, 'vol_mult': 1.5} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +2.22 | 468 | +2.29 | +74.2 | +2.88 | +104.2 | 187 | {'lookback': 20, 'sl_mult': 1.5, 'tp_mult': 3.0, 'vol_mult': 2.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +2.12 | 359 | +1.88 | +62.8 | +2.28 | +84.2 | 145 | {'lookback': 20, 'sl_mult': 1.5, 'tp_mult': 2.0, 'vol_mult': 3.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +2.74 | 356 | +0.00 | -5.2 | +0.34 | +2.5 | 92 | {'lookback': 20, 'sl_mult': 1.5, 'tp_mult': 4.0, 'vol_mult': 3.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +2.54 | 333 | +0.73 | +13.8 | +0.91 | +20.2 | 64 | {'lookback': 15, 'sl_mult': 2.0, 'tp_mult': 4.0, 'vol_mult': 3.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +2.11 | 260 | -2.02 | -43.5 | -1.64 | -37.7 | 114 | {'lookback': 10, 'sl_mult': 2.0, 'tp_mult': 4.0, 'vol_mult': 3.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.31 | 272 | +0.06 | -2.6 | +0.51 | +6.3 | 103 | {'lookback': 10, 'sl_mult': 1.0, 'tp_mult': 4.0, 'vol_mult': 3.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +1.24 | 239 | +1.10 | +20.3 | +1.50 | +30.8 | 98 | {'lookback': 30, 'sl_mult': 3.0, 'tp_mult': 2.0, 'vol_mult': 3.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +1.63 | 334 | -2.30 | -24.0 | -1.32 | -15.0 | 132 | {'lookback': 30, 'sl_mult': 1.0, 'tp_mult': 2.0, 'vol_mult': 3.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.75 | 322 | +0.58 | +7.0 | +1.16 | +17.2 | 107 | {'lookback': 20, 'sl_mult': 3.0, 'tp_mult': 4.0, 'vol_mult': 3.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.64 | 363 | +0.87 | +15.3 | +1.29 | +26.3 | 108 | {'lookback': 30, 'sl_mult': 2.0, 'tp_mult': 2.0, 'vol_mult': 3.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.43 | 502 | -1.86 | -37.3 | -1.23 | -27.7 | 167 | {'lookback': 20, 'sl_mult': 2.0, 'tp_mult': 2.0, 'vol_mult': 2.5} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.81 | 486 | +0.17 | -2.2 | +0.72 | +12.5 | 165 | {'lookback': 30, 'sl_mult': 2.0, 'tp_mult': 2.0, 'vol_mult': 2.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.87 | 434 | -0.35 | -11.7 | +0.25 | +0.7 | 154 | {'lookback': 30, 'sl_mult': 1.0, 'tp_mult': 4.0, 'vol_mult': 2.5} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -67.4 | -14.8 | -0.28 | 85.4 | +44.8 | +5.4 | 0.33 | 57.4 | +1792.9 | 0.98 | 77.3 | -1.27 | 1752 | 20.86 |
+| ETHUSDT | -12.2 | -1.8 | 0.21 | 76.0 | +301.7 | +22.0 | 0.65 | 54.7 | +1556.7 | 0.90 | 81.2 | -0.69 | 1788 | 21.29 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | FAIL (-40.778) | PASS |
+| `total_return_h2 > 0` | FAIL (-44.916) | FAIL (-38.955) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-1.265) | FAIL (-0.691) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | time_patterns | WF-SWEEP | df6cfa03
+
+**Family:** time_patterns  
+**Strategy:** time_patterns  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 288 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.90 | 663 | +1.41 | +41.4 | +1.98 | +69.3 | 212 | {'entry_hour': 13, 'momentum_bars': 8, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.38 | 750 | +0.90 | +14.8 | +1.95 | +40.7 | 239 | {'entry_hour': 7, 'momentum_bars': 5, 'sl_mult': 1.5, 'tp_mult': 4.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.82 | 720 | -1.46 | -43.6 | -0.72 | -28.5 | 278 | {'entry_hour': 7, 'momentum_bars': 5, 'sl_mult': 1.5, 'tp_mult': 4.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.26 | 683 | -0.21 | -14.8 | +0.46 | +4.9 | 244 | {'entry_hour': 9, 'momentum_bars': 8, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +0.98 | 634 | -2.61 | -67.8 | -2.14 | -61.5 | 210 | {'entry_hour': 13, 'momentum_bars': 5, 'sl_mult': 3.0, 'tp_mult': 3.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +0.13 | 583 | -2.52 | -54.7 | -1.91 | -46.1 | 205 | {'entry_hour': 13, 'momentum_bars': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.42 | 580 | -1.42 | -41.8 | -0.88 | -31.1 | 198 | {'entry_hour': 2, 'momentum_bars': 8, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | -0.27 | 584 | -0.60 | -15.9 | +0.16 | -1.0 | 191 | {'entry_hour': 15, 'momentum_bars': 5, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.41 | 652 | -3.62 | -48.3 | -2.55 | -37.7 | 220 | {'entry_hour': 15, 'momentum_bars': 5, 'sl_mult': 3.0, 'tp_mult': 3.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | -0.22 | 652 | -1.52 | -25.7 | -0.48 | -10.8 | 215 | {'entry_hour': 15, 'momentum_bars': 5, 'sl_mult': 3.0, 'tp_mult': 3.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | -0.35 | 640 | -0.02 | -5.9 | +0.71 | +11.7 | 202 | {'entry_hour': 7, 'momentum_bars': 8, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | -0.12 | 632 | -0.76 | -18.7 | +0.15 | -1.3 | 228 | {'entry_hour': 7, 'momentum_bars': 8, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | -0.16 | 671 | -1.69 | -29.4 | -0.70 | -15.2 | 216 | {'entry_hour': 9, 'momentum_bars': 3, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.08 | 670 | -3.77 | -52.2 | -2.68 | -41.3 | 241 | {'entry_hour': 9, 'momentum_bars': 3, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.43 | 585 | -0.72 | -33.5 | -0.26 | -21.0 | 203 | {'entry_hour': 9, 'momentum_bars': 3, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +2.45 | 908 | +1.04 | +19.7 | +2.23 | +55.5 | 308 | {'entry_hour': 7, 'momentum_bars': 5, 'sl_mult': 1.5, 'tp_mult': 2.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +2.93 | 728 | -0.33 | -22.6 | +0.29 | -2.8 | 268 | {'entry_hour': 7, 'momentum_bars': 5, 'sl_mult': 1.5, 'tp_mult': 4.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.40 | 809 | -1.10 | -40.4 | -0.42 | -24.0 | 285 | {'entry_hour': 7, 'momentum_bars': 3, 'sl_mult': 1.5, 'tp_mult': 3.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.76 | 606 | -0.32 | -33.9 | +0.02 | -21.5 | 201 | {'entry_hour': 9, 'momentum_bars': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.35 | 611 | -1.91 | -55.9 | -1.43 | -47.5 | 205 | {'entry_hour': 9, 'momentum_bars': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.95 | 616 | -0.88 | -40.6 | -0.45 | -29.4 | 204 | {'entry_hour': 2, 'momentum_bars': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.76 | 607 | -2.87 | -60.2 | -2.26 | -52.4 | 210 | {'entry_hour': 2, 'momentum_bars': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.72 | 696 | -1.94 | -32.0 | -0.81 | -16.4 | 242 | {'entry_hour': 15, 'momentum_bars': 8, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.66 | 751 | -1.26 | -23.4 | -0.05 | -4.1 | 264 | {'entry_hour': 15, 'momentum_bars': 8, 'sl_mult': 1.5, 'tp_mult': 4.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | -0.44 | 831 | -2.76 | -51.1 | -1.80 | -38.5 | 270 | {'entry_hour': 9, 'momentum_bars': 8, 'sl_mult': 3.0, 'tp_mult': 2.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | -0.11 | 699 | -2.98 | -57.3 | -2.18 | -47.3 | 248 | {'entry_hour': 15, 'momentum_bars': 8, 'sl_mult': 2.0, 'tp_mult': 4.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.17 | 636 | -0.83 | -29.7 | -0.25 | -15.9 | 211 | {'entry_hour': 9, 'momentum_bars': 3, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.42 | 604 | +0.89 | +18.9 | +1.53 | +42.4 | 212 | {'entry_hour': 13, 'momentum_bars': 12, 'sl_mult': 3.0, 'tp_mult': 4.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -99.4 | -52.4 | -1.18 | 99.7 | -92.3 | -30.7 | -0.45 | 97.4 | +1792.9 | 0.98 | 77.3 | -2.16 | 3099 | 36.89 |
+| ETHUSDT | -99.8 | -58.0 | -1.03 | 99.9 | -96.1 | -37.1 | -0.40 | 99.0 | +1556.7 | 0.90 | 81.2 | -1.93 | 3331 | 39.65 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | FAIL (-93.112) | FAIL (-93.484) |
+| `total_return_h2 > 0` | FAIL (-91.987) | FAIL (-96.465) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-2.158) | FAIL (-1.928) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | mtf_alignment | WF-SWEEP | df6cfa03
+
+**Family:** mtf_alignment  
+**Strategy:** mtf_alignment  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 144 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +0.83 | 326 | +2.99 | +145.2 | +3.22 | +165.4 | 93 | {'fast_ema': 21, 'htf_mult': 6, 'sl_mult': 2.0, 'slow_ema': 50, 'tp_mult': 4.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.54 | 307 | +1.06 | +23.0 | +1.41 | +34.7 | 107 | {'fast_ema': 21, 'htf_mult': 6, 'sl_mult': 2.0, 'slow_ema': 50, 'tp_mult': 4.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.52 | 222 | -0.90 | -43.2 | -0.74 | -39.0 | 84 | {'fast_ema': 21, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 4.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.30 | 316 | +0.68 | +12.4 | +0.98 | +25.3 | 127 | {'fast_ema': 21, 'htf_mult': 6, 'sl_mult': 2.0, 'slow_ema': 50, 'tp_mult': 4.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.51 | 236 | +0.73 | +13.4 | +0.89 | +21.9 | 85 | {'fast_ema': 9, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 50, 'tp_mult': 3.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.27 | 246 | -1.11 | -35.6 | -0.87 | -30.6 | 88 | {'fast_ema': 9, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 50, 'tp_mult': 3.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.37 | 264 | -0.97 | -34.1 | -0.70 | -28.1 | 102 | {'fast_ema': 14, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.55 | 267 | +0.45 | +5.2 | +0.80 | +14.1 | 96 | {'fast_ema': 21, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.50 | 268 | +0.69 | +10.3 | +1.06 | +18.9 | 88 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 4.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.52 | 391 | -0.18 | -7.4 | +0.45 | +5.1 | 149 | {'fast_ema': 9, 'htf_mult': 4, 'sl_mult': 2.0, 'slow_ema': 100, 'tp_mult': 4.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.76 | 272 | -0.77 | -22.7 | -0.43 | -15.7 | 102 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 4.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.53 | 265 | +0.09 | -2.9 | +0.45 | +5.2 | 94 | {'fast_ema': 21, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 4.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.48 | 337 | -2.17 | -34.7 | -1.43 | -25.2 | 159 | {'fast_ema': 21, 'htf_mult': 6, 'sl_mult': 2.0, 'slow_ema': 100, 'tp_mult': 4.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.03 | 304 | -0.46 | -13.4 | -0.04 | -5.3 | 105 | {'fast_ema': 21, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 50, 'tp_mult': 4.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +0.70 | 236 | +0.90 | +22.0 | +1.07 | +30.5 | 79 | {'fast_ema': 21, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 50, 'tp_mult': 4.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +2.10 | 241 | +1.05 | +26.8 | +1.31 | +37.7 | 97 | {'fast_ema': 14, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 50, 'tp_mult': 2.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.68 | 240 | -0.09 | -25.2 | +0.08 | -18.9 | 95 | {'fast_ema': 14, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 50, 'tp_mult': 3.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.41 | 266 | +0.53 | +4.3 | +0.74 | +14.2 | 107 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 2.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.00 | 267 | +0.96 | +25.3 | +1.12 | +36.2 | 98 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +0.87 | 474 | -1.96 | -58.2 | -1.52 | -50.6 | 196 | {'fast_ema': 21, 'htf_mult': 4, 'sl_mult': 2.0, 'slow_ema': 50, 'tp_mult': 2.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.56 | 428 | +0.88 | +21.1 | +1.18 | +36.4 | 140 | {'fast_ema': 14, 'htf_mult': 6, 'sl_mult': 2.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.83 | 291 | +0.24 | -1.6 | +0.50 | +6.4 | 92 | {'fast_ema': 14, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.60 | 279 | -1.68 | -31.8 | -1.22 | -25.2 | 109 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.47 | 291 | -1.07 | -25.6 | -0.69 | -18.8 | 103 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 50, 'tp_mult': 3.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | -0.26 | 326 | +0.25 | -1.6 | +0.57 | +8.4 | 114 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 2.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | -0.25 | 308 | -0.78 | -28.9 | -0.45 | -21.0 | 124 | {'fast_ema': 9, 'htf_mult': 6, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.27 | 312 | +0.54 | +6.8 | +0.78 | +16.1 | 98 | {'fast_ema': 9, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 4.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.46 | 322 | -0.39 | -20.3 | -0.13 | -13.1 | 101 | {'fast_ema': 9, 'htf_mult': 4, 'sl_mult': 3.0, 'slow_ema': 100, 'tp_mult': 3.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -57.7 | -11.6 | 0.08 | 93.5 | +48.8 | +5.8 | 0.39 | 81.1 | +1792.9 | 0.98 | 77.3 | -0.90 | 1479 | 17.61 |
+| ETHUSDT | -77.3 | -19.1 | 0.08 | 94.7 | -14.7 | -2.3 | 0.34 | 83.4 | +1556.7 | 0.90 | 81.2 | -0.82 | 1553 | 18.49 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | PASS | FAIL (-15.067) |
+| `total_return_h2 > 0` | FAIL (-58.690) | FAIL (-73.221) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-0.896) | FAIL (-0.823) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | statistical_zscore | WF-SWEEP | df6cfa03
+
+**Family:** statistical_zscore  
+**Strategy:** statistical_zscore  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 144 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +0.60 | 589 | +0.13 | -7.1 | +0.62 | +9.9 | 197 | {'sl_mult': 2.0, 'tp_mult': 3.0, 'window': 20, 'z_entry': 1.5} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +0.04 | 456 | -2.22 | -38.8 | -1.59 | -30.3 | 153 | {'sl_mult': 1.0, 'tp_mult': 3.0, 'window': 100, 'z_entry': 2.5} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +0.31 | 466 | -1.93 | -53.9 | -1.56 | -47.7 | 149 | {'sl_mult': 2.0, 'tp_mult': 3.0, 'window': 60, 'z_entry': 2.5} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | -0.05 | 348 | -0.90 | -21.2 | -0.48 | -13.8 | 106 | {'sl_mult': 1.0, 'tp_mult': 4.0, 'window': 100, 'z_entry': 3.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | -0.50 | 599 | -2.29 | -59.6 | -1.82 | -52.6 | 188 | {'sl_mult': 1.5, 'tp_mult': 3.0, 'window': 40, 'z_entry': 2.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | -0.37 | 356 | -2.71 | -33.4 | -1.97 | -25.8 | 127 | {'sl_mult': 1.0, 'tp_mult': 2.0, 'window': 100, 'z_entry': 3.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | -0.37 | 714 | -1.31 | -33.5 | -0.55 | -19.0 | 232 | {'sl_mult': 1.0, 'tp_mult': 2.0, 'window': 100, 'z_entry': 2.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | -0.35 | 695 | -1.93 | -38.0 | -1.20 | -27.1 | 191 | {'sl_mult': 2.0, 'tp_mult': 2.0, 'window': 100, 'z_entry': 1.5} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | -0.67 | 679 | -3.01 | -46.7 | -2.18 | -37.2 | 193 | {'sl_mult': 2.0, 'tp_mult': 2.0, 'window': 100, 'z_entry': 1.5} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | -0.01 | 372 | -3.24 | -34.5 | -2.44 | -27.5 | 119 | {'sl_mult': 1.5, 'tp_mult': 3.0, 'window': 60, 'z_entry': 3.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | -0.17 | 306 | -1.80 | -21.0 | -1.27 | -15.6 | 78 | {'sl_mult': 2.0, 'tp_mult': 4.0, 'window': 20, 'z_entry': 3.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.69 | 355 | -2.41 | -32.9 | -1.74 | -25.5 | 124 | {'sl_mult': 1.5, 'tp_mult': 3.0, 'window': 100, 'z_entry': 3.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | -0.32 | 516 | -4.03 | -49.9 | -3.17 | -42.2 | 168 | {'sl_mult': 1.5, 'tp_mult': 3.0, 'window': 60, 'z_entry': 2.5} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | -0.57 | 659 | -0.71 | -16.8 | +0.31 | +2.2 | 241 | {'sl_mult': 1.5, 'tp_mult': 3.0, 'window': 60, 'z_entry': 1.5} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.04 | 651 | -0.67 | -33.1 | -0.25 | -21.4 | 189 | {'sl_mult': 2.0, 'tp_mult': 2.0, 'window': 100, 'z_entry': 1.5} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | -0.16 | 625 | -4.59 | -78.3 | -4.07 | -74.4 | 194 | {'sl_mult': 2.0, 'tp_mult': 2.0, 'window': 100, 'z_entry': 1.5} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | -0.08 | 604 | +0.14 | -9.7 | +0.60 | +8.2 | 212 | {'sl_mult': 1.0, 'tp_mult': 3.0, 'window': 60, 'z_entry': 2.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | -0.56 | 614 | -0.57 | -31.2 | -0.12 | -18.0 | 208 | {'sl_mult': 1.0, 'tp_mult': 3.0, 'window': 60, 'z_entry': 2.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | -0.14 | 594 | -0.57 | -36.5 | -0.18 | -24.6 | 202 | {'sl_mult': 1.0, 'tp_mult': 4.0, 'window': 60, 'z_entry': 2.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.00 | 644 | +0.89 | +21.5 | +1.33 | +43.6 | 197 | {'sl_mult': 2.0, 'tp_mult': 3.0, 'window': 20, 'z_entry': 1.5} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.23 | 630 | -2.78 | -74.8 | -2.36 | -69.8 | 212 | {'sl_mult': 2.0, 'tp_mult': 3.0, 'window': 20, 'z_entry': 1.5} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | -0.12 | 948 | -0.50 | -20.4 | +0.23 | -1.6 | 249 | {'sl_mult': 1.0, 'tp_mult': 2.0, 'window': 100, 'z_entry': 1.5} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | -0.44 | 642 | +2.16 | +44.8 | +3.10 | +72.6 | 207 | {'sl_mult': 1.0, 'tp_mult': 4.0, 'window': 40, 'z_entry': 2.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | -0.29 | 622 | -3.88 | -57.1 | -3.17 | -50.2 | 175 | {'sl_mult': 1.5, 'tp_mult': 3.0, 'window': 40, 'z_entry': 1.5} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.57 | 548 | -1.64 | -45.2 | -1.05 | -34.3 | 214 | {'sl_mult': 1.5, 'tp_mult': 4.0, 'window': 20, 'z_entry': 1.5} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | -0.44 | 581 | +1.55 | +45.2 | +2.20 | +76.0 | 226 | {'sl_mult': 1.5, 'tp_mult': 4.0, 'window': 20, 'z_entry': 1.5} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | -0.22 | 629 | -2.32 | -59.2 | -1.84 | -51.9 | 192 | {'sl_mult': 1.5, 'tp_mult': 4.0, 'window': 20, 'z_entry': 1.5} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | -0.75 | 836 | -1.96 | -50.2 | -1.20 | -37.2 | 274 | {'sl_mult': 2.0, 'tp_mult': 2.0, 'window': 20, 'z_entry': 1.5} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -99.8 | -59.6 | -1.74 | 99.9 | -98.8 | -46.8 | -1.15 | 99.2 | +1792.9 | 0.98 | 77.3 | -2.73 | 2266 | 26.98 |
+| ETHUSDT | -99.9 | -60.9 | -1.03 | 99.9 | -98.3 | -44.0 | -0.51 | 98.8 | +1556.7 | 0.90 | 81.2 | -1.93 | 2951 | 35.13 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | FAIL (-96.306) | FAIL (-98.242) |
+| `total_return_h2 > 0` | FAIL (-95.220) | FAIL (-92.011) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-2.725) | FAIL (-1.933) |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | composite | WF-SWEEP | df6cfa03
+
+**Family:** composite  
+**Strategy:** composite  
+**Mode:** walk-forward (IS: 18m, OOS: 6m, step: 6m)  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Cost:** taker 0.00145 (gate) / maker 0.0006 (optimistic-bound)  
+**Grid:** 288 combos, min_trades_is: 30  
+**Windows:** 14, 84m total OOS coverage  
+
+### Per-window results
+
+| Symbol | W# | IS period | OOS period | IS Sh | IS Tr | OOS Sh(T) | OOS Ret%(T) | OOS Sh(M) | OOS Ret%(M) | OOS Tr | Params |
+|--------|----|-----------|-----------|-------|-------|-----------|------------|-----------|------------|--------|--------|
+| BTCUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.34 | 375 | +0.79 | +16.3 | +1.12 | +29.5 | 126 | {'bb_period': 20, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 4.0} |
+| BTCUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +1.70 | 336 | +1.58 | +32.6 | +2.08 | +46.5 | 118 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 1.5, 'threshold': 0.6, 'tp_mult': 2.0} |
+| BTCUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.51 | 382 | +0.51 | +4.5 | +0.79 | +16.9 | 132 | {'bb_period': 20, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.5, 'tp_mult': 3.0} |
+| BTCUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.76 | 359 | -0.84 | -36.2 | -0.51 | -27.8 | 145 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.4, 'tp_mult': 4.0} |
+| BTCUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.46 | 372 | -0.38 | -20.9 | -0.02 | -10.8 | 141 | {'bb_period': 40, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 2.0} |
+| BTCUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +0.97 | 389 | -0.25 | -10.2 | +0.25 | +0.5 | 132 | {'bb_period': 40, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 2.0} |
+| BTCUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +0.47 | 408 | -0.43 | -14.0 | +0.08 | -3.3 | 138 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 1.0, 'threshold': 0.6, 'tp_mult': 4.0} |
+| BTCUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.60 | 396 | +1.03 | +15.7 | +1.64 | +28.3 | 121 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 1.0, 'threshold': 0.6, 'tp_mult': 4.0} |
+| BTCUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +1.06 | 391 | -1.16 | -17.3 | -0.35 | -6.9 | 139 | {'bb_period': 40, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 1.5, 'threshold': 0.6, 'tp_mult': 3.0} |
+| BTCUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.69 | 434 | -0.03 | -2.3 | +0.85 | +10.4 | 143 | {'bb_period': 40, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 1.0, 'threshold': 0.6, 'tp_mult': 3.0} |
+| BTCUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.82 | 410 | -1.90 | -28.4 | -1.01 | -17.3 | 170 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 1.0, 'threshold': 0.6, 'tp_mult': 2.0} |
+| BTCUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.30 | 358 | +0.18 | +0.1 | +0.75 | +10.5 | 116 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 3.0} |
+| BTCUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.31 | 417 | -1.27 | -27.1 | -0.62 | -16.3 | 162 | {'bb_period': 20, 'mom_period': 12, 'rsi_period': 14, 'sl_mult': 2.0, 'threshold': 0.3, 'tp_mult': 3.0} |
+| BTCUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | -0.13 | 453 | -1.70 | -34.0 | -1.11 | -25.1 | 150 | {'bb_period': 40, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.3, 'tp_mult': 3.0} |
+| ETHUSDT | W1 | 2017-08-17→2019-02-17 | 2019-02-17→2019-08-17 | +1.24 | 474 | -0.24 | -21.3 | +0.13 | -9.2 | 168 | {'bb_period': 20, 'mom_period': 24, 'rsi_period': 14, 'sl_mult': 1.5, 'threshold': 0.4, 'tp_mult': 4.0} |
+| ETHUSDT | W2 | 2018-02-17→2019-08-17 | 2019-08-17→2020-02-17 | +2.23 | 390 | +1.74 | +52.4 | +2.16 | +71.9 | 142 | {'bb_period': 20, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 3.0} |
+| ETHUSDT | W3 | 2018-08-17→2020-02-17 | 2020-02-17→2020-08-17 | +1.81 | 378 | +1.33 | +48.6 | +1.63 | +69.8 | 157 | {'bb_period': 20, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.5, 'tp_mult': 4.0} |
+| ETHUSDT | W4 | 2019-02-17→2020-08-17 | 2020-08-17→2021-02-17 | +1.61 | 545 | -0.47 | -32.5 | -0.08 | -20.2 | 198 | {'bb_period': 20, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 1.5, 'threshold': 0.5, 'tp_mult': 3.0} |
+| ETHUSDT | W5 | 2019-08-17→2021-02-17 | 2021-02-17→2021-08-17 | +1.43 | 431 | +0.20 | -16.5 | +0.45 | -4.5 | 158 | {'bb_period': 20, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.5, 'tp_mult': 4.0} |
+| ETHUSDT | W6 | 2020-02-17→2021-08-17 | 2021-08-17→2022-02-17 | +1.38 | 371 | -0.15 | -15.6 | +0.19 | -5.1 | 138 | {'bb_period': 40, 'mom_period': 12, 'rsi_period': 14, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 4.0} |
+| ETHUSDT | W7 | 2020-08-17→2022-02-17 | 2022-02-17→2022-08-17 | +1.19 | 394 | -1.51 | -58.2 | -1.19 | -51.7 | 168 | {'bb_period': 20, 'mom_period': 12, 'rsi_period': 14, 'sl_mult': 2.0, 'threshold': 0.4, 'tp_mult': 3.0} |
+| ETHUSDT | W8 | 2021-02-17→2022-08-17 | 2022-08-17→2023-02-17 | +0.90 | 551 | +0.79 | +16.6 | +1.20 | +33.5 | 159 | {'bb_period': 20, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 1.5, 'threshold': 0.3, 'tp_mult': 3.0} |
+| ETHUSDT | W9 | 2021-08-17→2023-02-17 | 2023-02-17→2023-08-17 | +0.97 | 434 | -0.98 | -16.4 | -0.28 | -6.6 | 130 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 14, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 2.0} |
+| ETHUSDT | W10 | 2022-02-17→2023-08-17 | 2023-08-17→2024-02-17 | +0.90 | 406 | +0.44 | +4.7 | +1.16 | +18.3 | 143 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 14, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 2.0} |
+| ETHUSDT | W11 | 2022-08-17→2024-02-17 | 2024-02-17→2024-08-17 | +0.39 | 407 | +0.08 | -3.8 | +0.58 | +8.6 | 142 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 14, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 2.0} |
+| ETHUSDT | W12 | 2023-02-17→2024-08-17 | 2024-08-17→2025-02-17 | +0.04 | 419 | -1.99 | -53.9 | -1.57 | -47.0 | 165 | {'bb_period': 20, 'mom_period': 24, 'rsi_period': 14, 'sl_mult': 2.0, 'threshold': 0.3, 'tp_mult': 3.0} |
+| ETHUSDT | W13 | 2023-08-17→2025-02-17 | 2025-02-17→2025-08-17 | +0.32 | 416 | +0.37 | +2.9 | +0.88 | +17.1 | 152 | {'bb_period': 40, 'mom_period': 12, 'rsi_period': 21, 'sl_mult': 2.0, 'threshold': 0.6, 'tp_mult': 2.0} |
+| ETHUSDT | W14 | 2024-02-17→2025-08-17 | 2025-08-17→2026-02-17 | +0.46 | 427 | -0.87 | -20.8 | -0.31 | -10.7 | 141 | {'bb_period': 40, 'mom_period': 24, 'rsi_period': 21, 'sl_mult': 1.0, 'threshold': 0.6, 'tp_mult': 4.0} |
+
+### OOS stitched metrics (taker = gate | maker = optimistic-bound)
+
+| Symbol | Total%(T) | CAGR%(T) | Sh(T) | DD%(T) | Total%(M) | CAGR%(M) | Sh(M) | DD%(M) | BH% | BH Sh | BH DD% | Sh-BH | Trades | Tr/mo |
+|--------|----------|----------|-------|--------|----------|----------|-------|--------|-----|-------|--------|-------|--------|-------|
+| BTCUSDT | -79.7 | -20.4 | -0.20 | 93.0 | +4.9 | +0.7 | 0.26 | 71.4 | +1792.9 | 0.98 | 77.3 | -1.19 | 1933 | 23.01 |
+| ETHUSDT | -86.9 | -25.2 | -0.08 | 96.5 | -17.7 | -2.8 | 0.30 | 86.4 | +1556.7 | 0.90 | 81.2 | -0.98 | 2161 | 25.73 |
+
+### Gate conditions (taker column — OOS metrics only)
+
+| Condition | BTCUSDT | ETHUSDT |
+|-----------|---------|---------|
+| `total_return_h1 > 0` | FAIL (-37.171) | FAIL (-62.588) |
+| `total_return_h2 > 0` | FAIL (-67.750) | FAIL (-65.053) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-1.185) | FAIL (-0.980) |
+
+### VERDICT: KILL
+
