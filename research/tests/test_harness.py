@@ -11,7 +11,7 @@ import pandas as pd
 RESEARCH_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RESEARCH_DIR))
 
-from harness import compute_metrics  # noqa: E402
+from harness import compute_metrics, simulate_lots  # noqa: E402
 
 GATES_DIR = RESEARCH_DIR / "gates"
 
@@ -115,6 +115,103 @@ class TestCostPerSwitch(unittest.TestCase):
         self.assertEqual(m["num_trades"], 2)
         expected_total_return = ((1.0 - cost) ** 2 - 1.0) * 100.0
         self.assertAlmostEqual(m["total_return"], expected_total_return, places=6)
+
+
+class TestLotsMode(unittest.TestCase):
+    """Lots-mode simulation: entry timing, exit condition, per-lot cost deduction."""
+
+    def _gate(self, cost=0.0045, cadence=1):
+        return {
+            "cost_per_side":                   cost,
+            "lot_notional":                    500.0,
+            "entry_cadence_bars":              cadence,
+            "entry_cadence_resets_after_exit": True,
+            "timeframe":                       "1h",
+        }
+
+    def _df(self, prices):
+        dates = pd.date_range("2020-01-01", periods=len(prices), freq="h", tz="UTC")
+        return pd.DataFrame(
+            {"open": prices, "high": prices, "low": prices, "close": prices, "volume": 1.0},
+            index=dates,
+        )
+
+    def test_single_lot_profit_exit_and_cost(self):
+        """
+        4 bars, prices = [100, 100, 102, 102].
+        One lot entered at bar 0 (close=100), cost_per_side=0.0045.
+        Exit at bar 2 when pnl_pct = (102-100)/100 = 0.02 >= 0.02.
+
+        Bar 0: no prior lots → unrealized=0; entry_cost=cost  → sr[0] = -cost
+        Bar 1: 1 lot; bar_r=0; no exit; no entry              → sr[1] = 0
+        Bar 2: 1 lot; bar_r=0.02; exit fires; exit_cost=cost  → sr[2] = 0.02-cost
+        Bar 3: no lots; no entry                               → sr[3] = 0
+
+        Expected total_return = (1-cost)*(1+0.02-cost)-1
+        Expected: 1 closed lot, win (net_pnl = 0.02-2*cost > 0), win_rate=1.0
+        """
+        cost = 0.0045
+        prices = [100.0, 100.0, 102.0, 102.0]
+        df = self._df(prices)
+        entry_sig = pd.Series([1, 0, 0, 0], index=df.index, dtype=int)
+
+        class _Strat:
+            @staticmethod
+            def entries(_df):
+                return entry_sig
+
+            @staticmethod
+            def exit_all(lots, price):
+                total_inv = sum(l["notional"] for l in lots)
+                total_unr = sum(
+                    (price - l["entry_price"]) / l["entry_price"] * l["notional"]
+                    for l in lots
+                )
+                return total_unr / total_inv >= 0.02
+
+        sr, closed_lots, _ = simulate_lots(df, _Strat, self._gate(cost=cost))
+
+        self.assertEqual(len(closed_lots), 1, "exactly 1 closed lot")
+        self.assertTrue(closed_lots[0], "lot should be a win")
+
+        strat_eq = (1.0 + sr).cumprod()
+        actual   = (strat_eq.iloc[-1] - 1.0) * 100.0
+        expected = ((1.0 - cost) * (1.0 + 0.02 - cost) - 1.0) * 100.0
+        self.assertAlmostEqual(
+            actual, expected, places=6,
+            msg="total return must match hand-computed 2×cost_per_side round-trip deduction",
+        )
+
+    def test_multi_lot_portfolio_loss_exit(self):
+        """
+        5 bars, prices = [100, 100, 100, 97, 97].
+        Cadence 2: lots open at bars 0 and 2 (both at 100).
+        Loss exit fires at bar 3 when pnl_pct = (97-100)/100 = -3% <= -1.5%.
+        Both lots close as losses; cadence resets after exit.
+        """
+        cost = 0.001
+        prices = [100.0, 100.0, 100.0, 97.0, 97.0]
+        df = self._df(prices)
+        entry_sig = pd.Series([1, 0, 1, 0, 0], index=df.index, dtype=int)
+
+        class _Strat:
+            @staticmethod
+            def entries(_df):
+                return entry_sig
+
+            @staticmethod
+            def exit_all(lots, price):
+                total_inv = sum(l["notional"] for l in lots)
+                total_unr = sum(
+                    (price - l["entry_price"]) / l["entry_price"] * l["notional"]
+                    for l in lots
+                )
+                return total_unr / total_inv <= -0.015
+
+        sr, closed_lots, _ = simulate_lots(df, _Strat, self._gate(cost=cost, cadence=2))
+
+        self.assertEqual(len(closed_lots), 2, "both lots should close at bar 3")
+        self.assertFalse(any(closed_lots), "both lots should be losses")
 
 
 if __name__ == "__main__":
