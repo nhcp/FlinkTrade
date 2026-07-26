@@ -94,3 +94,31 @@ Rule: enter when 24h rolling annualised funding rate ≥ 20%; exit when < 10%.
 
 ### VERDICT: KILL
 
+
+---
+
+## 2026-07-26 | rsi_meanrev_1h_v2 | 84214e33
+
+**Gate:** rsi_meanrev_1h_v2  
+**Strategy:** rsi_meanrev_1h_v2  
+**Symbols:** BTCUSDT  
+**Timeframe:** 1h | data_range: full_history | cost_per_side: 0.0045  
+**Pass mode:** any_symbol  
+
+### Per-symbol metrics
+
+| Symbol | Total% | CAGR% | Sharpe | maxDD% | B&H Total% | B&H Sharpe | B&H maxDD% | Sh−BH | DD/BH | H1% | H2% | Switches |
+|--------|--------|-------|--------|--------|------------|-----------|-----------|-------|-------|-----|-----|----------|
+| BTCUSDT | -88.8 | -21.8 | -1.52 | 90.2 | +1401.3 | 0.78 | 83.9 | -2.30 | 1.07 | -58.4 | -73.2 | 502 |
+
+### Gate conditions
+
+| Condition | BTCUSDT |
+|-----------|---------|
+| `total_return_h1 > 0` | FAIL (-58.386) |
+| `total_return_h2 > 0` | FAIL (-73.161) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-2.297) |
+| `num_trades >= 100` | PASS |
+
+### VERDICT: KILL
+
