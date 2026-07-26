@@ -1,0 +1,14 @@
+{
+  "strategy": "rsi_meanrev_1h",
+  "symbols": ["BTCUSDT"],
+  "timeframe": "1h",
+  "data_range": "full_history",
+  "cost_per_side": 0.0045,
+  "pass_mode": "any_symbol",
+  "conditions": [
+    {"metric": "total_return_h1",      "operator": ">",  "threshold": 0},
+    {"metric": "total_return_h2",      "operator": ">",  "threshold": 0},
+    {"metric": "sharpe_minus_buyhold", "operator": ">=", "threshold": 0},
+    {"metric": "num_trades",           "operator": ">=", "threshold": 100}
+  ]
+}
