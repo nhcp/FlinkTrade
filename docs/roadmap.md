@@ -1,7 +1,7 @@
-# FlinkTrade Development Roadmap v8.8
+# FlinkTrade Development Roadmap v8.4
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.8 — June 20 2026**
+**Version 8.4 — July 26 2026**
 
 Adds a prominent, impossible-to-miss status marker at the top of Part 7: **ML TRACK STATUS: NO-GO** (confirmed June 20, cross-window validated — S7 stays paused, Phase 0 steps 4–12 not being pursued under the current label/feature scheme). New "Current Focus" subsection states plainly that active work is on the 9 rule-based/hybrid strategies, the 1H ATR fix (v8.7) is deployed, a separate isolated experimental sandbox is being built for new rule-based ideas (paper-only, outside Phase 1's evaluation set), and ML rework remains a possible future direction, not abandoned.
 
@@ -673,6 +673,16 @@ Outcome backtest at each candidate (net PF, n in parentheses):
 
 Deployed via `git pull` + `py_compile` syntax check + `safe_restart.sh` + `flinktrade.service` restart, in that order. Commit `6308ec7`.
 
+**July 26 2026 — Research harness deployed, seven gated experiments concluded**
+
+The pre-registered research harness (research/harness.py) was built, acceptance-tested against a port of the existing trend_test.py reference script, and used to run seven gated experiments. All seven produced KILL verdicts. Full per-symbol metrics and gate condition results for every run are in research/KILL_LOG.md. The pipeline rule governing how a strategy earns a lab slot was adopted and documented in docs/research-pipeline.md.
+
+The funding rate and OI logger (scripts/collect_oi_funding.py) was confirmed running on production, collecting samples every 5 minutes via cron since June 13 2026. It serves as a standing data tripwire for the eventual OI-feature rebuild and requires no further action at this stage.
+
+The seven experiments in run order: funding_capture_v1 (externally run before the harness existed, logged as a seed entry), trend_200sma_v1 (200-day SMA port), rsi_meanrev_1h_v1 (raw S6 long and short signal), rsi_meanrev_1h_v2 (S6 port with ATR SL/TP and 24h time stop), rsi_meanrev_1h_v3 (long-only amputation of v2 after diagnosing the short side as the primary loser), dca_4h_v1 (S5 DCA Bot port in the new lots mode). Not one strategy passed a gate condition other than minimum trade count.
+
+Two structural findings held across all high-frequency variants. RSI below 30 on 1H data acts as a continuation signal in BTC bear grinds, not a reversal signal, and ADX below 25 selects exactly those grinding conditions. Retail round-trip costs of 0.3 to 1.0 percent are the dominant failure mode; edges must be large or slow to survive them.
+
 **Verification hit a false alarm — worth recording as its own debugging lesson.** A one-off diagnostic script (`from app.strategy_lab import _update_market_regime, _regime_cache`) reported `regime: unknown, adx: 0.0, atr_1h_pct_btc: 0.0` after calling the function — looking exactly like a silent deployment failure, with no error printed anywhere to explain it. Traced systematically rather than assumed: confirmed `get_candles()` worked fine in isolation (real data, 50 rows); confirmed no exception was being thrown by wrapping the call in an explicit `try/except` with forced traceback. The actual cause: `from module import name` binds a *local* name to whatever object `name` referenced *at import time*. `_update_market_regime()` does `global _regime_cache; _regime_cache = {...}` — a full reassignment, not a mutation — which rebinds the *module's* attribute to a new dict, but the diagnostic script's separately-imported local name still pointed at the original (default) dict object, untouched by the module-level rebind. Switching to `import app.strategy_lab as sl; sl._regime_cache` (reading the attribute fresh off the module each time, after the call) immediately showed the real, correct values: `regime: trending, adx: 35.85, atr_1h_pct_btc: 0.292%` — sane, in-range, and confirming the gate is currently closed (0.292% < 0.683%) exactly as expected for BTC's current relatively quiet stretch.
 
 > **Lesson:** when a Python module reassigns one of its own module-level variables via `global` (a full rebind, not an in-place mutation), any code that did `from module import that_variable` earlier is holding a stale reference and will never see the update — it has to re-read the attribute off the module (`module.variable`) after the fact. This produced a deployment scare that was actually a diagnostic-tooling artifact; resolved by isolating each layer (raw fetch → function call with forced traceback → correct import pattern) rather than assuming the new code was broken.
@@ -951,6 +961,7 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - [x] **ATR gate calibration investigation resolved and deployed (v8.5–v8.7):** timeframe mismatch identified as dominant factor over threshold value; cost-margin-derived threshold tried and rejected by backtest before deployment; empirically re-derived (p90, 0.683%) and deployed for S1/S4/S6/S8/S9/S10. Full picture (which strategies fixed, untouched, or flagged) in Part 2's ATR gate status table.
 - [x] **S6 entry/exit logic code-reviewed** following its 0-for-15 result — no functional bug found; one stale comment fixed.
 - [x] Roadmap updated to v8.7
+- [x] **Research harness built and seven gated experiments run (v8.4, July 26 2026):** pre-registered harness with git enforcement, lots mode, and append-only kill log. Seven experiments run, all KILL. Pipeline rule adopted (docs/research-pipeline.md). Funding logger confirmed on prod. Full results in research/KILL_LOG.md.
 
 ### Pending — Phase 0, This Week
 
@@ -978,6 +989,14 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - [ ] Check PI_ETHUSD's typical 24h volume profile — not urgent, not a bug, but worth confirming whether extended zero-volume windows are routine for this contract, given S3 trades it
 - [ ] **Periodic full-process inventory** — list everything actually running in `bot.py`'s loop (every system, every import, every cron job) and diff against this roadmap. Incident 11 showed the roadmap can be wrong by omission even after multiple AI reviews.
 
+From July 26 2026 research session:
+
+Execute lab pauses for S5, S6, S7, S9, and Sentiment Contrarian. The research harness killed S5 (dca_4h_v1, -100%) and S6 (rsi_meanrev_1h_v1 through v3, -78% to -100%) under realistic deployment costs. S7 is already paused pending ML retrain. Pausing these in the live lab frees evaluation resources and prevents the paper balances from absorbing further structural losses while their hypotheses are known-failed.
+
+Investigate Momentum 1H (S10) zero trades. S10 is the only current strategy not covered by any research harness experiment. Confirm whether the live strategy is generating signals at the expected frequency or whether the entry conditions are silently blocking all entries, as happened with S6 in the June 20 ATR investigation.
+
+Add max_concurrent_lots and capital-base parameters to the harness lots mode. The dca_4h_v1 run produced effective leverage of 10x or more during accumulation phases, creating an equity path that diverges sharply from how the live DCA Bot actually behaves against a finite capital base. A capital-base parameter would normalize lot returns to a realistic per-strategy allocation and make the lots-mode equity curve meaningful.
+
 ### Pending — Phase 1+ (after Phase 0 retrain stable)
 
 - [ ] Set up Telegram/Discord automated alerting
@@ -993,6 +1012,7 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - [ ] OI features — confirm collection ≥25,920 rows (`wc -l data/oi_funding_history.csv`)
 - [ ] Compare live OI (90 days collected) against historical Coinglass OI
 - [ ] Retrain again with live OI features validated
+- [ ] C-13 90-day evaluation due late September 2026 — review all strategies that have accumulated 90 or more days of live paper data against the Part 9 kill/promote criteria.
 
 ### Non-technical pending
 
@@ -1004,6 +1024,6 @@ Run evaluation every Saturday via automated script, not manual SQL.
 
 ---
 
-**Last updated:** June 20 2026
-**Version:** 8.8 — Adds a prominent NO-GO status marker at the top of Part 7 for the ML track (S7/S9 label/feature scheme, confirmed June 20, cross-window validated — Phase 0 steps 4–12 not being pursued). New "Current Focus" subsection: active work is on the 9 rule-based/hybrid strategies, the 1H ATR fix (v8.7) is deployed, an isolated experimental sandbox is being built for new rule-based ideas outside Phase 1's evaluation set, and ML rework remains a possible future direction, not abandoned.
+**Last updated:** July 26 2026
+**Version:** 8.4 — Adds July 26 2026 section in Part 3 covering the research harness deployment, seven gated experiments (all KILL), funding logger confirmed on prod, and pipeline rule adopted. New pending items: lab pauses for S5/S6/S7/S9/S3, Momentum 1H zero-trades investigation, harness lots capital-base parameter, C-13 September evaluation. Completed-items entry added.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
