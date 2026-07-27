@@ -25,10 +25,10 @@ CACHE_DIR = RESEARCH_DIR / "data_cache"
 
 _BINANCE_URL = "https://api.binance.com/api/v3/klines"
 _FULL_HISTORY_MS = 1_483_228_800_000   # 2017-01-01 00:00:00 UTC
-_BAR_MS = {"1d": 86_400_000, "1h": 3_600_000}
+_BAR_MS = {"1d": 86_400_000, "1h": 3_600_000, "5m": 300_000}
 
 # Annualisation factors for Sharpe — used by harness.py
-ANNUALIZE = {"1d": 365, "1h": 8760}
+ANNUALIZE = {"1d": 365, "1h": 8760, "5m": 105_120}   # 5m: 288 bars/day × 365
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +49,7 @@ def fetch_ohlcv(symbol: str, interval: str, data_range) -> pd.DataFrame:
          "end":   "YYYY-MM-DD"}                 -> explicit window
     """
     if interval not in _BAR_MS:
-        raise ValueError(f"Unsupported interval {interval!r}. Use '1d' or '1h'.")
+        raise ValueError(f"Unsupported interval {interval!r}. Supported: {sorted(_BAR_MS)}")
 
     start_ms, end_ms = _parse_data_range(data_range)
     cache_path = CACHE_DIR / f"{symbol}_{interval}.parquet"
