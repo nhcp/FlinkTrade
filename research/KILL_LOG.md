@@ -836,3 +836,61 @@ Retail round-trip costs of 0.3 to 1.0 percent are the dominant failure mode acro
 
 ### VERDICT: KILL
 
+
+---
+
+## 2026-07-27 | dca_4h_v2 | 0fa31f56
+
+**Gate:** dca_4h_v2  
+**Strategy:** dca_4h_v2  
+**Symbols:** BTCUSDT  
+**Timeframe:** 1h | data_range: full_history | cost_per_side: 0.00145  
+**Pass mode:** any_symbol  
+
+### Per-symbol metrics
+
+| Symbol | Total% | CAGR% | Sharpe | maxDD% | B&H Total% | B&H Sharpe | B&H maxDD% | Sh−BH | DD/BH | H1% | H2% | Lots |
+|--------|--------|-------|--------|--------|------------|-----------|-----------|-------|-------|-----|-----|----------|
+| BTCUSDT | -100.0 | -89.6 | -0.66 | 100.0 | +1409.0 | 0.78 | 83.9 | -1.44 | 1.19 | -100.0 | -100.0 | 7900 |
+
+### Gate conditions
+
+| Condition | BTCUSDT |
+|-----------|---------|
+| `total_return_h1 > 0` | FAIL (-99.979) |
+| `total_return_h2 > 0` | FAIL (-99.999) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-1.442) |
+| `win_rate >= 0.5` | FAIL (0.483) |
+| `num_trades >= 1000` | PASS |
+
+### VERDICT: KILL
+
+
+---
+
+## 2026-07-27 | dca_4h_v1 | 0fa31f56
+
+**Gate:** dca_4h_v1  
+**Strategy:** dca_4h  
+**Symbols:** BTCUSDT  
+**Timeframe:** 1h | data_range: full_history | cost_per_side: 0.00145  
+**Pass mode:** any_symbol  
+
+### Per-symbol metrics
+
+| Symbol | Total% | CAGR% | Sharpe | maxDD% | B&H Total% | B&H Sharpe | B&H maxDD% | Sh−BH | DD/BH | H1% | H2% | Lots |
+|--------|--------|-------|--------|--------|------------|-----------|-----------|-------|-------|-----|-----|----------|
+| BTCUSDT | -100.0 | -100.0 | -0.53 | 100.0 | +1409.0 | 0.78 | 83.9 | -1.32 | 1.19 | -100.0 | -100.0 | 11537 |
+
+### Gate conditions
+
+| Condition | BTCUSDT |
+|-----------|---------|
+| `total_return_h1 > 0` | FAIL (-100.000) |
+| `total_return_h2 > 0` | FAIL (-100.000) |
+| `sharpe_minus_buyhold >= 0` | FAIL (-1.316) |
+| `win_rate >= 0.5` | FAIL (0.476) |
+| `num_trades >= 1000` | PASS |
+
+### VERDICT: KILL
+
