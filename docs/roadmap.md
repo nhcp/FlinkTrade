@@ -1,7 +1,7 @@
-# FlinkTrade Development Roadmap v8.4
+# FlinkTrade Development Roadmap v8.5
 
 **Verified by:** Claude Code + Claude/Anthropic + ChatGPT + Gemini 2.5 Thinking
-**Version 8.4 — July 26 2026**
+**Version 8.5 — July 27 2026**
 
 Adds a prominent, impossible-to-miss status marker at the top of Part 7: **ML TRACK STATUS: NO-GO** (confirmed June 20, cross-window validated — S7 stays paused, Phase 0 steps 4–12 not being pursued under the current label/feature scheme). New "Current Focus" subsection states plainly that active work is on the 9 rule-based/hybrid strategies, the 1H ATR fix (v8.7) is deployed, a separate isolated experimental sandbox is being built for new rule-based ideas (paper-only, outside Phase 1's evaluation set), and ML rework remains a possible future direction, not abandoned.
 
@@ -687,6 +687,16 @@ Two structural findings held across all high-frequency variants. RSI below 30 on
 
 > **Lesson:** when a Python module reassigns one of its own module-level variables via `global` (a full rebind, not an in-place mutation), any code that did `from module import that_variable` earlier is holding a stale reference and will never see the update — it has to re-read the attribute off the module (`module.variable`) after the fact. This produced a deployment scare that was actually a diagnostic-tooling artifact; resolved by isolating each layer (raw fetch → function call with forced traceback → correct import pattern) rather than assuming the new code was broken.
 
+**July 27 2026 — Walk-forward sweep program complete: alpha, not cost**
+
+The walk-forward sweep program concluded with zero passes across twenty-one total experiments. The July 27 session added dca_4h_v2 (lots-mode DCA with 1H cap=6), dca_5m_v3 (5m resolution DCA, Sharpe −1.28 vs −0.66 for 1H — worse, more loss cycles at finer resolution), ten WF-SWEEP families (pre-registered walk-forward harness across BTCUSDT+ETHUSDT full history, 18-month IS / 6-month OOS rolling windows), and four maker-fill retests (*_maker_v1) of the four families that showed positive stitched OOS returns at taker cost.
+
+The maker-fill retests were the diagnostic fulcrum. Fill rates came in at 97–100%, proving that limit orders at the signal bar's close fill reliably under a 1-bar window. The informational maker column in WF-SWEEP was not materially wrong about fill rates. Cost is not the wall. The binding constraint is alpha: not one of the twenty-one experiments beat buy-and-hold Sharpe on both symbols after fee adjustment. trend_pullback came closest (positive OOS returns on both symbols at taker cost, +116.7% BTC, +41.8% ETH) but failed risk-adjustment because its returns track bull-market exposure, not timing skill.
+
+Standing finding #3 in KILL_LOG was updated with confirmed C-13 data: shadow-sim +9.72% vs live +2.84% over the same forward window. Direction 2 confirmed: live 5-min stop checks suppress the daily-close rule's addon mechanic, causing the simulation to outperform live in profitable regimes. C-13 full evaluation due September 2026.
+
+Research program suspended. No new strategy families will be tested until the ML label pipeline and locked holdout partition are rebuilt. Fix 10 retraining (P2a) is next — 30 days of clean data under the June 14 fixes have been collected and the 25/25/50 label distribution is ready, pending explicit approval per CLAUDE.md Fix 10 gate.
+
 ---
 
 ## PART 7 — FUTURE PLAN (revised June 19 2026 after 3 rounds of AI review)
@@ -989,13 +999,13 @@ Run evaluation every Saturday via automated script, not manual SQL.
 - [ ] Check PI_ETHUSD's typical 24h volume profile — not urgent, not a bug, but worth confirming whether extended zero-volume windows are routine for this contract, given S3 trades it
 - [ ] **Periodic full-process inventory** — list everything actually running in `bot.py`'s loop (every system, every import, every cron job) and diff against this roadmap. Incident 11 showed the roadmap can be wrong by omission even after multiple AI reviews.
 
-From July 26 2026 research session:
+From July 26–27 2026 research session:
 
-Execute lab pauses for S5, S6, S7, S9, and Sentiment Contrarian. The research harness killed S5 (dca_4h_v1, -100%) and S6 (rsi_meanrev_1h_v1 through v3, -78% to -100%) under realistic deployment costs. S7 is already paused pending ML retrain. Pausing these in the live lab frees evaluation resources and prevents the paper balances from absorbing further structural losses while their hypotheses are known-failed.
+- [ ] **Pause S5, S6, S7, S9, and Sentiment Contrarian in the live lab** (dashboard action, not code — set `active: false` via dashboard for each). Research harness results: S5 dca_4h_v1 −100%, S6 rsi_meanrev_1h_v1/v2/v3 −78% to −100%, all under realistic costs. S7 is already paused pending ML retrain. Sentiment Contrarian included for consistency with the known-failed hypothesis set. Pausing frees evaluation resources and stops the paper balances absorbing structural losses.
 
-Investigate Momentum 1H (S10) zero trades. S10 is the only current strategy not covered by any research harness experiment. Confirm whether the live strategy is generating signals at the expected frequency or whether the entry conditions are silently blocking all entries, as happened with S6 in the June 20 ATR investigation.
+- [x] **S10 Momentum 1H zero-trades investigated (2026-07-27).** Not a bug. Gate chain: ranging-regime block → 1H ATR gate (< 0.683%) → volume spike 1.5× checked on the CURRENT INCOMPLETE bar → 0.7% return from last closed bar's close → 4H EMA9/21 direction confirm → macro SELL block. All five conditions must fire simultaneously. The binding constraint is the volume spike check: it requires `vol_now > vol_avg * 1.5` where `vol_now` is the bar still forming. A 5-minute incomplete bar rarely has enough volume to satisfy a rolling-average multiplier even when the hour eventually will. Zero trades in a single month on this strategy is plausible under moderate BTC volatility. No fix applied — the gate chain is intentional design.
 
-Add max_concurrent_lots and capital-base parameters to the harness lots mode. The dca_4h_v1 run produced effective leverage of 10x or more during accumulation phases, creating an equity path that diverges sharply from how the live DCA Bot actually behaves against a finite capital base. A capital-base parameter would normalize lot returns to a realistic per-strategy allocation and make the lots-mode equity curve meaningful.
+- [ ] **Add max_concurrent_lots and capital-base parameters to the harness lots mode.** The dca_4h_v1 run produced effective leverage of 10x or more during accumulation phases, creating an equity path that diverges sharply from how the live DCA Bot actually behaves against a finite capital base. A capital-base parameter would normalize lot returns to a realistic per-strategy allocation and make the lots-mode equity curve meaningful.
 
 ### Pending — Phase 1+ (after Phase 0 retrain stable)
 
@@ -1024,6 +1034,6 @@ Add max_concurrent_lots and capital-base parameters to the harness lots mode. Th
 
 ---
 
-**Last updated:** July 26 2026
-**Version:** 8.4 — Adds July 26 2026 section in Part 3 covering the research harness deployment, seven gated experiments (all KILL), funding logger confirmed on prod, and pipeline rule adopted. New pending items: lab pauses for S5/S6/S7/S9/S3, Momentum 1H zero-trades investigation, harness lots capital-base parameter, C-13 September evaluation. Completed-items entry added.
+**Last updated:** July 27 2026
+**Version:** 8.5 — Adds July 27 2026 section in Part 3 closing the walk-forward sweep program (14 experiments, 0 passes, corrected diagnosis: alpha not cost). Updates pending items: lab pauses for S5/S6/S7/S9/Sentiment Contrarian consolidated to one dashboard-action item; S10 zero-trades investigation closed (gate chain intentional design, not a bug); lots capital-base parameter remains open.
 **Sources:** Claude Code, Claude/Anthropic, ChatGPT, Gemini 2.5 Thinking
