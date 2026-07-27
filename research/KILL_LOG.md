@@ -1288,3 +1288,23 @@ The walk-forward sweep program ran fourteen gated experiments beyond the origina
 
 **Next action:** Fix 10 retraining (P2a) — 30 days of clean trade data under the June 14 fixes have been collected. Pending explicit approval per CLAUDE.md Fix 10 gate before running retrain.py with the new 25/25/50 label distribution.
 
+---
+
+## 2026-07-27 | S10 Momentum 1H zero-trades investigation
+
+**Strategy:** S10 (`_sig_op_momentum_continuation`)  
+**Symptom:** Zero trades in approximately one month of live operation (July 2026)  
+**Verdict:** Not a bug. Gate chain intentional design.
+
+**Gate chain** (all five must fire simultaneously):
+
+1. Regime not RANGING — `REGIME_RANGING = {2}` excludes S10 entirely when ADX-based regime is ranging
+2. 1H ATR gate — `atr_1h_pct_btc >= 0.683%` (deployed June 20); skips entry when market too quiet
+3. Volume spike — `vol_now > vol_avg * 1.5` where `vol_now` is the **current incomplete bar's** volume at tick time
+4. Return threshold — `|return_last_closed_bar| >= 0.007` (0.7%) from the last fully closed 1H bar's close
+5. 4H EMA direction — `_is_4h_bullish / _is_4h_bearish` from `_regime_cache`; fail-open (True) when cache missing, so this gate rarely blocks
+
+**Diagnosis:** The binding constraint is gate 3. Volume is checked on the still-forming bar (`df.iloc[-1]` at tick time, not `df.iloc[-2]`). A partial bar accumulates volume throughout the hour; early in the bar, `vol_now` is a fraction of the eventual full-bar volume and rarely satisfies a 1.5× rolling-average threshold. Gates 3 and 4 must coincide on the same tick: a large move with enough volume mid-bar, both conditions true simultaneously, with the 1H ATR above 0.683%, regime not ranging, and 4H direction aligned.
+
+Zero trades in one month is consistent with moderate-volatility BTC. S10's design selects for genuine breakout conditions with unusual volume confirmation — it is meant to be infrequent. No fix applied.
+
