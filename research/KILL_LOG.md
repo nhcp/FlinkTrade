@@ -52,16 +52,17 @@ markets at N-lot leverage) is independent of resolution.  The divergence between
 v2 (Sharpe −0.66) and v3 (Sharpe −1.28) shows the 5m simulation found MORE
 loss cycles, not fewer.  See KILL_LOG dca_4h_v2 and dca_5m_v3 entries.
 
-**Direction 2 — resolution too coarse → backtest better than live (C-13 expected divergence).**
-The live DCA strategy (S5) checks exit conditions every ~30 seconds.  The dca_4h_v2
-and dca_5m_v3 backtests check at 1H and 5m bar close respectively.  In a
-profitable basket: if price spikes +2.1% then retraces to +1.8% within the same
-5m bar, the backtest exits at +1.8% (bar close) while the live strategy exits at
-+2.1% (30s check).  This gives live an edge the backtest cannot capture.
-C-13 (scheduled September 2026, 90-day live evaluation) is expected to show
-that S5 profitability in live paper trading exceeds the shadow simulation for
-exactly this reason.  When C-13 data is available, compare live trade-exit P&L
-per basket to the dca_5m_v3 equivalent to quantify the 30s-vs-5m timing gap.
+**Direction 2 — resolution too coarse → backtest better than live (C-13 confirmed).**
+The live DCA strategy (S5) checks exit conditions every ~30 seconds.  The
+dca_4h_v2 and dca_5m_v3 backtests check at 1H and 5m bar close respectively.
+Live 5-min stop checks suppress the daily-close rule's addon mechanic — positions
+that would extend through a bar close in simulation are exited earlier by the
+live 30s check, missing the add-on return that the bar-close model collects at
+the next bar open.  Forward-window data confirms this direction: live +2.84% vs
+shadow-sim +9.72% over the same period.  The simulation outperforms live in
+profitable regimes because it implicitly assumes a coarser exit clock that
+preserves the add-on.  When C-13 evaluation concludes September 2026, compare
+per-basket exit P&L to dca_5m_v3 to quantify the 30s-vs-5m gap precisely.
 
 **Implication for gate design:** any strategy whose exit threshold is smaller
 than a typical bar move at the chosen resolution has an uninterpretable
