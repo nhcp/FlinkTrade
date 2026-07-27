@@ -29,9 +29,10 @@ PARAM_GRID = {
     "tp_mult":         [2.0, 3.0, 4.0, 5.0],  # × ATR(14)
 }
 # Grid size: 3 × 4 × 4 × 4 = 192 combos.
-# Fixed time exit: _TIME_EXIT = 72 bars.
+# Fixed time exit: TIME_EXIT = 72 bars.
 
-_TIME_EXIT = 72
+TIME_EXIT = 72
+_TIME_EXIT = TIME_EXIT  # backward-compat alias
 
 
 def _rsi(close: pd.Series, period: int = 14) -> pd.Series:
@@ -106,3 +107,19 @@ def positions(df: pd.DataFrame, **params) -> pd.Series:
             pos[i] = side
 
     return pd.Series(pos, index=df.index, dtype=int)
+
+
+def signals(df: pd.DataFrame, **params) -> pd.Series:
+    """
+    Raw entry signal at each bar, independent of trade state.
+    Used by the maker-fill simulation in sweep.py.
+    Returns +1 (long), -1 (short), 0 (no signal).
+    """
+    ema_period = int(params["ema_period"])
+    rsi_lo     = float(params["rsi_pullback_lo"])
+    ema = df["close"].ewm(span=ema_period, adjust=False).mean()
+    rsi = _rsi(df["close"])
+    sig = pd.Series(0, index=df.index, dtype=int)
+    sig[(df["close"] > ema) & (rsi < rsi_lo)]                =  1
+    sig[(df["close"] < ema) & (rsi > (100.0 - rsi_lo))]     = -1
+    return sig

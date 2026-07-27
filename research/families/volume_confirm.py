@@ -32,10 +32,11 @@ PARAM_GRID = {
     "tp_mult":  [2.0, 3.0, 4.0],           # × ATR(14)
 }
 # Grid size: 4 × 4 × 4 × 3 = 192 combos.
-# Fixed time exit: _TIME_EXIT = 48 bars.
+# Fixed time exit: TIME_EXIT = 48 bars.
 # Volume average period: 2 × lookback (computed inside positions).
 
-_TIME_EXIT = 48
+TIME_EXIT = 48
+_TIME_EXIT = TIME_EXIT  # backward-compat alias
 
 
 def _atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
@@ -110,3 +111,21 @@ def positions(df: pd.DataFrame, **params) -> pd.Series:
             pos[i] = side
 
     return pd.Series(pos, index=df.index, dtype=int)
+
+
+def signals(df: pd.DataFrame, **params) -> pd.Series:
+    """
+    Raw entry signal at each bar, independent of trade state.
+    Used by the maker-fill simulation in sweep.py.
+    Returns +1 (long), -1 (short), 0 (no signal).
+    """
+    lookback = int(params["lookback"])
+    vol_mult = float(params["vol_mult"])
+    prior_high = df["close"].rolling(lookback).max().shift(1)
+    prior_low  = df["close"].rolling(lookback).min().shift(1)
+    vol_avg    = df["volume"].rolling(lookback * 2).mean()
+    vol_ok     = df["volume"] >= vol_mult * vol_avg
+    sig = pd.Series(0, index=df.index, dtype=int)
+    sig[vol_ok & (df["close"] > prior_high)]  =  1
+    sig[vol_ok & (df["close"] < prior_low)]   = -1
+    return sig

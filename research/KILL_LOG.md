@@ -7,6 +7,71 @@ see the referenced script for exact methodology.
 
 ---
 
+## Standing findings
+
+These are structural observations derived from multiple experiments.
+They are part of the research record and inform gate design.
+
+---
+
+### Finding #1 — Taker cost makes 1H BTC/ETH trend strategies marginal
+
+WF-SWEEP batch (2026-07-27, 10 families, 84 months OOS): all 10 KILL at taker
+cost 0.00145. Median taker total-return gap vs maker: ~150–300%.  Four families
+(dual_momentum, trend_pullback, volatility_expansion, volume_confirm) show
+positive stitched OOS at maker cost, confirming the execution-cost wedge is
+load-bearing at this notional level and trade frequency.
+
+---
+
+### Finding #2 — The informational maker column is an optimistic bound, not a fill model
+
+The maker column in WF-SWEEP reports assumes every entry and exit fills at the
+maker rate.  Real maker fill rates on limit orders at the signal bar's close
+will be < 100% because the limit is placed at the CLOSE price; subsequent bars
+that open above/below it do not fill the limit.  The actual improvement over
+taker will be somewhere between 0 and the full maker-column gap depending on
+fill rate and the proportion of exits that fall back to taker.  The *_maker_v1
+experiments (2026-07-27) provide a pessimistic estimate of that gap under a
+1-bar fill-window model.
+
+---
+
+### Finding #3 — Stop-check resolution is part of the strategy definition, not an implementation detail
+
+Changing the bar resolution used to check exit conditions changes the strategy,
+not just its implementation.  The error has two directions:
+
+**Direction 1 — resolution too coarse → backtest worse than live (DCA v2 vs v3).**
+DCA v2 ran on 1H bars with a −1.5% basket exit threshold.  A single −7.7% 1H
+bar with 6 lots open delivered −47% reference equity before the exit fired at
+bar close.  Moving to 5m (DCA v3) reduced the worst single bar to ~5-minute
+exposure — improving the bar-level representation — but the strategy still
+destroyed capital because the fundamental problem (iterative losses in bear
+markets at N-lot leverage) is independent of resolution.  The divergence between
+v2 (Sharpe −0.66) and v3 (Sharpe −1.28) shows the 5m simulation found MORE
+loss cycles, not fewer.  See KILL_LOG dca_4h_v2 and dca_5m_v3 entries.
+
+**Direction 2 — resolution too coarse → backtest better than live (C-13 expected divergence).**
+The live DCA strategy (S5) checks exit conditions every ~30 seconds.  The dca_4h_v2
+and dca_5m_v3 backtests check at 1H and 5m bar close respectively.  In a
+profitable basket: if price spikes +2.1% then retraces to +1.8% within the same
+5m bar, the backtest exits at +1.8% (bar close) while the live strategy exits at
++2.1% (30s check).  This gives live an edge the backtest cannot capture.
+C-13 (scheduled September 2026, 90-day live evaluation) is expected to show
+that S5 profitability in live paper trading exceeds the shadow simulation for
+exactly this reason.  When C-13 data is available, compare live trade-exit P&L
+per basket to the dca_5m_v3 equivalent to quantify the 30s-vs-5m timing gap.
+
+**Implication for gate design:** any strategy whose exit threshold is smaller
+than a typical bar move at the chosen resolution has an uninterpretable
+backtest.  The gate timeframe must be chosen so that bar moves are small relative
+to the exit threshold, or the strategy must be modelled differently (e.g.
+intra-bar path simulation).
+
+---
+
+
 ## 2026-07-26 | funding_capture_v1 | EXTERNAL
 
 **Gate:** funding_capture_v1  

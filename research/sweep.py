@@ -76,12 +76,17 @@ from harness import (  # noqa: E402
     REPO_ROOT,
 )
 
-RESEARCH_DIR    = Path(__file__).resolve().parent
-FAMILIES_DIR    = RESEARCH_DIR / "families"
-GATES_SWEEP_DIR = RESEARCH_DIR / "gates" / "sweep"
+RESEARCH_DIR     = Path(__file__).resolve().parent
+FAMILIES_DIR     = RESEARCH_DIR / "families"
+GATES_SWEEP_DIR  = RESEARCH_DIR / "gates" / "sweep"
+MAKER_GATES_DIR  = RESEARCH_DIR / "gates" / "maker"
 
-TAKER_COST = 0.00145
+TAKER_COST  = 0.00145
 MAKER_COST  = 0.0006
+
+# Maker fill model costs (used in _maker_sim).
+_MF_MAKER = 0.0006   # maker-filled leg
+_MF_TAKER = 0.00145  # taker leg (SL exits, fallback exits)
 
 _OPS = {
     ">=": lambda v, t: v >= t,
@@ -312,29 +317,29 @@ def sweep_symbol(
     """
     Run the full walk-forward sweep for one symbol.
 
+    Supports two execution models set by family["execution_model"]:
+        "close_bar" (default) — standard taker/maker dual-cost close-bar sim.
+        "maker_v1"            — pessimistic maker-fill simulation (_maker_sim).
+
     Returns a result dict:
-        windows          -- list of per-window reports (see below)
-        oos_metrics_taker -- stitched OOS metrics at taker cost (gate evaluation)
-        oos_metrics_maker  -- stitched OOS metrics at maker cost (informational)
-        total_combos     -- number of combos evaluated per window
-        total_windows    -- number of windows
-        total_oos_months -- total OOS coverage in months
-
-    Per-window report keys:
-        window_num, is_period, oos_period, combos_searched,
-        selected_params, is_sharpe (IS-only -- not a gate metric),
-        is_trades (IS-only), oos_sharpe_taker, oos_sharpe_maker,
-        oos_return_taker, oos_return_maker, oos_trades.
+        windows               -- list of per-window reports
+        oos_metrics_taker     -- stitched OOS metrics at taker cost (close_bar mode only)
+        oos_metrics_maker     -- stitched OOS metrics at maker cost (close_bar mode only)
+        oos_metrics_maker_sim -- stitched OOS metrics from maker-fill model (maker_v1 only)
+        total_combos          -- number of combos evaluated per window
+        total_windows         -- number of windows
+        total_oos_months      -- total OOS coverage in months
     """
-    interval   = family.get("timeframe", "1h")
-    is_months  = family.get("is_months",    18)
-    oos_months = family.get("oos_months",    6)
-    step_months = family.get("step_months",  6)
-    min_trades = family.get("min_trades_is", 30)
-    grid       = family["param_grid"]
-    ann        = ANNUALIZE.get(interval, 8760)
+    execution_model = family.get("execution_model", "close_bar")
 
-    # Build parameter combos in deterministic order (sorted keys).
+    interval    = family.get("timeframe", "1h")
+    is_months   = family.get("is_months",    18)
+    oos_months  = family.get("oos_months",    6)
+    step_months = family.get("step_months",  6)
+    min_trades  = family.get("min_trades_is", 30)
+    grid        = family["param_grid"]
+    ann         = ANNUALIZE.get(interval, 8760)
+
     param_names  = sorted(grid.keys())
     param_values = [grid[k] for k in param_names]
     all_combos   = [
@@ -350,27 +355,80 @@ def sweep_symbol(
         )
 
     window_reports = []
+
+    if execution_model == "maker_v1":
+        # ---- Maker-fill execution model ----
+        oos_sr_list  = []
+        oos_bh_list  = []
+        oos_fs_list  = []
+
+        for w in windows:
+            is_df  = w["is_df"]
+            oos_df = w["oos_df"]
+
+            combos_metrics = [
+                (params, _eval_is_combo_maker(is_df, strategy_mod, params, ann))
+                for params in all_combos
+            ]
+            best_params, best_is = select_best_combo(combos_metrics, min_trades)
+            if best_params is None:
+                raise ValueError(
+                    f"Window {w['window_num']}: no combo met min_trades_is={min_trades}."
+                )
+
+            sr_oos, bh_oos, fs_oos = _maker_sim(oos_df, strategy_mod, best_params)
+            oos_sr_list.append(sr_oos)
+            oos_bh_list.append(bh_oos)
+            oos_fs_list.append(fs_oos)
+
+            oos_sh  = _sharpe(sr_oos, ann)
+            oos_ret = float(((1.0 + sr_oos).prod() - 1.0) * 100.0)
+
+            window_reports.append({
+                "window_num":      w["window_num"],
+                "is_period":       (str(w["is_start"].date()), str(w["is_end"].date())),
+                "oos_period":      (str(w["oos_start"].date()), str(w["oos_end"].date())),
+                "combos_searched": len(all_combos),
+                "selected_params": best_params,
+                "is_sharpe":       best_is["sharpe"],
+                "is_trades":       best_is["num_trades"],
+                "oos_sharpe":      oos_sh,
+                "oos_return":      oos_ret,
+                "oos_trades":      fs_oos["n_maker_entries"],
+                "oos_fill_rate":   fs_oos["fill_rate"],
+                "oos_taker_share": fs_oos["taker_share"],
+            })
+
+        total_oos_months = len(windows) * oos_months
+        maker_sim_m = _stitch_metrics_maker(
+            oos_sr_list, oos_bh_list, oos_fs_list, ann, total_oos_months,
+        )
+        return {
+            "windows":               window_reports,
+            "oos_metrics_maker_sim": maker_sim_m,
+            "total_combos":          len(all_combos),
+            "total_windows":         len(windows),
+            "total_oos_months":      total_oos_months,
+        }
+
+    # ---- Standard close-bar execution model ----
     oos_sp_list, oos_rv_list, oos_sw_list, oos_bh_list = [], [], [], []
 
     for w in windows:
         is_df  = w["is_df"]
         oos_df = w["oos_df"]
 
-        # Evaluate all combos on IS (taker cost -- selection only).
         combos_metrics = [
             (params, _eval_is_combo(is_df, strategy_mod, params, ann))
             for params in all_combos
         ]
-
         best_params, best_is = select_best_combo(combos_metrics, min_trades)
-
         if best_params is None:
             raise ValueError(
                 f"Window {w['window_num']}: no combo met min_trades_is={min_trades}. "
                 "Reduce min_trades_is or expand the param_grid."
             )
 
-        # Apply selected combo to OOS (unseen data).
         sp, rv, switch = _positions_raw(oos_df, strategy_mod, best_params)
         bh = rv.copy()
 
@@ -380,7 +438,7 @@ def sweep_symbol(
         oos_bh_list.append(bh)
 
         sr_taker_w = sp * rv - TAKER_COST * switch
-        sr_maker_w  = sp * rv - MAKER_COST  * switch
+        sr_maker_w = sp * rv - MAKER_COST  * switch
 
         window_reports.append({
             "window_num":      w["window_num"],
@@ -388,13 +446,13 @@ def sweep_symbol(
             "oos_period":      (str(w["oos_start"].date()), str(w["oos_end"].date())),
             "combos_searched": len(all_combos),
             "selected_params": best_params,
-            "is_sharpe":       best_is["sharpe"],     # IS-only -- never a gate metric
-            "is_trades":       best_is["num_trades"],  # IS-only
-            "oos_sharpe_taker":  _sharpe(sr_taker_w, ann),
-            "oos_sharpe_maker":  _sharpe(sr_maker_w,  ann),
-            "oos_return_taker":  float(((1.0 + sr_taker_w).prod() - 1.0) * 100.0),
-            "oos_return_maker":  float(((1.0 + sr_maker_w).prod()  - 1.0) * 100.0),
-            "oos_trades":        int(switch.sum()),
+            "is_sharpe":       best_is["sharpe"],
+            "is_trades":       best_is["num_trades"],
+            "oos_sharpe_taker": _sharpe(sr_taker_w, ann),
+            "oos_sharpe_maker": _sharpe(sr_maker_w,  ann),
+            "oos_return_taker": float(((1.0 + sr_taker_w).prod() - 1.0) * 100.0),
+            "oos_return_maker": float(((1.0 + sr_maker_w).prod()  - 1.0) * 100.0),
+            "oos_trades":       int(switch.sum()),
         })
 
     total_oos_months = len(windows) * oos_months
@@ -402,14 +460,328 @@ def sweep_symbol(
         oos_sp_list, oos_rv_list, oos_sw_list, oos_bh_list,
         ann, total_oos_months,
     )
+    return {
+        "windows":           window_reports,
+        "oos_metrics_taker": taker_m,
+        "oos_metrics_maker": maker_m,
+        "total_combos":      len(all_combos),
+        "total_windows":     len(windows),
+        "total_oos_months":  total_oos_months,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Maker-fill execution model
+# ---------------------------------------------------------------------------
+
+def _atr_for_maker(df: pd.DataFrame, period: int) -> pd.Series:
+    """ATR(period) using EWM alpha=1/period — matches the formula in all four family modules."""
+    prev = df["close"].shift(1)
+    tr = pd.concat(
+        [(df["high"] - df["low"]),
+         (df["high"] - prev).abs(),
+         (df["low"]  - prev).abs()],
+        axis=1,
+    ).max(axis=1)
+    return tr.ewm(alpha=1.0 / period, adjust=False).mean()
+
+
+def _maker_sim(
+    df: pd.DataFrame,
+    strategy_mod,
+    params: dict,
+) -> tuple:
+    """
+    Pessimistic maker-fill simulation.
+
+    Entry rule:
+        At bar i a raw signal fires.  Place a limit order at closes[i].
+        Bar i+1: fill if buy and lows[i+1] < closes[i], or sell and highs[i+1] > closes[i].
+        Unfilled after 1 bar → trade missed entirely.  Entry cost: _MF_MAKER.
+
+    Exit rules:
+        SL (closes[j] breaches sl level): always taker.  Cost: _MF_TAKER.
+        TP / time exit (closes[j] hits tp or time >= TIME_EXIT):
+            Try maker limit at closes[j] for 1 bar.
+            Bar j+1: fill if buy-exit (sell limit) and highs[j+1] >= closes[j],
+                          or sell-exit (buy limit) and lows[j+1] <= closes[j].
+            If unfilled: taker fallback at closes[j+1].  Cost: _MF_TAKER.
+            Maker fill: cost _MF_MAKER.  The pending bar earns 0 on the strategy
+            leg (limit fills at closes[j] = same as prior close; return = 0).
+            Taker fallback bar earns the full bar return of bar j+1.
+
+    SL/TP levels: computed as entry_price ± side × sl_mult × ATR at the signal bar.
+    ATR period: params.get("atr_period", 14) — volatility_expansion uses a
+    parameterised period; the others use 14.
+
+    Returns:
+        sr          — pd.Series of per-bar strategy returns (index = df.index).
+        bh          — pd.Series of buy-and-hold bar returns.
+        fill_stats  — dict with counts used for fill_rate / taker_share reporting.
+    """
+    if not hasattr(strategy_mod, "signals"):
+        raise AttributeError(
+            f"{strategy_mod.__name__} must expose signals(df, **params) for maker mode."
+        )
+
+    raw_sigs  = strategy_mod.signals(df, **params).values
+    closes    = df["close"].values
+    highs     = df["high"].values
+    lows      = df["low"].values
+    n         = len(closes)
+
+    atr_period = int(params.get("atr_period", 14))
+    atr_vals   = _atr_for_maker(df, atr_period).values
+    sl_mult    = float(params["sl_mult"])
+    tp_mult    = float(params["tp_mult"])
+    time_exit  = int(getattr(strategy_mod, "TIME_EXIT", 72))
+
+    # States
+    _FLAT = 0; _PEND_ENTRY = 1; _IN_TRADE = 2; _PEND_EXIT = 3
+
+    state = _FLAT
+    side  = 0
+    sl = tp = 0.0
+    entry_bar = 0
+
+    pending_limit      = 0.0
+    pending_side       = 0
+    pending_exit_price = 0.0
+    pending_exit_side  = 0
+
+    bar_sr = [0.0] * n
+
+    # Per-trade tracking for win-rate
+    _trade_cumret = 0.0
+    _closed_wins  = 0
+    _closed_total = 0
+
+    # Fill statistics
+    n_entry_attempts  = 0
+    n_maker_entries   = 0
+    n_missed_entries  = 0
+    n_sl_exits        = 0
+    n_tp_time_exits   = 0
+    n_maker_exits     = 0
+    n_taker_fallbacks = 0
+
+    import math as _math
+
+    for i in range(n):
+        c = closes[i]
+        r = (c / closes[i - 1] - 1.0) if i > 0 else 0.0
+
+        # ------------------------------------------------------------------
+        # Resolve pending state first (uses this bar's high/low to check fill)
+        # ------------------------------------------------------------------
+
+        if state == _PEND_ENTRY:
+            # Check maker entry fill
+            if (pending_side == 1  and lows[i]  < pending_limit) or \
+               (pending_side == -1 and highs[i] > pending_limit):
+                # Filled at pending_limit (signal-bar close).
+                atr_at_signal = float(atr_vals[i - 1]) if i > 0 else float(atr_vals[i])
+                side      = pending_side
+                sl        = pending_limit - side * sl_mult * atr_at_signal
+                tp        = pending_limit + side * tp_mult * atr_at_signal
+                entry_bar = i
+                state     = _IN_TRADE
+                # Earn this bar's return from pending_limit to closes[i].
+                bar_sr[i] = side * r - _MF_MAKER
+                _trade_cumret = side * r - _MF_MAKER
+                n_maker_entries += 1
+            else:
+                state     = _FLAT
+                bar_sr[i] = 0.0
+                n_missed_entries += 1
+            continue
+
+        if state == _PEND_EXIT:
+            # Maker exit: sell limit (long) fills if highs[i] >= exit_price;
+            #             buy limit  (short) fills if lows[i]  <= exit_price.
+            if (pending_exit_side == 1  and highs[i] >= pending_exit_price) or \
+               (pending_exit_side == -1 and lows[i]  <= pending_exit_price):
+                # Maker fill at pending_exit_price (= prior bar's close).
+                # Return from prior close to exit price = 0.
+                bar_sr[i] = 0.0 - _MF_MAKER
+                _trade_cumret += -_MF_MAKER
+                n_maker_exits += 1
+            else:
+                # Taker fallback: exit at this bar's close.
+                bar_sr[i] = pending_exit_side * r - _MF_TAKER
+                _trade_cumret += pending_exit_side * r - _MF_TAKER
+                n_taker_fallbacks += 1
+            # Settle trade
+            if _trade_cumret > 0:
+                _closed_wins += 1
+            _closed_total += 1
+            n_tp_time_exits += 1
+            side = 0; sl = tp = 0.0; entry_bar = 0
+            pending_exit_side = 0; pending_exit_price = 0.0
+            _trade_cumret = 0.0
+            state = _FLAT
+            continue
+
+        # ------------------------------------------------------------------
+        # In trade: check SL / TP / time exit
+        # ------------------------------------------------------------------
+
+        if state == _IN_TRADE:
+            sl_hit   = (side == 1 and c <= sl) or (side == -1 and c >= sl)
+            tp_hit   = (side == 1 and c >= tp) or (side == -1 and c <= tp)
+            time_hit = (i - entry_bar) >= time_exit
+
+            if sl_hit:
+                bar_sr[i] = side * r - _MF_TAKER
+                _trade_cumret += side * r - _MF_TAKER
+                if _trade_cumret > 0:
+                    _closed_wins += 1
+                _closed_total += 1
+                n_sl_exits += 1
+                side = 0; sl = tp = 0.0; entry_bar = 0; _trade_cumret = 0.0
+                state = _FLAT
+                continue
+
+            if tp_hit or time_hit:
+                # Earn this bar's return; defer exit cost to next bar.
+                bar_sr[i] = side * r
+                _trade_cumret += side * r
+                pending_exit_price = c
+                pending_exit_side  = side
+                state = _PEND_EXIT
+                continue
+
+            # Normal holding bar
+            bar_sr[i] = side * r
+            _trade_cumret += side * r
+            continue
+
+        # ------------------------------------------------------------------
+        # Flat: check for new entry signal
+        # ------------------------------------------------------------------
+
+        sig  = int(raw_sigs[i])
+        atrv = float(atr_vals[i])
+        if sig != 0 and atrv > 0 and not _math.isnan(atrv):
+            pending_limit = c
+            pending_side  = sig
+            state = _PEND_ENTRY
+            n_entry_attempts += 1
+        bar_sr[i] = 0.0
+
+    sr = pd.Series(bar_sr, index=df.index)
+    bh = df["close"].pct_change().fillna(0.0)
+
+    n_exits = n_sl_exits + n_tp_time_exits
+    fill_stats = {
+        "n_entry_attempts":  n_entry_attempts,
+        "n_maker_entries":   n_maker_entries,
+        "n_missed_entries":  n_missed_entries,
+        "n_sl_exits":        n_sl_exits,
+        "n_tp_time_exits":   n_tp_time_exits,
+        "n_maker_exits":     n_maker_exits,
+        "n_taker_fallbacks": n_taker_fallbacks,
+        "fill_rate":         n_maker_entries / n_entry_attempts if n_entry_attempts > 0 else 0.0,
+        "taker_share":       (n_sl_exits + n_taker_fallbacks) / n_exits if n_exits > 0 else 0.0,
+        "win_rate":          _closed_wins / _closed_total if _closed_total > 0 else 0.0,
+    }
+    return sr, bh, fill_stats
+
+
+def _eval_is_combo_maker(
+    df_is: pd.DataFrame,
+    strategy_mod,
+    params: dict,
+    ann: int,
+) -> dict:
+    """IS combo evaluation under the maker-fill model (used for combo selection)."""
+    sr, _bh, fill_stats = _maker_sim(df_is, strategy_mod, params)
+    n_trades = fill_stats["n_maker_entries"]
+    if n_trades == 0:
+        return {"sharpe": -999.0, "num_trades": 0}
+    strat_eq = (1.0 + sr).cumprod()
+    return {
+        "sharpe":     _sharpe(sr, ann),
+        "num_trades": n_trades,
+        "total_return": float((strat_eq.iloc[-1] - 1.0) * 100.0),
+    }
+
+
+def _stitch_metrics_maker(
+    sr_list: list,
+    bh_list: list,
+    fill_stats_list: list,
+    ann: int,
+    n_oos_months: float,
+) -> dict:
+    """
+    Concatenate per-window maker-sim OOS series and compute metrics.
+    Returns a single metrics dict (no dual-column: only one cost model).
+    """
+    sr = pd.concat(sr_list)
+    bh = pd.concat(bh_list)
+
+    bh_eq    = (1.0 + bh).cumprod()
+    bh_total = float((bh_eq.iloc[-1] - 1.0) * 100.0)
+    bh_sh    = _sharpe(bh, ann)
+    bh_dd    = float(_max_drawdown(bh_eq) * 100.0)
+
+    eq    = (1.0 + sr).cumprod()
+    n     = len(sr)
+    years = n / ann
+
+    s_total  = float((eq.iloc[-1] - 1.0) * 100.0)
+    s_cagr   = (((1.0 + s_total / 100.0) ** (1.0 / years)) - 1.0) * 100.0 if years > 0 else 0.0
+    s_sh     = _sharpe(sr, ann)
+    s_dd     = float(_max_drawdown(eq) * 100.0)
+
+    half = n // 2
+    h1   = _cum_return_pct(sr.iloc[:half])
+    h2   = _cum_return_pct(sr.iloc[half:])
+
+    # Aggregate fill stats
+    int_keys = [
+        "n_entry_attempts", "n_maker_entries", "n_missed_entries",
+        "n_sl_exits", "n_tp_time_exits", "n_maker_exits", "n_taker_fallbacks",
+    ]
+    agg = {k: sum(fs[k] for fs in fill_stats_list) for k in int_keys}
+
+    n_trades = agg["n_maker_entries"]
+    tpm      = n_trades / n_oos_months if n_oos_months > 0 else 0.0
+
+    n_exits     = agg["n_sl_exits"] + agg["n_tp_time_exits"]
+    taker_exits = agg["n_sl_exits"] + agg["n_taker_fallbacks"]
+
+    # Win rate: weighted average across windows
+    total_wins   = sum(int(fs["win_rate"] * fs["n_maker_entries"]) for fs in fill_stats_list)
+    total_trades = agg["n_maker_entries"]
+    win_rate     = total_wins / total_trades if total_trades > 0 else 0.0
 
     return {
-        "windows":            window_reports,
-        "oos_metrics_taker":  taker_m,
-        "oos_metrics_maker":  maker_m,
-        "total_combos":       len(all_combos),
-        "total_windows":      len(windows),
-        "total_oos_months":   total_oos_months,
+        "total_return":             s_total,
+        "total_return_h1":          h1,
+        "total_return_h2":          h2,
+        "cagr":                     s_cagr,
+        "sharpe":                   s_sh,
+        "max_dd":                   s_dd,
+        "sharpe_minus_buyhold":     s_sh - bh_sh,
+        "max_dd_vs_buyhold_factor": (s_dd / bh_dd) if bh_dd > 0.0 else 0.0,
+        "num_trades":               n_trades,
+        "win_rate":                 win_rate,
+        "trades_per_month":         tpm,
+        "_bh_total":                bh_total,
+        "_bh_sharpe":               bh_sh,
+        "_bh_max_dd":               bh_dd,
+        # Maker-specific
+        "fill_rate":                agg["n_maker_entries"] / max(1, agg["n_entry_attempts"]),
+        "taker_share":              taker_exits / n_exits if n_exits > 0 else 0.0,
+        "n_entry_attempts":         agg["n_entry_attempts"],
+        "n_maker_entries":          agg["n_maker_entries"],
+        "n_missed_entries":         agg["n_missed_entries"],
+        "n_sl_exits":               agg["n_sl_exits"],
+        "n_tp_time_exits":          agg["n_tp_time_exits"],
+        "n_maker_exits":            agg["n_maker_exits"],
+        "n_taker_fallbacks":        agg["n_taker_fallbacks"],
     }
 
 
@@ -418,10 +790,15 @@ def sweep_symbol(
 # ---------------------------------------------------------------------------
 
 def _load_family(family_name: str) -> tuple:
-    """Return (family_dict, family_path). Exits on missing file."""
+    """Return (family_dict, family_path). Checks gates/sweep/ then gates/maker/."""
     family_path = GATES_SWEEP_DIR / f"{family_name}.json"
     if not family_path.exists():
-        print(f"sweep gate not found: {family_path}", file=sys.stderr)
+        family_path = MAKER_GATES_DIR / f"{family_name}.json"
+    if not family_path.exists():
+        print(
+            f"sweep gate not found in {GATES_SWEEP_DIR} or {MAKER_GATES_DIR}",
+            file=sys.stderr,
+        )
         sys.exit(1)
     with open(family_path) as fh:
         return json.load(fh), family_path
@@ -472,17 +849,24 @@ def print_sweep_report(
     cond_results: dict,
     verdict: str,
 ) -> None:
+    execution_model = family.get("execution_model", "close_bar")
     w = 80
     print("=" * w)
-    print(
-        f"WF Sweep: {family_name}  |  Commit: {git_hash[:8]}  |  {date.today()}"
-    )
-    print(
-        f"IS: {family.get('is_months',18)}m  "
-        f"OOS: {family.get('oos_months',6)}m  "
-        f"Step: {family.get('step_months',6)}m  "
-        f"Taker: {TAKER_COST}  Maker: {MAKER_COST} (optimistic-bound)"
-    )
+    print(f"WF Sweep: {family_name}  |  Commit: {git_hash[:8]}  |  {date.today()}")
+    if execution_model == "maker_v1":
+        print(
+            f"IS: {family.get('is_months',18)}m  "
+            f"OOS: {family.get('oos_months',6)}m  "
+            f"Step: {family.get('step_months',6)}m  "
+            f"Execution: maker_v1 (limit entry, 1-bar fill check, SL=taker)"
+        )
+    else:
+        print(
+            f"IS: {family.get('is_months',18)}m  "
+            f"OOS: {family.get('oos_months',6)}m  "
+            f"Step: {family.get('step_months',6)}m  "
+            f"Taker: {TAKER_COST}  Maker: {MAKER_COST} (optimistic-bound)"
+        )
     print("=" * w)
 
     for symbol, res in results_by_symbol.items():
@@ -490,50 +874,106 @@ def print_sweep_report(
               f"{res['total_combos']} combos/window, "
               f"{res['total_oos_months']}m OOS coverage)")
 
-        # Per-window table
-        print(f"\n  {'W#':>2}  {'IS period':>23}  {'OOS period':>23}  "
-              f"{'IS Sh':>6}  {'IS Tr':>5}  "
-              f"{'OOS Sh(T)':>9}  {'OOS Sh(M)':>9}  "
-              f"{'OOS Ret%(T)':>11}  {'OOS Ret%(M)':>11}  {'Tr':>4}  Selected params")
-        print("  " + "-" * 110)
-        for wn in res["windows"]:
-            is_p  = f"{wn['is_period'][0]} → {wn['is_period'][1]}"
-            oos_p = f"{wn['oos_period'][0]} → {wn['oos_period'][1]}"
-            print(
-                f"  {wn['window_num']:>2}  {is_p:>23}  {oos_p:>23}  "
-                f"{wn['is_sharpe']:>+6.2f}  {wn['is_trades']:>5}  "
-                f"{wn['oos_sharpe_taker']:>+9.2f}  {wn['oos_sharpe_maker']:>+9.2f}  "
-                f"{wn['oos_return_taker']:>+11.1f}  {wn['oos_return_maker']:>+11.1f}  "
-                f"{wn['oos_trades']:>4}  {wn['selected_params']}"
-            )
+        if execution_model == "maker_v1":
+            # Per-window table (maker mode)
+            print(f"\n  {'W#':>2}  {'IS period':>23}  {'OOS period':>23}  "
+                  f"{'IS Sh':>6}  {'IS Tr':>5}  "
+                  f"{'OOS Sh':>8}  {'OOS Ret%':>9}  "
+                  f"{'Tr':>4}  {'Fill%':>6}  {'Tkr%':>5}  Selected params")
+            print("  " + "-" * 110)
+            for wn in res["windows"]:
+                is_p  = f"{wn['is_period'][0]} → {wn['is_period'][1]}"
+                oos_p = f"{wn['oos_period'][0]} → {wn['oos_period'][1]}"
+                print(
+                    f"  {wn['window_num']:>2}  {is_p:>23}  {oos_p:>23}  "
+                    f"{wn['is_sharpe']:>+6.2f}  {wn['is_trades']:>5}  "
+                    f"{wn['oos_sharpe']:>+8.2f}  {wn['oos_return']:>+9.1f}  "
+                    f"{wn['oos_trades']:>4}  "
+                    f"{wn['oos_fill_rate']*100:>5.1f}%  "
+                    f"{wn['oos_taker_share']*100:>4.0f}%  "
+                    f"{wn['selected_params']}"
+                )
 
-        # Stitched OOS metrics -- dual column
-        print(f"\n  OOS stitched metrics  "
-              f"(taker = gate column, maker = optimistic-bound / informational)\n")
-        print(f"  {'Metric':<30}  {'Taker':>12}  {'Maker':>12}")
-        print("  " + "-" * 58)
-        t = res["oos_metrics_taker"]
-        m = res["oos_metrics_maker"]
-        rows = [
-            ("Total return %",          f"{t['total_return']:>+12.1f}", f"{m['total_return']:>+12.1f}"),
-            ("  H1 %",                  f"{t['total_return_h1']:>+12.1f}", f"{m['total_return_h1']:>+12.1f}"),
-            ("  H2 %",                  f"{t['total_return_h2']:>+12.1f}", f"{m['total_return_h2']:>+12.1f}"),
-            ("CAGR %",                  f"{t['cagr']:>+12.1f}", f"{m['cagr']:>+12.1f}"),
-            ("Sharpe",                  f"{t['sharpe']:>+12.2f}", f"{m['sharpe']:>+12.2f}"),
-            ("Max DD %",                f"{t['max_dd']:>12.1f}", f"{m['max_dd']:>12.1f}"),
-            ("Sharpe - B&H",            f"{t['sharpe_minus_buyhold']:>+12.2f}", f"{m['sharpe_minus_buyhold']:>+12.2f}"),
-            ("DD / B&H DD",             f"{t['max_dd_vs_buyhold_factor']:>12.2f}", f"{m['max_dd_vs_buyhold_factor']:>12.2f}"),
-            ("Trades",                  f"{t['num_trades']:>12}", f"{'(same)':>12}"),
-            ("Win rate",                f"{t['win_rate']:>12.3f}", f"{m['win_rate']:>12.3f}"),
-            ("Trades / month",          f"{t['trades_per_month']:>12.2f}", f"{'(same)':>12}"),
-            ("B&H total %",             f"{t['_bh_total']:>+12.1f}", ""),
-            ("B&H Sharpe",              f"{t['_bh_sharpe']:>+12.2f}", ""),
-            ("B&H max DD %",            f"{t['_bh_max_dd']:>12.1f}", ""),
-        ]
-        for label, tv, mv in rows:
-            print(f"  {label:<30}  {tv}  {mv}")
+            # Stitched OOS metrics (maker sim)
+            print(f"\n  OOS stitched metrics  (maker-fill simulation)\n")
+            print(f"  {'Metric':<35}  {'Value':>12}")
+            print("  " + "-" * 50)
+            m = res["oos_metrics_maker_sim"]
+            rows = [
+                ("Total return %",         f"{m['total_return']:>+12.1f}"),
+                ("  H1 %",                 f"{m['total_return_h1']:>+12.1f}"),
+                ("  H2 %",                 f"{m['total_return_h2']:>+12.1f}"),
+                ("CAGR %",                 f"{m['cagr']:>+12.1f}"),
+                ("Sharpe",                 f"{m['sharpe']:>+12.2f}"),
+                ("Max DD %",               f"{m['max_dd']:>12.1f}"),
+                ("Sharpe - B&H",           f"{m['sharpe_minus_buyhold']:>+12.2f}"),
+                ("DD / B&H DD",            f"{m['max_dd_vs_buyhold_factor']:>12.2f}"),
+                ("Trades (filled)",        f"{m['num_trades']:>12}"),
+                ("Win rate",               f"{m['win_rate']:>12.3f}"),
+                ("Trades / month",         f"{m['trades_per_month']:>12.2f}"),
+                ("--- fill stats ---",     ""),
+                ("Entry attempts",         f"{m['n_entry_attempts']:>12}"),
+                ("  Maker fills",          f"{m['n_maker_entries']:>12}"),
+                ("  Missed",               f"{m['n_missed_entries']:>12}"),
+                ("Fill rate",              f"{m['fill_rate']*100:>11.1f}%"),
+                ("Exit: SL (taker)",       f"{m['n_sl_exits']:>12}"),
+                ("Exit: TP/time (all)",    f"{m['n_tp_time_exits']:>12}"),
+                ("  Maker exits",          f"{m['n_maker_exits']:>12}"),
+                ("  Taker fallbacks",      f"{m['n_taker_fallbacks']:>12}"),
+                ("Taker share (all exits)",f"{m['taker_share']*100:>11.1f}%"),
+                ("--- benchmark ---",      ""),
+                ("B&H total %",            f"{m['_bh_total']:>+12.1f}"),
+                ("B&H Sharpe",             f"{m['_bh_sharpe']:>+12.2f}"),
+                ("B&H max DD %",           f"{m['_bh_max_dd']:>12.1f}"),
+            ]
+            for label, val in rows:
+                print(f"  {label:<35}  {val}")
 
-    # Gate conditions (taker column only)
+        else:
+            # Per-window table (close-bar mode)
+            print(f"\n  {'W#':>2}  {'IS period':>23}  {'OOS period':>23}  "
+                  f"{'IS Sh':>6}  {'IS Tr':>5}  "
+                  f"{'OOS Sh(T)':>9}  {'OOS Sh(M)':>9}  "
+                  f"{'OOS Ret%(T)':>11}  {'OOS Ret%(M)':>11}  {'Tr':>4}  Selected params")
+            print("  " + "-" * 110)
+            for wn in res["windows"]:
+                is_p  = f"{wn['is_period'][0]} → {wn['is_period'][1]}"
+                oos_p = f"{wn['oos_period'][0]} → {wn['oos_period'][1]}"
+                print(
+                    f"  {wn['window_num']:>2}  {is_p:>23}  {oos_p:>23}  "
+                    f"{wn['is_sharpe']:>+6.2f}  {wn['is_trades']:>5}  "
+                    f"{wn['oos_sharpe_taker']:>+9.2f}  {wn['oos_sharpe_maker']:>+9.2f}  "
+                    f"{wn['oos_return_taker']:>+11.1f}  {wn['oos_return_maker']:>+11.1f}  "
+                    f"{wn['oos_trades']:>4}  {wn['selected_params']}"
+                )
+
+            # Stitched OOS metrics -- dual column
+            print(f"\n  OOS stitched metrics  "
+                  f"(taker = gate column, maker = optimistic-bound / informational)\n")
+            print(f"  {'Metric':<30}  {'Taker':>12}  {'Maker':>12}")
+            print("  " + "-" * 58)
+            t = res["oos_metrics_taker"]
+            m = res["oos_metrics_maker"]
+            rows = [
+                ("Total return %",     f"{t['total_return']:>+12.1f}", f"{m['total_return']:>+12.1f}"),
+                ("  H1 %",             f"{t['total_return_h1']:>+12.1f}", f"{m['total_return_h1']:>+12.1f}"),
+                ("  H2 %",             f"{t['total_return_h2']:>+12.1f}", f"{m['total_return_h2']:>+12.1f}"),
+                ("CAGR %",             f"{t['cagr']:>+12.1f}", f"{m['cagr']:>+12.1f}"),
+                ("Sharpe",             f"{t['sharpe']:>+12.2f}", f"{m['sharpe']:>+12.2f}"),
+                ("Max DD %",           f"{t['max_dd']:>12.1f}", f"{m['max_dd']:>12.1f}"),
+                ("Sharpe - B&H",       f"{t['sharpe_minus_buyhold']:>+12.2f}", f"{m['sharpe_minus_buyhold']:>+12.2f}"),
+                ("DD / B&H DD",        f"{t['max_dd_vs_buyhold_factor']:>12.2f}", f"{m['max_dd_vs_buyhold_factor']:>12.2f}"),
+                ("Trades",             f"{t['num_trades']:>12}", f"{'(same)':>12}"),
+                ("Win rate",           f"{t['win_rate']:>12.3f}", f"{m['win_rate']:>12.3f}"),
+                ("Trades / month",     f"{t['trades_per_month']:>12.2f}", f"{'(same)':>12}"),
+                ("B&H total %",        f"{t['_bh_total']:>+12.1f}", ""),
+                ("B&H Sharpe",         f"{t['_bh_sharpe']:>+12.2f}", ""),
+                ("B&H max DD %",       f"{t['_bh_max_dd']:>12.1f}", ""),
+            ]
+            for label, tv, mv in rows:
+                print(f"  {label:<30}  {tv}  {mv}")
+
+    # Gate conditions
     print()
     sym_list = list(results_by_symbol)
     cond_col_w = 46
@@ -566,104 +1006,179 @@ def append_sweep_log(
     cond_results: dict,
     verdict: str,
 ) -> None:
-    today = date.today().isoformat()
-    symbols = list(results_by_symbol)
+    today           = date.today().isoformat()
+    symbols         = list(results_by_symbol)
+    execution_model = family.get("execution_model", "close_bar")
 
-    # Build per-symbol summary table (taker | maker).
-    sym_rows = []
-    for sym, res in results_by_symbol.items():
-        t = res["oos_metrics_taker"]
-        m = res["oos_metrics_maker"]
-        sym_rows.append(
-            f"| {sym} "
-            f"| {t['total_return']:+.1f} | {t['cagr']:+.1f} | {t['sharpe']:.2f} | {t['max_dd']:.1f} "
-            f"| {m['total_return']:+.1f} | {m['cagr']:+.1f} | {m['sharpe']:.2f} | {m['max_dd']:.1f} "
-            f"| {t['_bh_total']:+.1f} | {t['_bh_sharpe']:.2f} | {t['_bh_max_dd']:.1f} "
-            f"| {t['sharpe_minus_buyhold']:+.2f} | {t['num_trades']} | {t['trades_per_month']:.2f} |"
-        )
+    r0 = results_by_symbol[symbols[0]]
 
-    # Per-window table rows.
+    # Per-window table rows
     win_rows = []
     for sym, res in results_by_symbol.items():
         for wn in res["windows"]:
             is_p  = f"{wn['is_period'][0]}→{wn['is_period'][1]}"
             oos_p = f"{wn['oos_period'][0]}→{wn['oos_period'][1]}"
-            win_rows.append(
-                f"| {sym} | W{wn['window_num']} | {is_p} | {oos_p} "
-                f"| {wn['is_sharpe']:+.2f} | {wn['is_trades']} "
-                f"| {wn['oos_sharpe_taker']:+.2f} | {wn['oos_return_taker']:+.1f} "
-                f"| {wn['oos_sharpe_maker']:+.2f} | {wn['oos_return_maker']:+.1f} "
-                f"| {wn['oos_trades']} | {wn['selected_params']} |"
-            )
+            if execution_model == "maker_v1":
+                win_rows.append(
+                    f"| {sym} | W{wn['window_num']} | {is_p} | {oos_p} "
+                    f"| {wn['is_sharpe']:+.2f} | {wn['is_trades']} "
+                    f"| {wn['oos_sharpe']:+.2f} | {wn['oos_return']:+.1f} "
+                    f"| {wn['oos_trades']} "
+                    f"| {wn['oos_fill_rate']*100:.0f}% "
+                    f"| {wn['oos_taker_share']*100:.0f}% "
+                    f"| {wn['selected_params']} |"
+                )
+            else:
+                win_rows.append(
+                    f"| {sym} | W{wn['window_num']} | {is_p} | {oos_p} "
+                    f"| {wn['is_sharpe']:+.2f} | {wn['is_trades']} "
+                    f"| {wn['oos_sharpe_taker']:+.2f} | {wn['oos_return_taker']:+.1f} "
+                    f"| {wn['oos_sharpe_maker']:+.2f} | {wn['oos_return_maker']:+.1f} "
+                    f"| {wn['oos_trades']} | {wn['selected_params']} |"
+                )
 
-    # Gate condition rows.
+    # Gate condition rows
     cond_rows = []
     for i, cond in enumerate(family["conditions"]):
         desc = f"`{cond['metric']} {cond['operator']} {cond['threshold']}`"
-        row = f"| {desc} |"
+        row  = f"| {desc} |"
         for sym in symbols:
             _, passed, actual = cond_results[sym][i]
             cell = "PASS" if passed else f"FAIL ({actual:.3f})"
             row += f" {cell} |"
         cond_rows.append(row)
 
-    r0 = results_by_symbol[symbols[0]]
-    lines = [
-        "",
-        "---",
-        "",
-        f"## {today} | {family_name} | WF-SWEEP | {git_hash[:8]}",
-        "",
-        f"**Family:** {family_name}  ",
-        f"**Strategy:** {family['strategy']}  ",
-        (f"**Mode:** walk-forward "
-         f"(IS: {family.get('is_months',18)}m, "
-         f"OOS: {family.get('oos_months',6)}m, "
-         f"step: {family.get('step_months',6)}m)  "),
-        f"**Symbols:** {', '.join(family['symbols'])}  ",
-        (f"**Cost:** taker {TAKER_COST} (gate) / maker {MAKER_COST} (optimistic-bound)  "),
-        (f"**Grid:** {r0['total_combos']} combos, "
-         f"min_trades_is: {family.get('min_trades_is', 30)}  "),
-        (f"**Windows:** {r0['total_windows']}, "
-         f"{r0['total_oos_months']}m total OOS coverage  "),
-        "",
-        "### Per-window results",
-        "",
-        ("| Symbol | W# | IS period | OOS period "
-         "| IS Sh | IS Tr "
-         "| OOS Sh(T) | OOS Ret%(T) "
-         "| OOS Sh(M) | OOS Ret%(M) "
-         "| OOS Tr | Params |"),
-        ("|--------|----|-----------|-----------"
-         "|-------|-------"
-         "|-----------|------------"
-         "|-----------|------------"
-         "|--------|--------|"),
-    ] + win_rows + [
-        "",
-        "### OOS stitched metrics (taker = gate | maker = optimistic-bound)",
-        "",
-        ("| Symbol "
-         "| Total%(T) | CAGR%(T) | Sh(T) | DD%(T) "
-         "| Total%(M) | CAGR%(M) | Sh(M) | DD%(M) "
-         "| BH% | BH Sh | BH DD% "
-         "| Sh-BH | Trades | Tr/mo |"),
-        ("|--------|"
-         "----------|----------|-------|--------|"
-         "----------|----------|-------|--------|"
-         "-----|-------|--------|"
-         "-------|--------|-------|"),
-    ] + sym_rows + [
-        "",
-        "### Gate conditions (taker column — OOS metrics only)",
-        "",
-        "| Condition |" + "".join(f" {s} |" for s in symbols),
-        "|-----------|" + "---------|" * len(symbols),
-    ] + cond_rows + [
-        "",
-        f"### VERDICT: {verdict}",
-        "",
-    ]
+    if execution_model == "maker_v1":
+        sym_rows = []
+        for sym, res in results_by_symbol.items():
+            m = res["oos_metrics_maker_sim"]
+            sym_rows.append(
+                f"| {sym} "
+                f"| {m['total_return']:+.1f} | {m['cagr']:+.1f} | {m['sharpe']:.2f} | {m['max_dd']:.1f} "
+                f"| {m['_bh_total']:+.1f} | {m['_bh_sharpe']:.2f} "
+                f"| {m['sharpe_minus_buyhold']:+.2f} "
+                f"| {m['num_trades']} | {m['trades_per_month']:.2f} "
+                f"| {m['fill_rate']*100:.0f}% | {m['taker_share']*100:.0f}% "
+                f"| {m['total_return_h1']:+.1f} | {m['total_return_h2']:+.1f} |"
+            )
+
+        lines = [
+            "",
+            "---",
+            "",
+            f"## {today} | {family_name} | WF-SWEEP-MAKER | {git_hash[:8]}",
+            "",
+            f"**Family:** {family_name}  ",
+            f"**Strategy:** {family['strategy']}  ",
+            (f"**Mode:** walk-forward maker-fill "
+             f"(IS: {family.get('is_months',18)}m, "
+             f"OOS: {family.get('oos_months',6)}m, "
+             f"step: {family.get('step_months',6)}m)  "),
+            f"**Execution:** maker_v1 — limit entry 1-bar fill check, SL=taker, "
+            f"TP/time=maker-or-taker-fallback  ",
+            f"**Symbols:** {', '.join(family['symbols'])}  ",
+            f"**Cost:** maker {_MF_MAKER} / taker {_MF_TAKER} (SL + fallback)  ",
+            (f"**Grid:** {r0['total_combos']} combos, "
+             f"min_trades_is: {family.get('min_trades_is', 30)}  "),
+            (f"**Windows:** {r0['total_windows']}, "
+             f"{r0['total_oos_months']}m total OOS coverage  "),
+            "",
+            "### Per-window results",
+            "",
+            ("| Symbol | W# | IS period | OOS period "
+             "| IS Sh | IS Tr | OOS Sh | OOS Ret% | OOS Tr | Fill% | Tkr% | Params |"),
+            ("|--------|----|-----------|-----------"
+             "|-------|-------|--------|----------|--------|-------|------|--------|"),
+        ] + win_rows + [
+            "",
+            "### OOS stitched metrics (maker-fill simulation)",
+            "",
+            ("| Symbol | Total% | CAGR% | Sharpe | maxDD% "
+             "| BH% | BH Sh | Sh-BH | Trades | Tr/mo "
+             "| Fill% | Tkr% | H1% | H2% |"),
+            ("|--------|--------|-------|--------|--------|"
+             "-----|-------|-------|--------|-------|"
+             "-------|------|-----|-----|"),
+        ] + sym_rows + [
+            "",
+            "### Gate conditions (maker-sim metrics — OOS only)",
+            "",
+            "| Condition |" + "".join(f" {s} |" for s in symbols),
+            "|-----------|" + "---------|" * len(symbols),
+        ] + cond_rows + [
+            "",
+            f"### VERDICT: {verdict}",
+            "",
+        ]
+    else:
+        sym_rows = []
+        for sym, res in results_by_symbol.items():
+            t = res["oos_metrics_taker"]
+            m = res["oos_metrics_maker"]
+            sym_rows.append(
+                f"| {sym} "
+                f"| {t['total_return']:+.1f} | {t['cagr']:+.1f} | {t['sharpe']:.2f} | {t['max_dd']:.1f} "
+                f"| {m['total_return']:+.1f} | {m['cagr']:+.1f} | {m['sharpe']:.2f} | {m['max_dd']:.1f} "
+                f"| {t['_bh_total']:+.1f} | {t['_bh_sharpe']:.2f} | {t['_bh_max_dd']:.1f} "
+                f"| {t['sharpe_minus_buyhold']:+.2f} | {t['num_trades']} | {t['trades_per_month']:.2f} |"
+            )
+
+        lines = [
+            "",
+            "---",
+            "",
+            f"## {today} | {family_name} | WF-SWEEP | {git_hash[:8]}",
+            "",
+            f"**Family:** {family_name}  ",
+            f"**Strategy:** {family['strategy']}  ",
+            (f"**Mode:** walk-forward "
+             f"(IS: {family.get('is_months',18)}m, "
+             f"OOS: {family.get('oos_months',6)}m, "
+             f"step: {family.get('step_months',6)}m)  "),
+            f"**Symbols:** {', '.join(family['symbols'])}  ",
+            (f"**Cost:** taker {TAKER_COST} (gate) / maker {MAKER_COST} (optimistic-bound)  "),
+            (f"**Grid:** {r0['total_combos']} combos, "
+             f"min_trades_is: {family.get('min_trades_is', 30)}  "),
+            (f"**Windows:** {r0['total_windows']}, "
+             f"{r0['total_oos_months']}m total OOS coverage  "),
+            "",
+            "### Per-window results",
+            "",
+            ("| Symbol | W# | IS period | OOS period "
+             "| IS Sh | IS Tr "
+             "| OOS Sh(T) | OOS Ret%(T) "
+             "| OOS Sh(M) | OOS Ret%(M) "
+             "| OOS Tr | Params |"),
+            ("|--------|----|-----------|-----------"
+             "|-------|-------"
+             "|-----------|------------"
+             "|-----------|------------"
+             "|--------|--------|"),
+        ] + win_rows + [
+            "",
+            "### OOS stitched metrics (taker = gate | maker = optimistic-bound)",
+            "",
+            ("| Symbol "
+             "| Total%(T) | CAGR%(T) | Sh(T) | DD%(T) "
+             "| Total%(M) | CAGR%(M) | Sh(M) | DD%(M) "
+             "| BH% | BH Sh | BH DD% "
+             "| Sh-BH | Trades | Tr/mo |"),
+            ("|--------|"
+             "----------|----------|-------|--------|"
+             "----------|----------|-------|--------|"
+             "-----|-------|--------|"
+             "-------|--------|-------|"),
+        ] + sym_rows + [
+            "",
+            "### Gate conditions (taker column — OOS metrics only)",
+            "",
+            "| Condition |" + "".join(f" {s} |" for s in symbols),
+            "|-----------|" + "---------|" * len(symbols),
+        ] + cond_rows + [
+            "",
+            f"### VERDICT: {verdict}",
+            "",
+        ]
 
     with open(KILL_LOG, "a") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -711,12 +1226,19 @@ def main() -> None:
 
     print()
 
-    # Gate evaluation: conditions apply to oos_metrics_taker for each symbol.
-    oos_taker_by_symbol = {
-        sym: res["oos_metrics_taker"]
-        for sym, res in results_by_symbol.items()
-    }
-    cond_results, verdict = evaluate_gate(oos_taker_by_symbol, family)
+    # Gate evaluation.
+    execution_model = family.get("execution_model", "close_bar")
+    if execution_model == "maker_v1":
+        gate_metrics_by_sym = {
+            sym: res["oos_metrics_maker_sim"]
+            for sym, res in results_by_symbol.items()
+        }
+    else:
+        gate_metrics_by_sym = {
+            sym: res["oos_metrics_taker"]
+            for sym, res in results_by_symbol.items()
+        }
+    cond_results, verdict = evaluate_gate(gate_metrics_by_sym, family)
 
     print_sweep_report(args.family, git_hash, family, results_by_symbol, cond_results, verdict)
     append_sweep_log(args.family, git_hash, family, results_by_symbol, cond_results, verdict)

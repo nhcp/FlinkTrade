@@ -1,0 +1,38 @@
+{
+  "family": "volume_confirm_maker_v1",
+  "strategy": "volume_confirm",
+  "execution_model": "maker_v1",
+  "_execution_note": "Limit entry at signal bar's close; fills only if next bar trades through. SL=taker, TP/time=maker-or-taker-fallback.",
+  "symbols": ["BTCUSDT", "ETHUSDT"],
+  "timeframe": "1h",
+  "data_range": "full_history",
+  "is_months": 18,
+  "oos_months": 6,
+  "step_months": 6,
+  "min_trades_is": 30,
+  "pass_mode": "all_symbols",
+  "_pass_mode_note": "Same as sweep/volume_confirm.json — both symbols must pass.",
+  "conditions": [
+    {
+      "metric": "total_return_h1",
+      "operator": ">",
+      "threshold": 0
+    },
+    {
+      "metric": "total_return_h2",
+      "operator": ">",
+      "threshold": 0
+    },
+    {
+      "metric": "sharpe_minus_buyhold",
+      "operator": ">=",
+      "threshold": 0
+    }
+  ],
+  "param_grid": {
+    "lookback": [10, 15, 20, 30],
+    "vol_mult": [1.5, 2.0, 2.5, 3.0],
+    "sl_mult":  [1.0, 1.5, 2.0, 3.0],
+    "tp_mult":  [2.0, 3.0, 4.0]
+  }
+}

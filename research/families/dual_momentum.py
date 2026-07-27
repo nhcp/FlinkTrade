@@ -34,9 +34,10 @@ PARAM_GRID = {
     "tp_mult":      [2.0, 3.0, 4.0, 5.0],  # × ATR(14)
 }
 # Grid size: 3 × 4 × 4 × 4 = 192 combos.
-# Fixed time exit: _TIME_EXIT = 72 bars.
+# Fixed time exit: TIME_EXIT = 72 bars.
 
-_TIME_EXIT = 72
+TIME_EXIT = 72
+_TIME_EXIT = TIME_EXIT  # backward-compat alias
 
 
 def _atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
@@ -101,3 +102,19 @@ def positions(df: pd.DataFrame, **params) -> pd.Series:
         pos[i] = side
 
     return pd.Series(pos, index=df.index, dtype=int)
+
+
+def signals(df: pd.DataFrame, **params) -> pd.Series:
+    """
+    Raw entry signal at each bar, independent of trade state.
+    Used by the maker-fill simulation in sweep.py.
+    Returns +1 (long), -1 (short), 0 (no signal).
+    """
+    short_p = int(params["short_period"])
+    long_p  = int(params["long_period"])
+    short_mom = df["close"].pct_change(short_p)
+    long_mom  = df["close"].pct_change(long_p)
+    sig = pd.Series(0, index=df.index, dtype=int)
+    sig[(short_mom > 0) & (long_mom > 0)]  =  1
+    sig[(short_mom < 0) & (long_mom < 0)]  = -1
+    return sig

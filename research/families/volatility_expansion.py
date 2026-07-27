@@ -31,9 +31,10 @@ PARAM_GRID = {
     "tp_mult":        [2.0, 3.0, 4.0, 5.0],    # × ATR(atr_period)
 }
 # Grid size: 2 × 4 × 2 × 2 × 4 = 128 combos.
-# Fixed time exit: _TIME_EXIT = 48 bars.
+# Fixed time exit: TIME_EXIT = 48 bars.
 
-_TIME_EXIT = 48
+TIME_EXIT = 48
+_TIME_EXIT = TIME_EXIT  # backward-compat alias
 
 
 def _atr(df: pd.DataFrame, period: int) -> pd.Series:
@@ -100,3 +101,22 @@ def positions(df: pd.DataFrame, **params) -> pd.Series:
         pos[i] = side
 
     return pd.Series(pos, index=df.index, dtype=int)
+
+
+def signals(df: pd.DataFrame, **params) -> pd.Series:
+    """
+    Raw entry signal at each bar, independent of trade state.
+    Used by the maker-fill simulation in sweep.py.
+    Returns +1 (long), -1 (short), 0 (no signal).
+    """
+    atr_period     = int(params["atr_period"])
+    expansion_mult = float(params["expansion_mult"])
+    avg_period     = int(params["avg_period"])
+    atr_series = _atr(df, atr_period)
+    atr_avg    = atr_series.rolling(avg_period).mean()
+    price_avg  = df["close"].rolling(avg_period).mean()
+    expanding  = atr_series > expansion_mult * atr_avg
+    sig = pd.Series(0, index=df.index, dtype=int)
+    sig[expanding & (df["close"] > price_avg)]  =  1
+    sig[expanding & (df["close"] < price_avg)]  = -1
+    return sig
