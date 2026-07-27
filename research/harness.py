@@ -243,6 +243,7 @@ def simulate_lots(df: pd.DataFrame, strategy_mod, gate: dict) -> tuple:
     lot_notional  = gate.get("lot_notional", 500.0)
     cadence       = gate.get("entry_cadence_bars", 1)
     cadence_reset = gate.get("entry_cadence_resets_after_exit", True)
+    max_lots      = gate.get("max_concurrent_lots", None)   # None = uncapped
 
     entry_signals = strategy_mod.entries(df)
     has_can_enter = hasattr(strategy_mod, "can_enter")
@@ -277,9 +278,10 @@ def simulate_lots(df: pd.DataFrame, strategy_mod, gate: dict) -> tuple:
 
         # Entry check.
         entry_cost = 0.0
-        cadence_ok = last_entry_bar is None or (i - last_entry_bar >= cadence)
-        can_ok     = (not has_can_enter) or strategy_mod.can_enter(open_lots, c)
-        if cadence_ok and bool(entry_signals.iloc[i]) and can_ok:
+        cadence_ok  = last_entry_bar is None or (i - last_entry_bar >= cadence)
+        can_ok      = (not has_can_enter) or strategy_mod.can_enter(open_lots, c)
+        cap_ok      = max_lots is None or len(open_lots) < max_lots
+        if cadence_ok and bool(entry_signals.iloc[i]) and can_ok and cap_ok:
             open_lots.append({"entry_price": c, "notional": lot_notional, "entry_bar": i})
             last_entry_bar = i
             entry_cost = cost_per_side

@@ -1,0 +1,22 @@
+{
+  "strategy": "dca_4h_v2",
+  "mode": "lots",
+  "lot_notional": 500.0,
+  "entry_cadence_bars": 4,
+  "entry_cadence_resets_after_exit": true,
+  "max_concurrent_lots": 6,
+  "_max_lots_note": "Cap at 6 lots (24h of entries at 4h cadence). Mirrors the implicit live ceiling set by the -1.5% basket exit in a normal ranging market. Prevents unbounded leverage stacking absent in live due to continuous price monitoring.",
+  "symbols": ["BTCUSDT"],
+  "timeframe": "1h",
+  "data_range": "full_history",
+  "cost_per_side": 0.00145,
+  "pass_mode": "any_symbol",
+  "_cost_note": "Kraken Futures taker 0.075% + slippage 0.05% + half-spread 0.01% = 0.145% per side",
+  "conditions": [
+    {"metric": "total_return_h1",      "operator": ">",  "threshold": 0},
+    {"metric": "total_return_h2",      "operator": ">",  "threshold": 0},
+    {"metric": "sharpe_minus_buyhold", "operator": ">=", "threshold": 0},
+    {"metric": "win_rate",             "operator": ">=", "threshold": 0.50},
+    {"metric": "num_trades",           "operator": ">=", "threshold": 1000}
+  ]
+}
