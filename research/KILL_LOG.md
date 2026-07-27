@@ -1274,3 +1274,17 @@ Retail round-trip costs of 0.3 to 1.0 percent are the dominant failure mode acro
 
 ### VERDICT: KILL
 
+---
+
+## 2026-07-27 | Sweep program complete
+
+**Date:** July 27 2026
+
+The walk-forward sweep program ran fourteen gated experiments beyond the original seven: ten WF-SWEEP families (dual_momentum, momentum_breakout, trend_pullback, volatility_expansion, guarded_meanrev, volume_confirm, time_patterns, mtf_alignment, statistical_zscore, composite) plus four pessimistic maker-fill retests of the four maker-positive families (dual_momentum_maker_v1, trend_pullback_maker_v1, volatility_expansion_maker_v1, volume_confirm_maker_v1). All fourteen produced KILL verdicts. Zero passes.
+
+**Corrected diagnosis — alpha, not cost.** Fill rates across all four maker-fill retests were 97–100%, confirming that limit orders placed at the signal bar's close almost always fill on the next bar under a 1-bar fill window. Execution cost was never the binding constraint. Not one of the fourteen experiments beat buy-and-hold Sharpe on both symbols in stitched out-of-sample returns. The gap between taker and maker cost (roughly 150–300% total return across the families tested) is real but irrelevant when there is no gross alpha to preserve.
+
+**Closest approach: trend_pullback.** Positive stitched OOS returns on both symbols (+116.7% BTC, +41.8% ETH, taker cost) with the highest fill rate of the four maker retests (100%). Fails the risk-adjusted gate (Sharpe below buy-and-hold) because its returns tracked bull-market exposure, not timing skill. The strategy profited from being long during an uptrend; it did not demonstrate an edge over simply holding.
+
+**Next action:** Fix 10 retraining (P2a) — 30 days of clean trade data under the June 14 fixes have been collected. Pending explicit approval per CLAUDE.md Fix 10 gate before running retrain.py with the new 25/25/50 label distribution.
+
