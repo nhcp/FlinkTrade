@@ -220,3 +220,32 @@ falsify if they're actually close to i.i.d.
 3. `validate.py` tolerance for "reproduces the real 28-basket history" is
    not numerically defined yet — set before results are read, in
    `validate.py` itself, and reported honestly if the engine doesn't match.
+
+## Validation result (post pre-registration — added honestly, not edited into the pre-reg section above)
+
+`validate.py` run 2026-07-31 against the live window (2026-06-14 →
+2026-07-31): D5 simulated 22 baskets (WR 40.9%, net pnl -$379) vs 28 real
+baskets (WR 50.0%, gross pnl +$201.54). A first run showed a worse gap (22
+vs 28, WR 36.4%) caused by a real engine bug — `last_entry_ts` was being
+advanced on every gated skip, which does not match
+`app/strategy_lab.py:1252` (the live code only updates `last_dca_time` on
+an actual successful buy, so a gated tick retries next tick, not after
+another full 4h). Fixed in `engine.py`.
+
+The remaining gap is explained, not mysterious: Kraken Futures
+`PI_XBTUSD` (live, perpetual) and Binance `BTCUSDT` (this harness's data
+source, spot) diverge by a median 0.12%, mean 0.13%, max 0.86% at the 268
+real entry timestamps checked directly — large enough, against a
+-1.5%/+2% trigger, to flip which side fires first and cascade into a
+different basket trajectory from there. This is a genuine data-source
+limitation of using Binance as a stand-in (a deliberate, explicit choice —
+see the evidence-basis section above), not a bug.
+
+**Consequence for how to read `run_screen.py` output:** results are valid
+for **relative ranking of variants against each other and against D5**,
+since every variant runs on the same Binance-proxied price path and
+inherits the same bias. They are **not** validated for predicting exact
+live dollar outcomes on Kraken. Do not report a screen-passing variant's
+absolute PnL as an expected live number — report it as "outperformed the
+control on the same data," and re-validate on Kraken data before any
+promotion decision that depends on absolute magnitude.

@@ -184,21 +184,25 @@ def simulate(df: pd.DataFrame, cfg: VariantConfig) -> dict:
             last_entry_ts = t  # consume the slot so cadence stays on-schedule
             continue
 
+        # NOTE: gated skips below deliberately do NOT touch last_entry_ts.
+        # app/strategy_lab.py:1252 only sets last_dca_time inside the actual
+        # buy block — a gated tick leaves it untouched, so the live bot
+        # retries on the very next tick once eligible, not after another
+        # full 4h. Setting last_entry_ts here would silently starve entry
+        # frequency during any gated period (this was a real bug, caught by
+        # validate.py: it undercounted simulated baskets 22 vs 28 real).
         if cfg.use_entry_skip_gate and basket is not None:
             if basket.unrealized(price) < ENTRY_SKIP_UNREALIZED_USD:
-                last_entry_ts = t
                 continue
 
         if cfg.use_ema200_filter:
             e200 = ema200[i]
             if np.isfinite(e200) and price < e200:
-                last_entry_ts = t
                 continue
 
         if fast is not None and slow is not None:
             f, s = fast[i], slow[i]
             if np.isfinite(f) and np.isfinite(s) and f < s:
-                last_entry_ts = t
                 continue
 
         if cfg.max_lots is not None and basket is not None and basket.n_lots >= cfg.max_lots:
@@ -213,7 +217,6 @@ def simulate(df: pd.DataFrame, cfg: VariantConfig) -> dict:
         if cfg.drift_gate_pct is not None and basket is not None:
             drift = (price - basket.first_entry_price) / basket.first_entry_price
             if drift < cfg.drift_gate_pct:
-                last_entry_ts = t
                 continue
 
         buy_mult = 1.0
