@@ -1,0 +1,60 @@
+{
+  "family": "guarded_meanrev",
+  "strategy": "guarded_meanrev",
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT"
+  ],
+  "timeframe": "1h",
+  "data_range": "full_history",
+  "is_months": 18,
+  "oos_months": 6,
+  "step_months": 6,
+  "min_trades_is": 30,
+  "pass_mode": "all_symbols",
+  "cost_per_side": 0.00145,
+  "maker_cost": 0.0006,
+  "conditions": [
+    {
+      "metric": "total_return_h1",
+      "operator": ">",
+      "threshold": 0
+    },
+    {
+      "metric": "total_return_h2",
+      "operator": ">",
+      "threshold": 0
+    },
+    {
+      "metric": "sharpe_minus_buyhold",
+      "operator": ">=",
+      "threshold": 0
+    }
+  ],
+  "param_grid": {
+    "bb_period": [
+      60,
+      80,
+      120
+    ],
+    "bb_std": [
+      1.5,
+      2.0,
+      2.5
+    ],
+    "rsi_entry": [
+      30,
+      35,
+      40
+    ],
+    "sl_mult": [
+      1.0,
+      1.5,
+      2.0
+    ],
+    "tp_mult": [
+      2.0,
+      3.0
+    ]
+  }
+}

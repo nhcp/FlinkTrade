@@ -54,6 +54,9 @@ desktop.ini
 instance/
 .flask_session/
 
+# ── Research data cache ───────────────────────────────────────────────────────
+research/data_cache/
+
 # ── Uploads / temp ────────────────────────────────────────────────────────────
 uploads/
 tmp/

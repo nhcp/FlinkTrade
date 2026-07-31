@@ -1,0 +1,14 @@
+{
+  "strategy": "trend_200sma",
+  "symbols": ["BTCUSDT", "ETHUSDT"],
+  "timeframe": "1d",
+  "data_range": "full_history",
+  "cost_per_side": 0.0045,
+  "pass_mode": "any_symbol",
+  "conditions": [
+    {"metric": "total_return_h1",         "operator": ">",  "threshold": 0},
+    {"metric": "total_return_h2",         "operator": ">",  "threshold": 0},
+    {"metric": "sharpe_minus_buyhold",    "operator": ">=", "threshold": 0},
+    {"metric": "max_dd_vs_buyhold_factor","operator": "<=", "threshold": 0.6}
+  ]
+}
