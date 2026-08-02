@@ -1327,3 +1327,42 @@ Zero trades in one month is consistent with moderate-volatility BTC. S10's desig
 
 **File-split note:** the 31-variant screen's full per-variant results table lives in `KILL_LOG.md` at the repo root (created 2026-07-31 alongside `docs/research-pipeline.md` for the dedicated DCA-harness program), not in this file. The two logs were built in separate sessions that did not discover each other, and `docs/research-pipeline.md` incorrectly states no prior `KILL_LOG` existed in this repo. Recorded here rather than silently merged — a deliberate reconciliation (merge or permanent cross-link) is still an open item.
 
+
+---
+
+## 2026-08-02 | c13_dip_entry_v1 | 375b8f83
+
+**Gate:** c13_dip_entry_v1  
+**Strategy:** c13_dip_entry (reconstructed birth-certificate backtest, see docs/research-pipeline.md 'C-13 dip-entry' section for full pre-registration)  
+**Symbols:** BTCUSDT  
+**Timeframe:** 1d | data_range: full_history (2017-08-17 -> 2026-08-02, 3273 bars) | cost: 0.25%/unit round-trip  
+**Gate column:** low (live-realistic stop resolution; `close` column reported as an informational/optimistic bound only)  
+
+### Per-column metrics
+
+| Column | Rounds | Win% | Total% | H1% | H2% | Sharpe | Sh-BH | maxDD% | BH% |
+|---|---|---|---|---|---|---|---|---|---|
+| close | 677 | 58.2 | +35941.79 | +4111.27 | +755.84 | 1.81 | +1.03 | 33.6 | +1375.0 |
+| low | 779 | 46.7 | +17278.97 | +2790.81 | +501.18 | 1.80 | +1.01 | 30.9 | +1375.0 |
+
+### Regime breakdown (descriptive, not gating)
+
+| Column | Year | Rounds | Win% | Net% | Profit | Stop | Force |
+|---|---|---|---|---|---|---|---|
+| close | 2018 | 90 | 46.7 | +20.84 | 42 | 47 | 1 |
+| close | 2022 | 79 | 55.7 | +62.52 | 43 | 34 | 2 |
+| low | 2018 | 96 | 41.7 | +57.01 | 33 | 63 | 0 |
+| low | 2022 | 89 | 40.4 | +34.68 | 33 | 54 | 2 |
+
+### Gate conditions (evaluated on `low`)
+
+| Condition | Result |
+|---|---|
+| `total_return_h1 > 0` | PASS |
+| `total_return_h2 > 0` | PASS |
+| `sharpe_minus_buyhold >= 0` | PASS |
+| `win_rate >= 0.5` | FAIL (0.467) |
+| `num_trades >= 100` | PASS |
+
+### VERDICT: KILL
+

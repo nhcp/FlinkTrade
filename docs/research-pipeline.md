@@ -366,3 +366,76 @@ reconstruction exists at all.
 Code: `research/c13_harness/engine.py`, `research/c13_harness/run_gate.py`.
 Gate: `research/gates/c13_dip_entry_v1.json`. Results to be added below this
 line, honestly, after running — never edited into the section above.
+
+## Result (post pre-registration — added honestly, not edited into the pre-reg section above)
+
+Run 2026-08-02, commit `375b8f83`, BTCUSDT 1d, 2017-08-17 → 2026-08-02 (3,273
+bars). Full per-column table and regime breakdown in `KILL_LOG.md`
+(`c13_dip_entry_v1` entry). **VERDICT: KILL** — the reconstruction fails its
+own pre-registered gate on the `low` (live-realistic) column, on exactly one
+condition: `win_rate >= 0.50` (actual 0.467, 779 rounds). All four other
+conditions pass on `low`, and all five pass on `close`.
+
+**The verdict flips entirely on the disclosed stop-resolution ambiguity —
+this is the headline finding, not a footnote.** `close` (coarse, birth-
+certificate-faithful reading): 677 rounds, 58.2% WR, PASS on all five
+conditions. `low` (live-realistic reading): 779 rounds, 46.7% WR, KILL on
+win rate. This is the same backtest-resolution-vs-live-execution gap Finding
+#3 already documented from 39 days of live C-13 data (shadow-sim +9.72% vs.
+live +2.84%) — reproduced here from 9 years of history instead of 39 days,
+and it is large enough to change the pass/fail verdict, not just the
+magnitude. If the original birth-certificate backtest used close-only stop
+checks (the more likely reading of `daily_close_logic()`'s structure — see
+the ambiguity note above), **it would have shown a PASS that a live-realistic
+resolution does not support.**
+
+**Regime breakdown answers the question this reconstruction was built to
+answer.** On the `low` column, both 2018 and 2022 — BTC's two sustained
+downtrends, the regime that killed every DCA generation — show win rates
+*below* the full-sample 46.7% (2018: 41.7%, 63 stops vs. 33 profits over 96
+rounds; 2022: 40.4%, 54 stops vs. 33 profits over 89 rounds). C-13 is not
+immune to the regime that killed DCA; it shows the same directional
+degradation. What's structurally different is severity, not immunity: a
+follow-up breakdown (not in the pre-registered gate, run for context) found
+stops that occur *after* the addon has fired average a much smaller loss
+than stops before it (`low`: −1.30% post-addon vs. −2.26% pre-addon net;
+`close`: all 272 stops occur post-addon, since the close-only addon
+threshold is shallower than the close-only stop threshold, so addon always
+fires first) — because averaging down pulls the average cost basis toward
+the still-falling price, shrinking the *percentage* loss on the blended
+position even as the round loses money. This is the mechanism that
+differentiates C-13 from DCA's uncapped version: DCA's dilution mechanism
+made the exit threshold *harder to reach* the more it averaged down (KILL_LOG
+Finding, F1 section); C-13's fixed 2-unit cap and initial-entry-pinned stop
+mean averaging down here shrinks the *size* of an eventual loss instead of
+delaying or inflating it. That is a real structural difference and it shows
+up in the data — it is just not enough, on this reconstruction's realistic
+column, to clear a 50% win-rate bar over the full 9-year sample.
+
+**Caveat on the headline return/Sharpe numbers — do not quote them as
+expected performance.** `total_return` (+17,279% on `low`, +35,942% on
+`close`) reflects full-compounding reinvestment of the entire account into
+each sequential round, the same convention `harness.py:compute_metrics` uses
+for every other gate in this program — it is not what the live/paper daemon
+actually does (fixed 1–2 "units" per round, not scaled to a growing account)
+and should not be read as a projected live number. Sharpe is computed on a
+daily return series that is zero on every non-close day and a single spike
+on each round's close date — a materially different distribution shape than
+buy-and-hold's continuously-invested daily series, so `sharpe_minus_buyhold`
+here is directionally informative but not as clean a comparison as it is for
+an always-in-market strategy. The **directly live-comparable** number is the
+simple (non-compounded) sum of round net P&L%, matching `c13_check.py`'s own
+`cumulative net` accounting: `low` column sums to +570.4% over 779 rounds
+across 9 years (≈0.73%/round average); the live paper daemon's own 7 rounds
+sum to +0.345% — consistent in sign and rough per-round magnitude (live
+average ≈+0.05%/round on a thin, adverse-run sample), not evidence either
+way at this live sample size.
+
+**Bottom line for the "is this structural or accident" question:** the
+structural argument survives — C-13's cap-and-pin design genuinely behaves
+differently from DCA's uncapped one, even inside 2018 and 2022. But the
+reconstructed birth-certificate backtest, evaluated under the same
+resolution live actually experiences, does not clear its own pre-registered
+win-rate bar over the full available history. Whatever validated C-13
+originally most likely did so on the more optimistic (`close`) reading, and
+that reading is not the one live is actually running under.
