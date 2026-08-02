@@ -249,3 +249,120 @@ live dollar outcomes on Kraken. Do not report a screen-passing variant's
 absolute PnL as an expected live number — report it as "outperformed the
 control on the same data," and re-validate on Kraken data before any
 promotion decision that depends on absolute magnitude.
+
+---
+
+## C-13 dip-entry — birth-certificate backtest reconstruction (2026-08-02)
+
+**Why this exists.** C-13 (`/home/deploy/c13-paper-trade/c13_daemon.py`, a
+separate, non-git directory outside this repo — service
+`c13-paper-trade.service`) is running live paper trades on a rule whose
+original validation script no longer exists anywhere searchable: not in
+this repo, not in `rule-lab`, not in `fx-research`, not in
+`c13-paper-trade` itself. Only the daemon's own inline comments
+("Asymmetric dip-entry on BTC — exact rules from validated birth
+certificate. Parameters are fixed. Do not change them.") and its live
+SQLite trade log survive. Live paper results so far (7 closed rounds,
+2026-06-25 → 2026-08-01): 4W/3L, 57.1% WR, +0.345% cumulative net — thin,
+and the strategy has not yet lived through a sustained downtrend. This
+section pre-registers a from-scratch reconstruction of that missing
+backtest, built only from the parameters the daemon still encodes, before
+running it.
+
+**Source of truth for the rule.** Every parameter below is copied verbatim
+from `c13_daemon.py`'s "Birth-certificate parameters (DO NOT CHANGE)"
+block — nothing here is fitted or chosen by this reconstruction:
+
+| Parameter | Value | Daemon constant |
+|---|---|---|
+| Addon trigger | close ≤ initial_entry × 0.98 | `ADD_DROP = 0.02` |
+| Profit exit | close ≥ avg_entry × 1.02 | `EXIT_PROFIT = 0.02` |
+| Stop exit | price ≤ initial_entry × 0.97 (pinned to the **initial** entry, never moved by the addon) | `STOP_LOSS = 0.03` |
+| Time exit | force-close on day 10 | `MAX_DAYS = 10` |
+| Position cap | 1 addon max, 2 units total, ever | (structural — `addon_fired` is a one-shot flag) |
+| Cost | 0.25% round-trip per unit (0.50% on a 2-unit round) | `COST_PER_UNIT = 0.0025` |
+| Re-entry gap | no new round opens the same calendar day a round closes; next round opens the following day at that day's close | `daily_close_logic()` |
+
+**Data.** `BTCUSDT`, `1d` bars, `full_history` (2017-01-01 → present) via
+`research/data.py:fetch_ohlcv` — same fetcher, same cache convention, same
+exchange (Binance spot) the live daemon itself trades against
+(`fetch_current_price`/`fetch_daily_close` both hit `api.binance.com`), so
+there is no cross-exchange divergence caveat here the way there was for
+DCA vs. Kraken.
+
+**The one real ambiguity, disclosed rather than silently resolved.** The
+daemon's `daily_close_logic()` — the function whose own comment says it
+"replicates run_c13() loop exactly: addon → profit → force (same order)"
+— contains no stop check at all. Stop only exists in a separate function,
+`intraday_stop_check()`, run every 5 minutes against live ticking price,
+which reads as a **live-only addition** layered on top of the original
+daily-close rule, not a faithful port of it. This matches Finding #3 in
+`KILL_LOG.md` (Direction 2): the live 30s/5m stop check is already
+documented as suppressing the addon mechanic relative to a coarser,
+daily-close-only shadow simulation (live +2.84% vs. shadow-sim +9.72% over
+the same forward window, as of the last measurement). The exact resolution
+the original birth-certificate backtest used for its own stop check cannot
+be recovered. Rather than guess once and hide the guess, this
+reconstruction runs and reports **both** interpretations, same convention
+as the informational/conservative split already used in `fx-research`:
+
+- **`close` column (birth-certificate-faithful, optimistic bound).** Stop
+  only fires if the day's *close* is at/below the threshold — the coarse,
+  daily-resolution reading consistent with `daily_close_logic()`'s own
+  structure and with what "too coarse" in Finding #3 is describing.
+- **`low` column (live-realistic, conservative bound).** Stop fires if the
+  day's *low* touches the threshold, filled at the threshold price — the
+  reading consistent with what continuous live monitoring actually
+  experiences.
+
+**The gate binds on the `low` column** — the harsher, more realistic
+assumption — not the flattering one. `close` is reported for context only,
+the same role the optimistic-bound "informational" column plays elsewhere
+in this program.
+
+**Check order within a day:** addon → stop → profit → force. Addon and
+stop cannot conflict (stop is pinned to the initial entry, unaffected by
+whether the addon fired), so this ordering can only matter for same-day
+double-triggers between stop/profit/force, a rare edge case; disclosed for
+completeness, not because it is expected to move the result.
+
+**Gate (pre-registered, evaluated on the `low` column):**
+
+| Condition | Threshold |
+|---|---|
+| `total_return_h1` | > 0 |
+| `total_return_h2` | > 0 |
+| `sharpe_minus_buyhold` | ≥ 0 (vs. BTCUSDT daily buy-and-hold, same full history) |
+| `win_rate` | ≥ 0.50 |
+| `num_trades` (closed rounds) | ≥ 100 |
+
+H1/H2 split follows the same convention as `harness.py:compute_metrics` —
+a daily-resolution return series (0 on non-close days, the realized round's
+net P&L recorded on its close date), split at the bar-count midpoint of
+the full series, not a calendar midpoint.
+
+**Regime breakdown (descriptive, not gating).** Reported separately:
+performance restricted to rounds whose open date falls in calendar 2018,
+and separately calendar 2022 — the two sustained-downtrend stretches the
+DCA post-mortem (`KILL_LOG.md`, "DCA (S5) lineage closed" entry) names
+explicitly as the regime every DCA generation died in, and the regime C-13
+has not yet faced live. Not a gate condition — too few rounds in any single
+year for a meaningful pass/fail threshold — but the reason this
+reconstruction exists at all.
+
+**Known open items at pre-registration time:**
+
+1. The original bar resolution used by the actual birth-certificate
+   backtest is inferred, not confirmed, from `daily_close_logic()`'s
+   structure and the Finding #3 characterization — see the ambiguity note
+   above.
+2. `num_trades >= 100` is a floor chosen for this reconstruction, not
+   recovered from the original; it is loose enough not to bind spuriously
+   against a ~9-year, ~5-10-day-per-round strategy.
+3. This is a **fixed-rule replication**, not a parameter search — nothing
+   is fitted to this data. The 2%/2%/3%/10-day/2-unit rule is fixed exactly
+   as coded in the live daemon.
+
+Code: `research/c13_harness/engine.py`, `research/c13_harness/run_gate.py`.
+Gate: `research/gates/c13_dip_entry_v1.json`. Results to be added below this
+line, honestly, after running — never edited into the section above.
