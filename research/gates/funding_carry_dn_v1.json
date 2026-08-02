@@ -1,0 +1,23 @@
+{
+  "strategy": "funding_carry_dn",
+  "description": "Continuously held, unit-hedged long-spot/short-perp delta-neutral funding carry. Not a rerun of funding_capture_v1 (threshold-timed, short-only, no hedge) — see docs/research-pipeline.md 'Funding-carry pilot' section for the pre-registration.",
+  "data_source": "Binance USDT-margined perpetual (funding, perp last-traded, perp mark price) + Binance spot, proxy for Kraken Futures/spot",
+  "symbols": ["BTCUSDT", "ETHUSDT"],
+  "timeframe": "8h",
+  "data_range": "full_history",
+  "target_notional_per_leg_usd": 4000,
+  "leverage": 3.0,
+  "cross_margin": false,
+  "rebalance_threshold_pct": 15,
+  "cost_spot_taker_pct": 0.25,
+  "cost_perp_taker_pct": 0.145,
+  "maintenance_margin_rate_pct": 0.5,
+  "pass_mode": "all_symbols_all_conditions",
+  "conditions": [
+    {"metric": "annualized_yield_pct", "operator": ">", "threshold": 15.0},
+    {"metric": "stress_a_funding_sign_flip_survives", "operator": "==", "threshold": true},
+    {"metric": "stress_b_named_episode_freeze_survives", "operator": "==", "threshold": true},
+    {"metric": "stress_c_liquidation_cascade_survives", "operator": "==", "threshold": true}
+  ],
+  "note": "Any single condition failing is a KILL, same convention as every other gate in this program. See research/funding_carry/ for engine/stress code and docs/research-pipeline.md for the full pre-registration including disclosed open items."
+}

@@ -56,6 +56,7 @@ instance/
 
 # ── Research data cache ───────────────────────────────────────────────────────
 research/data_cache/
+research/funding_carry/data_cache/
 
 # ── Uploads / temp ────────────────────────────────────────────────────────────
 uploads/

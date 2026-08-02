@@ -439,3 +439,136 @@ resolution live actually experiences, does not clear its own pre-registered
 win-rate bar over the full available history. Whatever validated C-13
 originally most likely did so on the more optimistic (`close`) reading, and
 that reading is not the one live is actually running under.
+
+---
+
+## Funding-carry pilot — delta-neutral (long spot / short perp) pre-registration (2026-08-02)
+
+**Why this is a different animal from `funding_capture_v1`.** `research/KILL_LOG.md`
+already records one funding-related KILL: `funding_capture_v1`, a
+*threshold-timed* short-perp-only rule on Kraken Futures (enter when 24h
+rolling annualized funding ≥ 20%, exit < 10%, no spot hedge, "assumes
+perfect hedge (no basis P&L)" per its own note) — -15.22% net taker carry,
+0/18 positive trades over 1 year. This pilot tests a structurally different
+claim: **continuously held, unit-hedged long-spot/short-perp**, no entry
+timing, funding collected (or paid) regardless of rate level, rebalanced
+only to control notional drift — closer to a real cash-and-carry book than
+a threshold signal. Different enough to warrant its own gate, not a rerun
+of a killed strategy, but the prior KILL's core cost finding (funding
+income is thinner than it looks once realistic costs are applied) is
+directly relevant prior evidence and is carried forward here.
+
+**Data source.** Kraken Futures' funding-history endpoint (used by
+`funding_capture_v1`) only covers about a year (8,908 hourly rows back to
+2025-07-27 as checked in this session) — too thin for the multi-cycle,
+multi-regime test this pilot needs. Binance's USDT-margined perpetual
+funding history goes back to 2019-09-10 (BTCUSDT) / 2019-11-27 (ETHUSDT),
+8h intervals throughout, confirmed by direct pagination
+(`research/funding_carry/data.py`). Binance is used as the full-history
+proxy, spot + perp last-traded + perp **mark price** (`fapi/v1/markPriceKlines`,
+available from 2019-12-23), same substitution-with-disclosed-caveat
+convention the DCA program used for Kraken vs. Binance. This backtest is
+valid for mechanism and relative magnitude, not for predicting exact
+Kraken dollar P&L.
+
+**Position mechanics (`research/funding_carry/engine.py`).** Enter once at
+the start of the window: long spot qty = long perp qty = $4,000 / spot
+price (midpoint of the user's $3k-5k/leg cap). Hold continuously — no
+price-based entry/exit timing. Every 8h funding bar: apply the real
+historical funding rate to the qty actually held at that timestamp (not a
+summed/annualized rate). Rebalance (both legs, back to $4,000 target) only
+when either leg's dollar notional drifts >15% from target, charging fees
+on the traded delta. Costs: spot 0.25%/side taker (Kraken spot published
+retail rate), perp 0.145%/side taker (matches the repo-wide convention
+already used in `harness.py`/`CLAUDE.md` cost structure). Exit costs
+charged at the end of the window.
+
+**Margin/liquidation — the design decision this pre-registration turns
+on.** The perp leg's margin wallet is modelled as **not cross-collateralized
+with the spot wallet** (`cross_margin=False`, the gating default) — the
+realistic case unless the venue explicitly offers unified/portfolio margin
+across spot holdings and futures shorts, which is not the default account
+type on Kraken or most venues. Concretely: if perp price rises, the short
+leg loses money against its own isolated margin, even though the spot leg
+is gaining the offsetting amount in a different, non-fungible wallet.
+`cross_margin=True` (spot P&L available in real time to backstop perp
+margin) is reported as the optimistic bound only, not gated on — assuming
+it by default would hide exactly the operational risk this pilot exists to
+test. Liquidation is checked against **mark price** highs, not last-traded
+price — the same distinction real exchanges' liquidation engines make, to
+avoid triggering on single-order-book wicks. This distinction was not
+theoretical during this build: an early version using raw perp last-traded
+price flagged a liquidation on 2026-08-02's backtest at BTC 2020-08-02.
+Cross-checked against 1-minute perp mark-price klines, spot klines, and
+perp last-traded klines independently — all three confirm a real, sharp
+event (BTC round-tripped roughly $11.3k → $12.15k → $10.5k within about 30
+minutes on 2020-08-02, 04:13-04:42 UTC) — so the mark-price check is used
+throughout, not because the event was fake, but because mark price is the
+methodologically correct series for a liquidation check and this
+particular event happens to confirm on all three series regardless.
+
+**Leverage — explored during build, not results-shopped.** While building
+the margin-tracking logic, every leverage level from 1.0x (full notional
+posted as margin, no leverage at all) through 5.0x liquidated BTC's
+non-cross-margined perp leg at some point in 2019-2026; ETH liquidated
+through 2.0x. This was discovered incidentally while validating the
+engine, not searched for — disclosed here rather than hidden, and the full
+sensitivity curve (leverage 0.05x-5.0x) is reported alongside the gated
+result so the reader isn't asked to trust a single cherry-picked point.
+**3.0x is pre-registered as the primary gated leverage** — a moderate,
+commonly-cited cash-and-carry leverage (nowhere near the 20-125x a retail
+futures account can access), chosen because it's a defensible "reasonable"
+retail choice, not because it was the most flattering point on the curve.
+
+**Stress tests (`research/funding_carry/stress.py`), as specified in the
+pilot brief:**
+- **(a) Funding sign-flip persistence** — real historical negative-funding
+  streaks (longest and deepest-$-drag), plus a synthetic 14-day sustained
+  flip at the historical 1st-percentile 8h rate.
+- **(b) 24-48h frozen/no-rebalance window during a crash** — named
+  episodes (2020-03-12/13 COVID, 2022-05 Terra/Luna, 2022-11 FTX), both
+  directions of move checked, not just the down move the episode is famous
+  for.
+- **(c) Liquidation-cascade survival** — the named episodes above, plus (this
+  is the honest, non-obvious finding the brief's framing didn't anticipate)
+  a full-history scan for the worst 24h/48h **upward** mark-price move,
+  since a short-perp/long-spot book's isolated perp margin is at risk from
+  a melt-up, not a crash. Named "cascade" days are historically down-moves
+  and, checked directly, are *favorable* to this position's perp leg, not
+  dangerous to it.
+
+**Gate (pre-registered, evaluated at leverage=3.0x, cross_margin=False,
+$4,000/leg, full available history per symbol):**
+
+| Condition | Threshold |
+|---|---|
+| `annualized_yield_pct` (on total capital deployed: spot notional + perp initial margin) | > 15.0 |
+| Stress (a) — funding sign-flip | position survives without forced closure |
+| Stress (b) — named-episode 24-48h freeze | position survives without forced closure |
+| Stress (c) — liquidation-cascade / worst-adverse-move | position survives without liquidation |
+| Notional cap | $3,000-$5,000/leg (satisfied by construction at $4,000) |
+
+Any one condition failing is a KILL — this mirrors every other gate in
+this program (`c13_dip_entry_v1` KILLed on one of five conditions; this
+pilot's framing in the original brief is explicit that a good historical
+number with a stress-test failure is still a KILL, not a partial pass.
+
+**Known open items at pre-registration time:**
+1. Binance is a data-source proxy for Kraken, same caveat class as the DCA
+   program's Binance-vs-Kraken substitution — not independently re-verified
+   against Kraken's (thin, ~1yr) funding history in this pilot.
+2. Mark-price history starts 2019-12-23, about 3.5 months after BTC's
+   funding/perp history starts (2019-09-10) — the engine falls back to
+   last-traded perp price for that short early window.
+3. The reverse-direction trade (short spot/long perp to collect funding
+   when the rate is structurally negative) is out of scope for this pilot —
+   it requires a spot margin borrow whose historical cost this backtest
+   does not have clean data for. Disclosed, not silently assumed away: see
+   the results section for what fraction of history ran negative funding.
+4. Spot fee (0.25%/0.16% taker/maker) uses Kraken's published retail
+   schedule as a stand-in; no repo-wide constant for spot costs existed
+   before this pilot the way `harness.py`'s perp taker/maker constants did.
+
+Code: `research/funding_carry/data.py`, `engine.py`, `stress.py`, `run_gate.py`.
+Gate: `research/gates/funding_carry_dn_v1.json`. Results to be added below
+this line, honestly, after running — never edited into the section above.
