@@ -1308,3 +1308,22 @@ The walk-forward sweep program ran fourteen gated experiments beyond the origina
 
 Zero trades in one month is consistent with moderate-volatility BTC. S10's design selects for genuine breakout conditions with unusual volume confirmation — it is meant to be infrequent. No fix applied.
 
+---
+
+## 2026-08-02 | DCA (S5) lineage closed — closing summary
+
+**Status:** Closed. Every generation of the DCA backtest program returned zero passes.
+
+| Generation | Date | Entries in this log | Verdict |
+|---|---|---|---|
+| dca_4h_v1 (1H bars, no cap) | 2026-07-26 / 27 | `dca_4h_v1` (×2, hashes `01fce37e`, `0fa31f56`) | KILL |
+| dca_4h_v2 (1H bars, lots-mode cap=6) | 2026-07-27 | `dca_4h_v2` (×2, hashes `0fa31f56`, `45434684`) | KILL |
+| dca_5m_v3 (5m resolution) | 2026-07-27 | `dca_5m_v3` (hash `d37af98b`) | KILL — worse than v2 (Sharpe −1.28 vs −0.66), finer resolution found *more* loss cycles, not fewer |
+| 31-variant / 7-family screen (F1 basket cap, F2 drift gate, F3 ATR exit, F4 time exit, F5 sizing taper, F6 trend gate, F7 cooldown, + D5 control + D2 bookend) | 2026-07-31 | **`KILL_LOG.md` at repo root** — not this file, see note below | 31/31 KILL, including the unmodified-rule (D5) control |
+
+**Core finding, confirmed at both the 1H/5m backtest stage and the 31-variant stage:** DCA's occasional wins and its catastrophic losses are the same mechanism — uncapped averaging into a falling market — so a fix that caps the losses also removes the wins. The 31-variant screen's F1 family (basket-lot cap, the most obvious candidate fix) made absolute PnL *worse* in 6 of 7 tested cap levels for exactly this reason: capping forces baskets that would eventually have recovered to instead crystallize as losses, and BTC's 9-year history contains multi-year stretches (2018, 2022) where that recovery never comes. No family in the screen — cap, drift gate, ATR exit, time exit, sizing taper, trend gate, or cooldown — cleared `sharpe_minus_buyhold >= 0` against BTC full-history buy-and-hold.
+
+**Recommendation:** pause live S5 in the Strategy Lab dashboard (`active: false`, dashboard action, not a code change). S5 has read as the best-performing paper strategy, but that reflects one uncapped basket's recovery inside a short live-paper sample (28 baskets, June 14 – July 31 2026), not a validated edge — the D5 control in the 31-variant screen is the exact rule S5 runs live today, and it KILLs.
+
+**File-split note:** the 31-variant screen's full per-variant results table lives in `KILL_LOG.md` at the repo root (created 2026-07-31 alongside `docs/research-pipeline.md` for the dedicated DCA-harness program), not in this file. The two logs were built in separate sessions that did not discover each other, and `docs/research-pipeline.md` incorrectly states no prior `KILL_LOG` existed in this repo. Recorded here rather than silently merged — a deliberate reconciliation (merge or permanent cross-link) is still an open item.
+

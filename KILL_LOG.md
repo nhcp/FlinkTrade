@@ -94,3 +94,21 @@ other, not for predicting exact live dollar performance.**
   mechanics are reshaped. This corroborates the standing diagnosis that
   the binding constraint is alpha, not costs or fill mechanics — consistent
   with, not contradicting, the account given at the start of this program.
+
+---
+
+## 2026-08-02 — DCA (S5) lineage closed
+
+This screen closes the DCA backtest program: 31/31 KILL here, on top of zero
+passes across the earlier dca_4h_v1/v2 and dca_5m_v3 backtests (2026-07-26/27,
+logged in `research/KILL_LOG.md`, not this file — see that log's 2026-08-02
+closing-summary entry for the full generation-by-generation account and the
+note on why this program ended up in a second, separate KILL_LOG).
+
+**Recommendation: pause live S5 in the Strategy Lab dashboard** (`active:
+false`, dashboard action, not a code change). The D5 control above is the
+exact unmodified rule S5 runs live today, and it KILLs against BTC's
+full-history buy-and-hold. S5's live paper track record (best win rate of
+the 58 paper strategies) reflects one uncapped basket's recovery inside a
+short sample (28 baskets, June 14 – July 31 2026), not a validated edge.
+See `docs/roadmap.md` v8.6 (Part 3) for the full writeup.
