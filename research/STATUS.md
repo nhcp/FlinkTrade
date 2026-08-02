@@ -2,7 +2,7 @@
 
 August 2 2026
 
-**Nothing in this research program currently qualifies as production or sellable.** Every strategy family tested to date — the original 22-experiment crypto harness, the DCA lineage, the FX/gold/indices track, and now C-13 — has failed rigorous validation. C-13 was the last one standing; it no longer is.
+**Nothing in this research program currently qualifies as production or sellable.** Every strategy family tested to date — the original 22-experiment crypto harness, the DCA lineage, the FX/gold/indices track, C-13, and now a delta-neutral funding-carry pilot — has failed rigorous validation. C-13 was the last directional/timing candidate standing; it no longer is, and the one non-directional carry idea tested since has also failed.
 
 
 ## What the research harness is
@@ -73,9 +73,22 @@ To check whether C-13 is running:
     ssh deploy@167.233.85.154 "sudo systemctl status c13-paper-trade"
 
 
+## Track 5 — Funding-carry pilot: delta-neutral, KILL
+
+A different hypothesis class from the other four tracks — not a directional or timing signal, a carry/risk-premium trade: hold long spot / short perp, unit-hedged, continuously, no price-based entry or exit timing, collect (or pay) whatever funding the market offers, rebalance only to control notional drift. This is not a rerun of the Track 1 `funding_capture_v1` entry (shorting perp on a funding-rate threshold, no hedge, "assumes perfect hedge" per its own note) — it is the hedged, continuously-held version that hypothesis actually deserved.
+
+**Result: KILL on both BTC and ETH, on two independent grounds.** Net annualized yield on deployed capital (spot notional + perp initial margin, 3x leverage, $4,000/leg — the pilot's own pre-registered "reasonable" cash-and-carry config) came in at +4.51% (BTC) / +5.03% (ETH) against a >15% gate, over the full available history (Binance funding data, 2019-09 to 2026-08, ~7 years; Kraken Futures' own funding history was checked and found too thin, ~1 year, for this test). Separately, and more importantly: modelled with a realistic, non-cross-margined perp account (the standard case unless a venue offers unified portfolio margin between spot holdings and futures shorts), the position was liquidated on the perp leg alone during a sharp historical up-move — BTC on 2020-08-02, ETH on 2020-02-05 — despite being fully delta-neutral in dollar terms. The three named crash-day stress scenarios (2020-03 COVID, 2022-05 Terra, 2022-11 FTX) all survived comfortably; a down-move helps a short-perp leg, it does not threaten it. The actual danger for this specific construction is a melt-up, not a cascade — the opposite of what the crash-day framing in the original brief anticipated, and worth carrying forward as a general lesson for any future short-perp carry idea. A leverage sensitivity sweep (0.05x-5.0x) found no leverage level that is both capital-efficient enough to be worth doing and survives the realistic margin model — the only survivable configurations require posting 3.3x-5x the position's own notional as margin, at which point yield falls to +0.3%-1.6%.
+
+Full pre-registration, methodology (including the mark-price-vs-last-price liquidation-check distinction and why it matters), and the complete results table: `docs/research-pipeline.md` ("Funding-carry pilot" section) and `research/KILL_LOG.md` (`funding_carry_dn_v1` entry). Code: `research/funding_carry/`.
+
+
 ## Overall conclusion
 
-Four independent tracks — crypto trend/mean-reversion/momentum/volume/volatility signals, mechanical DCA accumulation (34 variants across all generations, 3 of which also appear in the Track 1 table above), FX/gold/indices mean-reversion and momentum, and a capped asymmetric dip-entry design built specifically to fix DCA's known failure mode — zero passes. Two structural lessons recur across tracks: retail-scale transaction costs are real but are not the binding constraint (maker-fill retests and cost-sensitivity checks confirm this repeatedly); the actual constraint is that none of the tested signal families carry enough information about the next move, at any resolution tested, to reliably beat buy-and-hold risk-adjusted or clear a basic win-rate/profit-factor bar. The research program remains suspended for new strategy families. No new strategy families will be tested until the machine-learning label pipeline has been rebuilt with corrected labels and a locked holdout partition (Fix 10, gated on explicit approval per CLAUDE.md — see docs/roadmap.md Part 4/7).
+Four independent directional/timing tracks — crypto trend/mean-reversion/momentum/volume/volatility signals, mechanical DCA accumulation (34 variants across all generations, 3 of which also appear in the Track 1 table above), FX/gold/indices mean-reversion and momentum, and a capped asymmetric dip-entry design built specifically to fix DCA's known failure mode — zero passes. Two structural lessons recur across those tracks: retail-scale transaction costs are real but are not the binding constraint (maker-fill retests and cost-sensitivity checks confirm this repeatedly); the actual constraint is that none of the tested signal families carry enough information about the next move, at any resolution tested, to reliably beat buy-and-hold risk-adjusted or clear a basic win-rate/profit-factor bar.
+
+A fifth track tested the one hypothesis class that isn't directional or timing-based at all — delta-neutral funding carry (Track 5, above) — on the theory that a risk-premium trade might succeed where signal-timing has failed five times over. It also failed, for reasons specific to carry trades rather than signal quality: the yield itself was too thin to clear a meaningful risk premium, and a realistic (non-cross-margined) implementation is exposed to perp-leg liquidation from a melt-up even while fully hedged in dollar terms — a mechanism that has nothing to do with predicting price direction and everything to do with how collateral is actually held.
+
+The research program remains suspended for new strategy families. No new strategy families will be tested until the machine-learning label pipeline has been rebuilt with corrected labels and a locked holdout partition (Fix 10, gated on explicit approval per CLAUDE.md — see docs/roadmap.md Part 4/7).
 
 
 ## What to check and how
@@ -90,8 +103,12 @@ Run C-13's status reporter directly:
 
 View the full experiment kill logs locally:
 
-    less research/KILL_LOG.md      # crypto WF-sweep + DCA v1/v2/v3 + C-13 reconstruction
+    less research/KILL_LOG.md      # crypto WF-sweep + DCA v1/v2/v3 + C-13 reconstruction + funding-carry pilot
     less KILL_LOG.md                # DCA 31-variant/7-family screen (repo root)
+
+Reproduce the funding-carry pilot's gate run directly:
+
+    cd research/funding_carry && python3 run_gate.py
 
 Check the Strategy Lab dashboard (live paper trading, 58 strategies):
 

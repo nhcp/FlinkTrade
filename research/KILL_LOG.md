@@ -1366,3 +1366,48 @@ Zero trades in one month is consistent with moderate-volatility BTC. S10's desig
 
 ### VERDICT: KILL
 
+---
+
+## 2026-08-02 | funding_carry_dn_v1 | b325316
+
+**Gate:** funding_carry_dn_v1
+**Strategy:** funding_carry_dn (continuously-held, unit-hedged long-spot/short-perp delta-neutral carry — see docs/research-pipeline.md "Funding-carry pilot" section for full pre-registration)
+**Symbols:** BTCUSDT, ETHUSDT
+**Data:** Binance funding + spot + perp last-traded + perp mark price, full_history (2019-09-10 BTC / 2019-11-27 ETH -> 2026-08-02, 8h bars) — Kraken Futures funding history checked and found too thin (~1yr, 8,908 hourly rows) for this test
+**Config:** $4,000/leg target notional, 3.0x leverage (perp margin, not cross-collateralized with spot), 15% rebalance-drift threshold, spot 0.25%/side taker, perp 0.145%/side taker
+
+### Base backtest
+
+| Symbol | Years | Funding bars | Funding $ | Basis $ | Cost $ | Rebalances | Net PnL $ | Capital deployed $ | Annualized yield | H1 net $ | H2 net $ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| BTCUSDT | 6.89 | 4296 | +1905.68 | -15.42 | 232.22 | 71 | +1658.04 | 5333.33 | +4.51% | +1049.32 | +624.59 |
+| ETHUSDT | 6.68 | 4084 | +2199.49 | -53.41 | 354.48 | 113 | +1791.60 | 5333.33 | +5.03% | +1231.43 | +576.56 |
+
+### Stress tests
+
+| Symbol | (a) funding sign-flip | (b) named-episode 24-48h freeze | (c) liquidation-cascade |
+|---|---|---|---|
+| BTCUSDT | SURVIVES (worst real streak -$33.11, synthetic 14d flip -$33.61 — both trivial vs $5,333 capital) | SURVIVES (COVID/Terra/FTX all favorable to the short-perp leg — margin ratio stayed 0.30-0.33) | **FAILS — liquidated 2020-08-02** (mark-price-confirmed melt-up wick, BTC ~$11.3k→$12.15k in ~30min) |
+| ETHUSDT | SURVIVES (worst real streak -$26.48, synthetic 14d flip -$24.10) | SURVIVES (margin ratio stayed 0.27-0.32) | **FAILS — liquidated 2020-02-05** |
+
+### Gate conditions
+
+| Condition | BTCUSDT | ETHUSDT |
+|---|---|---|
+| `annualized_yield_pct > 15.0` | FAIL (+4.51%) | FAIL (+5.03%) |
+| `stress_a_funding_sign_flip_survives` | PASS | PASS |
+| `stress_b_named_episode_freeze_survives` | PASS | PASS |
+| `stress_c_liquidation_cascade_survives` | FAIL | FAIL |
+
+### VERDICT: KILL (both symbols, two independent grounds)
+
+**Finding 1 — yield alone misses the gate by a wide margin, before any stress test.** At the pre-registered 3.0x leverage, net annualized yield on total deployed capital (spot notional + perp initial margin) was +4.51% (BTC) / +5.03% (ETH) against a >15% gate — funding income ($1,905-$2,199 over ~7 years on $4,000 notional) is real and positive, matching the historical "perpetual funding is structurally positive" prior, but nowhere close to compensating for tying up $5,333 of capital per symbol for seven years. This confirms the same core finding as the earlier `funding_capture_v1` KILL (funding income is thinner than it looks once realistic costs are applied), from a completely different, non-timed, hedged construction.
+
+**Finding 2 — the realistic (non-cross-margined) implementation gets liquidated, and the named "cascade" scenarios in the original brief are not the actual danger.** The perp leg's margin wallet, modelled as not cross-collateralized with the spot wallet (the realistic case absent unified/portfolio margin — not the default on Kraken or most venues), was wiped out during a sharp upward mark-price move in both cases — BTC on 2020-08-02 (a real, mark-price-confirmed ~30-minute round trip roughly $11.3k → $12.15k → $10.5k, cross-checked against 1-minute perp last-traded, perp mark, and spot klines independently, all three confirming), ETH on 2020-02-05. **The three named crash-day episodes (2020-03 COVID, 2022-05 Terra, 2022-11 FTX) all survived comfortably (margin ratio 0.27-0.33)** — down-moves help a short-perp leg, they don't threaten it. The actual binding risk for this specific position is a melt-up, not a cascade: a full-history scan for the worst 24h/48h *upward* mark-price move (independent of the full-sim liquidation date) found 39.5%/44.2% (BTC) and 58.6%/65.1% (ETH) isolated-window moves, both of which liquidate a 3x-leveraged, non-cross-margined perp leg on their own.
+
+**Leverage sensitivity (informational, full curve in `docs/research-pipeline.md`).** Every tested leverage from 1.0x (full notional posted as margin, no leverage) through 5.0x liquidated BTC's perp leg at some point in 2019-2026; ETH liquidated through 2.0x. The lowest leverage that survived the full history without liquidation was ~0.2x-0.3x — i.e., posting **3.3x-5x the position's own notional as margin** ($13,333-$24,000 to back a $4,000 short) — at which point annualized yield falls to +0.3%-1.6%, below any meaningful risk premium and likely below the risk-free rate. There is no leverage level in the tested range that is simultaneously capital-efficient enough to be worth doing and survives the realistic margin model.
+
+**Structural takeaway.** A delta-neutral funding carry is, in dollar terms, genuinely hedged — but "hedged" and "immune to liquidation" are not the same claim unless the two legs' collateral is unified. On a standard (non-portfolio-margin) account, the short perp leg is only as safe as its own isolated margin buffer, and that buffer has to absorb the full mark-to-market swing of a leveraged short position during a melt-up with no help from the spot leg's simultaneous, offsetting, but inaccessible gain. This mechanism — not funding-rate sign flips, not crash-day cascades — is what kills this pilot's realistic configuration.
+
+Full pre-registration, data-source disclosure, mark-price-vs-last-price methodology note, and open items: `docs/research-pipeline.md`, "Funding-carry pilot — delta-neutral (long spot / short perp) pre-registration" section. Code: `research/funding_carry/`.
+
