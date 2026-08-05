@@ -1,0 +1,36 @@
+{
+  "source": {
+    "engine": "research/dca_harness/engine.py (unmodified)",
+    "variant": "D5_control (research/dca_harness/variants.py, unmodified live S5 rule)",
+    "data": "data/research/dca/btc_5m.csv (cached Binance BTCUSDT 5m, reused unmodified)",
+    "window": [
+      "2017-09-01 00:00:00+00:00",
+      "2026-07-31 18:30:00+00:00"
+    ],
+    "window_months": 106.93,
+    "prior_result_cross_check": "research/KILL_LOG.md 2026-07-31 DCA screen: D5_control n_baskets=4061, win_rate=0.4388, total_net_pnl=-8367.37 (matches this run to the extent cache growth since 2026-07-31 explains any drift)",
+    "capital_base_usd": 41000.0,
+    "capital_base_note": "2x the largest single historical basket's invested capital ($20,500), so the equity curve never goes negative"
+  },
+  "n_baskets": 4061,
+  "win_rate": 0.4388,
+  "total_net_pnl_usd": -8367.37,
+  "trade_frequency_baskets_per_month": 37.98,
+  "sharpe": -0.919,
+  "sortino": -1.0,
+  "max_drawdown_pct": 20.45,
+  "loss_streaks": {
+    "max_consecutive_losing_baskets": 11,
+    "worst_loss_streak_total_usd": -188.38
+  },
+  "dilution_signature": {
+    "worst_loss_vs_lot_count_corr": 0.909,
+    "avg_n_lots_all_baskets": 3.2,
+    "avg_n_lots_worst_5pct_baskets": 12.64,
+    "avg_losing_basket_net_pnl": -25.12,
+    "worst_single_basket_net_pnl": -479.7,
+    "worst_to_avg_loss_ratio": 19.1,
+    "worst_single_basket_n_lots": 22,
+    "note": "Positive corr + worst-5% avg lots >> population avg lots confirms the documented DCA failure mode: the biggest losses are baskets that kept adding lots into an adverse move, diluting the %-based stop further away instead of triggering it sooner (docs/research-pipeline.md, F1 section)."
+  }
+}
