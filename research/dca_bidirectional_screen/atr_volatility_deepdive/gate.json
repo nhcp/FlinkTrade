@@ -1,0 +1,55 @@
+{
+  "_readme": "Same gate as research/dca_bidirectional_screen/gate.json, unchanged -- every condition, threshold, and walk-forward config copied verbatim from the parent screen's pre-registered gate (which was itself calibrated against baseline_stats.json, the live S5 DCA rule's own historical performance). This is a focused deep-dive on the atr_volatility family only (the closest-to-viable of the 5 families in the parent screen: avg OOS Sharpe -0.166 vs -0.62 to -1.6 for the other 4, best single variant ATV15 at +0.298 Sharpe). Not a re-calibration -- if atr_volatility can't clear the same bar the parent screen set, that's a real result, not a reason to loosen it.",
+
+  "parent_program": "research/dca_bidirectional_screen/ (see that program's gate.json, baseline_stats.json, and KILL_LOG.md entries ATV01-ATV20 for the 20-point sweep that motivated this deep-dive)",
+
+  "baseline_reference": {
+    "sharpe": -0.919,
+    "sortino": -1.0,
+    "max_drawdown_pct": 20.45,
+    "trade_frequency_baskets_per_month": 37.98,
+    "win_rate": 0.4388,
+    "max_consecutive_losing_baskets": 11,
+    "worst_to_avg_loss_ratio": 19.1,
+    "worst_loss_vs_lot_count_corr": 0.909,
+    "_note": "Unchanged from the parent gate.json. Source: research/dca_bidirectional_screen/baseline_stats.json."
+  },
+
+  "data": {
+    "symbol": "BTCUSDT",
+    "source": "research/dca_bidirectional_screen/data_cache/BTCUSDT_1h.parquet (via btc_data.py, reused unmodified)",
+    "timeframe": "1h",
+    "cost_per_side": 0.00145,
+    "cost_note": "0.145%/side taker, 0.29% round-trip -- unchanged from the parent gate."
+  },
+
+  "walk_forward": {
+    "is_months": 24,
+    "oos_months": 12,
+    "step_months": 12,
+    "min_oos_windows": 3,
+    "_note": "Unchanged from the parent gate: 6 OOS windows over the cached history."
+  },
+
+  "conditions": {
+    "min_oos_trades_per_window": {
+      "value": 20,
+      "rationale": "Unchanged from parent. NOTE: the frequency-isolation block of this deep-dive (variants named FREQ*) deliberately includes cooldown levels that may fall below this floor at the longest cooldowns -- that is an expected, informative KILL (min_oos_trades_per_window), not a bug. See atr_volatility_deepdive/variants.py."
+    },
+    "min_oos_trades_total": { "value": 120, "rationale": "Unchanged from parent." },
+    "min_windows_positive_sharpe_frac": { "value": 0.67, "rationale": "Unchanged from parent (>=4 of 6 OOS windows)." },
+    "min_oos_sharpe": { "value": 1.0, "rationale": "Unchanged from parent: max(baseline_sharpe(-0.919)+1.5, 1.0) = 1.0." },
+    "min_oos_sortino": { "value": 1.0, "rationale": "Unchanged from parent: max(baseline_sortino(-1.0)+1.5, 1.0) = 1.0." },
+    "min_oos_win_rate": { "value": 0.50, "rationale": "Unchanged from parent." },
+    "max_oos_drawdown_pct": { "value": 10.0, "rationale": "Unchanged from parent (roughly half baseline's 20.45%)." },
+    "max_worst_to_avg_loss_ratio": { "value": 5.0, "rationale": "Unchanged from parent (baseline: 19.1x)." },
+    "max_consecutive_losing_trades": { "value": 11, "rationale": "Unchanged from parent (baseline's own worst streak)." }
+  },
+
+  "direction_rule": {
+    "requirement": "Unchanged from parent: every variant logs an explicit, mechanical direction-selection rule. atr_volatility's rule (Donchian breakout gated by ATR expansion, long on channel-high breakout / short on channel-low breakdown, identical filter both sides) is unchanged from the parent screen -- only the parameter ranges and the new cooldown_bars throttle are new.",
+    "no_short_discount": "Unchanged from parent: identical thresholds for long and short, no exceptions."
+  },
+
+  "verdict_rule": "Unchanged from parent: PASS requires every condition to hold on the stitched OOS series plus the per-window checks. Any single failed condition is KILL. No condition may be loosened after run_screen.py has been run once."
+}
