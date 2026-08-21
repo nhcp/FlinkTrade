@@ -82,6 +82,33 @@ A different hypothesis class from the other four tracks — not a directional or
 Full pre-registration, methodology (including the mark-price-vs-last-price liquidation-check distinction and why it matters), and the complete results table: `docs/research-pipeline.md` ("Funding-carry pilot" section) and `research/KILL_LOG.md` (`funding_carry_dn_v1` entry). Code: `research/funding_carry/`.
 
 
+## Track 6 — Leveraged-token rebalancing pilot: PRE-REGISTERED, not run
+
+A structurally different hypothesis from every track above: not a
+directional/timing signal on spot price, and not a carry trade — a test of
+whether *forced, non-informational* order flow (crypto leveraged-token
+issuers trading to hold a constant leverage band) creates a temporary,
+predictable price overshoot in the token's own traded price that reverts
+over the following few days. Mechanism, entry/exit rule, cost model,
+walk-forward split, and two negative controls (shuffled-price, random-entry
+— new to this program) are fully pre-registered and committed:
+`docs/research-pipeline.md` ("Leveraged-token rebalancing pilot" section),
+`research/gates/leveraged_token_rebal_v1.json`,
+`research/leveraged_token_rebal/`.
+
+**Not run.** This program is documented above as suspended for new
+strategy families pending Fix 10 (unrelated ML label-pipeline rebuild,
+gated on explicit approval per `CLAUDE.md`) — confirmed still active as of
+2026-08-21 (retrain cron still disabled, model files unchanged since June,
+this file and `docs/roadmap.md` unchanged since Aug 2). Leveraged-token
+rebalancing is a new family under this program's own definition. Given the
+choice to override, pre-register-only, or stop, the design was
+pre-registered and committed but the backtest was deliberately not run —
+`research/leveraged_token_rebal/run_gate.py` carries the same hold notice
+and will refuse to run past it silently. Verdict: **deferred**, pending
+Fix 10 clearing or explicit authorization to run this specific gate.
+
+
 ## Overall conclusion
 
 Four independent directional/timing tracks — crypto trend/mean-reversion/momentum/volume/volatility signals, mechanical DCA accumulation (34 variants across all generations, 3 of which also appear in the Track 1 table above), FX/gold/indices mean-reversion and momentum, and a capped asymmetric dip-entry design built specifically to fix DCA's known failure mode — zero passes. Two structural lessons recur across those tracks: retail-scale transaction costs are real but are not the binding constraint (maker-fill retests and cost-sensitivity checks confirm this repeatedly); the actual constraint is that none of the tested signal families carry enough information about the next move, at any resolution tested, to reliably beat buy-and-hold risk-adjusted or clear a basic win-rate/profit-factor bar.

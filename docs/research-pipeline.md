@@ -572,3 +572,204 @@ number with a stress-test failure is still a KILL, not a partial pass.
 Code: `research/funding_carry/data.py`, `engine.py`, `stress.py`, `run_gate.py`.
 Gate: `research/gates/funding_carry_dn_v1.json`. Results to be added below
 this line, honestly, after running — never edited into the section above.
+
+---
+
+## Leveraged-token rebalancing pilot — forced-flow mean-reversion pre-registration (2026-08-21)
+
+**Standing hold, disclosed up front.** `research/STATUS.md` documents this
+research program as suspended for new strategy families pending Fix 10 (a
+rebuilt ML label pipeline + locked holdout partition, gated on explicit
+user approval per `CLAUDE.md`) — confirmed still active this session (cron
+`retrain.py` line still commented out, `data/*.pkl` unmodified since June,
+`STATUS.md`/`roadmap.md` unchanged since Aug 2). Leveraged-token
+rebalancing is a new strategy family under this program's own definition
+(same "different hypothesis class" framing Track 5's funding-carry pilot
+used). Given a choice between overriding the suspension, pre-registering
+without running, or stopping entirely, **pre-registration was written and
+committed but the gate was deliberately not run** — Step 3 (backtest) and
+Step 4 (verdict) are deferred until Fix 10 clears or explicit
+authorization is given to run this specific gate as a further exception.
+`research/leveraged_token_rebal/run_gate.py` carries this same notice and
+will not silently run past it.
+
+**The mechanism, stated explicitly.** Binance Leveraged Tokens (BLVT)
+target a leverage band (~1.5x-3x) on an underlying asset. To hold that
+band roughly constant as price moves, the issuer must trade the underlying
+(via perp futures) *in the same direction as that day's move* — buy more
+after an up-day, sell after a down-day — sized by the day's realized move,
+not by any forward-looking view of what happens next. This is a forced,
+non-informational flow by construction: the issuer isn't predicting
+anything, it's satisfying a NAV constraint. Binance rebalances BLVT NAV on
+a daily schedule plus intraday whenever realized leverage drifts outside
+the target band, so large-move days force disproportionately large
+same-direction trades. **Why price should revert after it:** because the
+flow is mechanical rather than information-driven, any price impact it
+exerts is a liquidity/impact effect, not a re-pricing of fundamental
+value — the hypothesis is that the token's own price (which directly
+embeds the NAV path) gets pushed further than the unlevered "fair" move
+would justify on an unusually-large-move day, and mean-reverts over the
+following bars as that impact fades. This is the same mechanism class
+documented in the market-microstructure literature on daily leveraged-ETF
+end-of-day rebalancing flow (e.g. Tuzun 2013; Cheng & Madhavan 2009),
+applied here to a crypto leveraged token.
+
+**Why this mechanism was picked first, among liquidations / leveraged
+tokens / index reconstitution.** Leveraged-token rebalancing is the most
+mechanically predictable of the three: it fires on a known schedule
+(daily, plus a defined intraday drift-trigger), driven purely by NAV math
+that can be reconstructed from public OHLCV data — no order-book,
+liquidation-engine, or index-committee data is required. Liquidation
+cascades require reconstructing exchange-specific margin/liquidation-price
+data (already shown to be the hard, failure-prone part of this repo's own
+`funding_carry_dn_v1` pilot); index reconstitution requires index-provider
+methodology and effective-date data this repo has no source for. Data
+accessibility was checked directly this session, not assumed: Binance's
+public klines endpoint returns real, non-zero-volume daily bars for
+`BTCUPUSDT`/`BTCDOWNUSDT` from 2020-05-14 through 2023-02-07 (when Binance
+discontinued BLVT trading — the symbols' status is now `BREAK`), giving
+~2.75 years of real traded leveraged-token price history.
+
+**Instrument: the leveraged token's own traded price, not a synthetic
+NAV.** The test is run on `BTCUPUSDT`/`BTCDOWNUSDT`'s actual Binance klines
+— not a NAV series reconstructed mathematically from spot BTC returns. A
+synthetic NAV built from `NAV_t = NAV_{t-1} * (1 + leverage * r_t)` is a
+deterministic function of spot returns with no real trading behind it —
+testing reversion on it would just be re-measuring spot's own
+autocorrelation dressed up in leverage math, begging the question this
+pilot exists to answer. The real traded token price, by contrast, already
+has the actual forced-flow-driven order flow baked into it. It was also
+judged more likely to carry a detectable signature than spot BTC itself:
+the forced flow trades into BTC's own perp market, which is highly liquid
+relative to BLVT's AUM, so its price-impact footprint on spot BTC is
+likely to be small relative to spot's everyday noise — testing the
+leveraged token's own price isolates the mechanism directly instead of
+hunting for a faint footprint in a much larger, much noisier market.
+
+**How this differs from already-killed generic mean-reversion.**
+`rsi_meanrev_1h_v1/v2/v3`, `statistical_zscore`, and `guarded_meanrev` (all
+KILL, Track 1) tested mean reversion on spot BTC/ETH using generic
+technical oscillators (RSI, rolling z-score) with no structural story —
+"price tends to snap back after moving a lot," full stop. This pilot
+differs in three ways at once: a different instrument (the leveraged token
+itself, not spot), a trigger built from a rolling percentile of *that
+token's own* realized move rather than a generic oscillator level, and a
+causal mechanism specific to the instrument (an issuer forced to trade to
+hold constant leverage) rather than a claim about price momentum
+exhausting itself in general. Whether it's a real, distinct effect or just
+generic mean-reversion in a higher-vol wrapper is exactly what the
+negative controls below are designed to separate out.
+
+**Entry/exit rule (`research/leveraged_token_rebal/strategy.py`),
+mechanical and fixed before running:**
+- **Trigger:** `abs(daily return)` on day *t* exceeds its own trailing
+  180-day rolling 90th percentile (computed using only information
+  through day *t* — no lookahead).
+- **Direction — FADE:** short if day *t*'s return was positive, long if
+  negative. Applied identically and independently to BTCUP and BTCDOWN,
+  no discount for either side (same `no_short_discount` convention as
+  `dca_bidirectional_screen`).
+- **Sizing:** fixed single unit, one open trade at a time — a new trigger
+  while a trade is open is ignored (no pyramiding), the same structural
+  constraint used across `dca_bidirectional_screen`'s families to bound
+  DCA-style tail risk.
+- **Holding period:** fixed 3 bars, then flat. No profit target, no stop —
+  kept mechanical rather than tuned.
+- Implemented as a `positions(df)` function with exactly `harness.py`'s
+  existing contract (decision at bar *t*, harness applies the `.shift(1)`
+  lookahead protection and switch-based cost charging unmodified) — no new
+  lookahead or cost logic was introduced to support this pilot.
+
+**Cost model — realistic, not zero-cost.** 0.30%/side (0.60% round trip):
+wider than this repo's BTCUSDT-spot taker convention (0.25%) and its perp
+taker convention (0.145%), because BLVT tokens are materially less liquid
+than either. No historical bid/ask spread series is available via klines
+(OHLCV only) to calibrate this precisely — disclosed as a conservative
+assumption (~0.1% Binance spot taker + ~0.20% spread/impact allowance for
+BLVT's thinner books), not a silently-assumed zero cost, flagged in
+`known_open_items` in the gate file.
+
+**Walk-forward split.** A 2-window split, not the multi-window rolling
+scheme `dca_bidirectional_screen` used (24/12/12 months) — BLVT's real
+traded history is only ~2.75 years, too short for more than 1-2
+non-degenerate OOS windows under that scheme. IS: 2020-05-14 to
+2021-05-13 (no free parameter is fit here — `entry_percentile` (0.90),
+`trailing_window_days` (180), and the 3-bar hold are all fixed by
+mechanism-driven reasoning, not grid-searched; IS exists only so OOS1's
+early bars have real trailing lookback, and as a sanity check the rule
+isn't degenerate before being judged on OOS). OOS1: 2021-05-14 to
+2022-03-31. OOS2: 2022-04-01 to 2023-02-07 (contiguous with OOS1, so
+"stitched OOS" is simply the full 2021-05-14 to 2023-02-07 range). Both
+OOS sub-windows must independently show a positive edge — the same
+"both halves must pass" discipline as `c13_dip_entry_v1`'s
+`total_return_h1`/`total_return_h2` conditions and
+`dca_bidirectional_screen`'s `min_windows_positive_sharpe_frac`.
+
+**Negative controls — new to this repo, introduced by this pilot.** No
+prior gate in this program required beating a randomized control; the
+task this pilot was built from asked for at least two, so this is the
+first. Both are computed over 500 iterations against the same stitched-OOS
+window as the real result (`research/leveraged_token_rebal/engine.py`):
+1. **Shuffled-price control.** Randomly permute the full-history daily
+   return series (destroys real temporal order — including any
+   correspondence between a big move on day *t* and what happens on
+   *t+1..t+3* — while preserving the exact marginal return distribution),
+   rebuild a synthetic price path, run the identical rule on it. Tests
+   whether any apparent edge comes from the specific temporal sequence the
+   mechanism predicts, versus showing up on any return series with this
+   distribution's shape (e.g. volatility clustering alone, unrelated to
+   real next-period predictability).
+2. **Random-entry control.** Same trade count (matched to the real OOS
+   count), same fixed 3-bar hold, same no-pyramiding rule — but entries
+   land on uniformly random bars with a random coin-flip direction instead
+   of "fade the trigger." Tests whether the *specific* timing and
+   direction add anything beyond matched-frequency exposure to a volatile
+   instrument at random times.
+
+Pass condition for each: real stitched-OOS Sharpe exceeds the 95th
+percentile of that control's 500-iteration Sharpe distribution (one-sided,
+p<0.05).
+
+**Gate (pre-registered, `pass_mode: all_symbols_all_conditions` —
+deliberately the stricter convention `funding_carry_dn_v1` used, not
+`c13_dip_entry_v1`'s `any_symbol`, because the point of testing both
+BTCUP and BTCDOWN is to check the mechanism replicates symmetrically, not
+to keep whichever side happens to work):**
+
+| Condition | Threshold |
+|---|---|
+| `min_oos_trades_per_window` (each of OOS1, OOS2) | >= 15 |
+| `min_oos_trades_total` (stitched OOS) | >= 30 |
+| `min_oos_sharpe` (stitched OOS, net of costs) | >= 1.0 |
+| `both_oos_windows_positive` | OOS1 total return > 0 AND OOS2 total return > 0 |
+| `min_oos_win_rate` | >= 0.50 |
+| `beats_shuffled_price_control` | real Sharpe > shuffled-control p95 |
+| `beats_random_entry_control` | real Sharpe > random-entry-control p95 |
+
+If either OOS window falls short of `min_oos_trades_per_window` for a
+symbol, that symbol's verdict is **INSUFFICIENT_POWER**, not KILL — the
+data history here is short enough that a real null result and a
+too-thin sample need to stay distinguishable. Otherwise any single failed
+condition is KILL, same convention as every other gate in this program.
+No condition may be loosened after `run_gate.py` has been run once and
+results are visible.
+
+**Known open items at pre-registration time:**
+1. BLVT targets a *variable* 1.5x-3x band, rebalanced daily plus
+   intraday on drift-trigger — not a fixed 3x product rebalanced once at a
+   known time as in the task brief's idealized framing. It is the most
+   liquid, longest-history, directly-tradeable-price leveraged crypto
+   token with public API data (confirmed this session), but it is an
+   imperfect proxy for that idealized mechanism. A true fixed-leverage
+   product (e.g. exchange-specific 3L/3S tokens) was not checked for data
+   availability in this session and is out of scope for this pilot.
+2. `cost_per_side_pct` (0.30%) is a disclosed assumption, not calibrated
+   against real historical BLVT bid/ask spread data — klines carry no
+   spread information and no such series was located this session.
+3. This gate has not been run as of pre-registration — see the standing
+   hold above.
+
+Code: `research/leveraged_token_rebal/strategy.py`, `engine.py`,
+`run_gate.py`. Gate: `research/gates/leveraged_token_rebal_v1.json`.
+Results to be added below this line, honestly, after running — never
+edited into the section above.

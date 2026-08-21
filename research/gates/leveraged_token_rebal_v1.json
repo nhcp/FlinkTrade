@@ -1,0 +1,80 @@
+{
+  "_readme": "Pre-registration for the leveraged-token forced-flow mean-reversion pilot. Committed before any backtest was run — see docs/research-pipeline.md 'Leveraged-token rebalancing pilot' section for the full mechanism writeup and rationale behind every threshold below. STANDING HOLD: research/STATUS.md documents the research program as suspended for new strategy families pending Fix 10 (unrelated ML label-pipeline rebuild, gated on explicit user approval per CLAUDE.md). This is a new strategy family under the program's own definition. Pre-registered under an explicit, disclosed one-off exception to record the design honestly; run_gate.py refuses to run silently — see its docstring. Do not run until Fix 10 clears or the user explicitly authorizes running this specific gate.",
+
+  "strategy": "leveraged_token_rebal",
+  "mechanism": "Binance Leveraged Tokens (BLVT) target a ~1.5x-3x leverage band on BTC and must trade the underlying (via perp futures) in the same direction as the day's move to hold that band, sized by the move itself, not by any forward-looking view — a forced, non-informational flow. Hypothesis: on days with an unusually large realized move (large implied forced flow), the token's own traded price overshoots and partially reverts over the following bars as the flow-driven impact fades.",
+  "instrument": "The leveraged token's own traded price (BTCUPUSDT, BTCDOWNUSDT) — not synthetic NAV, not spot BTC. Real Binance spot-market klines, confirmed via direct API check on 2026-08-21 to be actually traded (non-zero volume) from 2020-05-14 through 2023-02-07, when Binance discontinued BLVT trading (symbol status now BREAK).",
+  "symbols": ["BTCUPUSDT", "BTCDOWNUSDT"],
+  "timeframe": "1d",
+  "data_range": {"start": "2020-05-14", "end": "2023-02-07"},
+
+  "entry_exit_rule": {
+    "trigger": "abs(daily return) on day t exceeds its own trailing 180-day rolling 90th percentile (percentile uses only information through day t — no lookahead).",
+    "direction": "FADE — short if day t's return was positive, long if negative. Applied identically and independently to BTCUP and BTCDOWN (no discount for either side, matching dca_bidirectional_screen's no_short_discount convention).",
+    "position_sizing": "Fixed single unit, one open trade at a time. A new trigger while a trade is open is ignored (no pyramiding) — same structural constraint used across every family in dca_bidirectional_screen to bound DCA-style tail risk.",
+    "holding_period_bars": 3,
+    "exit": "Flat after exactly 3 bars. No profit target, no stop — kept mechanical, not tuned.",
+    "entry_percentile": 0.90,
+    "trailing_window_days": 180
+  },
+
+  "cost_model": {
+    "cost_per_side_pct": 0.30,
+    "rationale": "0.30%/side (0.60% round trip) — wider than this repo's BTCUSDT-spot taker convention (0.25%) and its perp taker convention (0.145%), because BLVT tokens are materially less liquid than either. No historical bid/ask spread data is available via klines to calibrate this precisely (klines give OHLCV only) — this is a disclosed, conservative assumption (~0.1% Binance spot taker fee + ~0.20% spread/impact allowance for BLVT's thinner order books), not a silently-assumed zero cost. Flagged as an open item below, same convention as this repo's other data-source/cost proxies."
+  },
+
+  "walk_forward": {
+    "is_start": "2020-05-14", "is_end": "2021-05-13",
+    "oos1_start": "2021-05-14", "oos1_end": "2022-03-31",
+    "oos2_start": "2022-04-01", "oos2_end": "2023-02-07",
+    "note": "2-window split, not the multi-window rolling scheme dca_bidirectional_screen used (24/12/12mo) — BLVT's confirmed real-traded history is only ~2.75 years, too short for more than 1-2 non-degenerate OOS windows. Disclosed as a real limitation, not a convenience choice: see min_oos_trades_per_window and the INSUFFICIENT_POWER verdict path below. No free parameter is fit on IS — entry_percentile (0.90), trailing_window_days (180), and holding_period_bars (3) are all fixed by mechanism-driven reasoning, not grid-searched. IS exists only so OOS1's early bars have real 180-day lookback, and as an honesty check that the rule isn't degenerate (near-zero trigger rate) before it's judged on OOS."
+  },
+
+  "negative_controls": {
+    "n_iterations": 500,
+    "shuffled_price": {
+      "description": "Randomly permute the full-history daily-return series (destroys real temporal order, including any correspondence between a big move on day t and reversion on t+1..t+3, while preserving the exact marginal return distribution), rebuild a synthetic price path, run the identical rule on it, repeat 500x.",
+      "tests": "Whether any apparent edge comes from the specific temporal sequence the mechanism predicts, or would show up on any return series with this distribution's shape (e.g. volatility clustering alone).",
+      "pass_condition": "Real stitched-OOS Sharpe exceeds the 95th percentile of the 500 shuffled-price Sharpes (one-sided, p<0.05)."
+    },
+    "random_entry": {
+      "description": "Same trade count (matched to the real OOS trade count), same fixed 3-bar hold, same no-pyramiding constraint — but entries land on uniformly random bars with a random coin-flip direction instead of 'fade the trigger'. Repeat 500x.",
+      "tests": "Whether the SPECIFIC timing (right after an unusually large move) and SPECIFIC direction (fade) add anything beyond matched-frequency exposure to this volatile instrument at random times.",
+      "pass_condition": "Real stitched-OOS Sharpe exceeds the 95th percentile of the 500 random-entry Sharpes (one-sided, p<0.05)."
+    }
+  },
+
+  "pass_mode": "all_symbols_all_conditions",
+  "conditions": {
+    "min_oos_trades_per_window": {
+      "value": 15,
+      "rationale": "Estimated from the trigger design (~10% top-decile trigger rate over ~320-day windows, reduced by the no-pyramiding 3-day occupancy) — expected ~15-25 trades/window. Set at the low end of that estimate, not a number chosen after seeing results. If either OOS window falls short, verdict is INSUFFICIENT_POWER, not KILL — this pilot's data history is short enough that a real null result and a too-thin sample need to stay distinguishable, per the task brief's requested verdict vocabulary."
+    },
+    "min_oos_trades_total": {
+      "value": 30,
+      "rationale": "2x the per-window floor — a variant clearing both windows clears this automatically; exists to catch a variant that only looks adequate in aggregate."
+    },
+    "min_oos_sharpe": {
+      "value": 1.0,
+      "rationale": "Same absolute 'real edge' floor this repo already established and justified in dca_bidirectional_screen/gate.json (no baseline_stats.json equivalent exists for this instrument to anchor a relative bar against, so the same absolute anchor is reused for consistency rather than inventing a new one)."
+    },
+    "both_oos_windows_positive": {
+      "value": true,
+      "rationale": "OOS1 AND OOS2 total return must each be > 0 — same 'both halves must pass' discipline as c13_dip_entry_v1's total_return_h1/h2 conditions and dca_bidirectional_screen's min_windows_positive_sharpe_frac. Guards against one profitable stretch carrying the whole result."
+    },
+    "min_oos_win_rate": {
+      "value": 0.50,
+      "rationale": "Same floor used in c13_dip_entry_v1 and dca_bidirectional_screen — a real, not cosmetic, improvement over coin-flip."
+    },
+    "beats_shuffled_price_control": {"value": true, "rationale": "See negative_controls.shuffled_price above."},
+    "beats_random_entry_control": {"value": true, "rationale": "See negative_controls.random_entry above."}
+  },
+
+  "verdict_rule": "PASS requires every condition above to hold for BOTH BTCUP and BTCDOWN (pass_mode: all_symbols_all_conditions — deliberately the stricter convention used by funding_carry_dn_v1, not c13_dip_entry_v1's any_symbol, because the point of testing both tokens is to check the mechanism replicates symmetrically, not to keep whichever side happens to work). If either symbol's OOS1 or OOS2 falls short of min_oos_trades_per_window, that symbol's verdict is INSUFFICIENT_POWER rather than KILL. Otherwise any single failed condition is KILL. No condition may be loosened after run_gate.py has been run once and results are visible — a failing design may be re-proposed as a new, differently-parameterized entry, never edited in place.",
+
+  "known_open_items": [
+    "BLVT targets a variable 1.5x-3x leverage band, rebalanced daily plus intraday on drift-trigger — not a fixed 3x product rebalanced once at a known time. This is the most liquid, longest-history, directly-tradeable-price leveraged crypto token with public API data (confirmed this session), but it is an imperfect proxy for the idealized fixed-3x mechanism described in the task brief. A true fixed-leverage product (e.g. exchange-specific 3L/3S tokens) was not checked for data availability in this session and is out of scope for this pilot.",
+    "cost_per_side_pct (0.30%) is a disclosed assumption, not calibrated against real historical BLVT bid/ask spread data — klines do not carry spread information and no such series was located in this session.",
+    "This gate has not been run as of pre-registration. See run_gate.py docstring and docs/research-pipeline.md for the standing hold pending Fix 10 / explicit authorization."
+  ]
+}
