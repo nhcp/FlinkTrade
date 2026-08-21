@@ -58,6 +58,7 @@ instance/
 research/data_cache/
 research/funding_carry/data_cache/
 research/vrp_regime_gated/data_cache/
+research/ts_momentum_weekly/data_cache/
 
 # ── Uploads / temp ────────────────────────────────────────────────────────────
 uploads/

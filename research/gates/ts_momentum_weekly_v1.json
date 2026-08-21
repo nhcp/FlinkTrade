@@ -1,0 +1,92 @@
+{
+  "_readme": "Pre-registration for single-asset (time-series) momentum, weekly bars. Committed before any backtest was run -- see docs/research-pipeline.md 'Single-asset time-series momentum, weekly' section for the full writeup. Task brief framed this as 'distinct from the cross-sectional momentum already tested (commit 2e60ab3, INSUFFICIENT_POWER at 51/60 OOS weeks)' -- neither that commit nor any cross-sectional momentum test was found anywhere in this repo when checked directly this session (full git log --all, KILL_LOG.md, STATUS.md, and a grep for cross-sectional/ranking/universe logic in every family module -- none exist). The only prior single-asset momentum test found is dual_momentum (hourly, dual-horizon short+long agreement required, KILLed on both BTCUSDT and ETHUSDT 2026-07-26, maker-retest KILLed 2026-07-27 -- see KILL_LOG.md), which this pilot differentiates from explicitly: weekly timeframe (not hourly), a single lookback's trailing-return-sign or MA-slope (not a two-horizon AND-condition), no SL/TP or time-based exit (continuously rebalanced at signal frequency, the textbook TSMOM construction). This user-facing discrepancy was surfaced and the user chose to proceed with this weekly variant. STANDING HOLD: research/STATUS.md documents the research program as suspended for new strategy families pending Fix 10 (unrelated ML label-pipeline rebuild, gated on explicit user approval per CLAUDE.md). Single-asset weekly TSMOM is judged a new strategy family under this program's own (demonstrated, broad) definition -- the same standard applied to vrp_regime_gated_v1 and leveraged_token_rebal_v1, both of which are also, in a looser sense, variations on previously-tested hypothesis classes. Pre-registered under an explicit, disclosed one-off-exception discipline; run_gate.py refuses to run silently -- see its docstring. Do not run until Fix 10 clears or the user explicitly authorizes running this specific gate.",
+
+  "strategy": "ts_momentum_weekly",
+  "mechanism": "Per-asset trend persistence: a symbol's own trailing N-week return sign (or N-week moving-average slope) is used to predict that SAME symbol's next-period return. No cross-sectional ranking, comparison, or relative-strength calculation against any other symbol is used anywhere in this design -- BTCUSDT and ETHUSDT are each scored entirely independently. Full mechanism writeup and structural distinction from dual_momentum: research/ts_momentum_weekly/strategy.py module docstring and docs/research-pipeline.md.",
+  "instrument": "BTCUSDT and ETHUSDT spot, resampled from Binance daily klines (research/data.py, unmodified) to weekly (W-MON) bars by research/ts_momentum_weekly/data.py. Full history: 2017-08-21 to 2026-08-24 (471 weekly bars per symbol, confirmed by direct resample this session -- no MEXC funding-rate data or any funding-rate series of any kind is used by this pilot; that constraint, cited in the task brief as the reason to expect a 51/60-week-style cap, does not apply to this data pipeline).",
+  "symbols": ["BTCUSDT", "ETHUSDT"],
+  "timeframe": "1w (resampled from 1d; native weekly bars do not exist in this repo's data pipeline)",
+  "data_range": {"start": "2017-08-21", "end": "2026-08-24"},
+
+  "signal_construction": {
+    "ret_sign": "signal_t = sign(close_t / close_{t-N} - 1) -- trailing N-week simple return sign.",
+    "ma_slope": "ma_t = mean(close_{t-N+1..t}); signal_t = sign(ma_t - ma_{t-N}) -- N-week moving-average slope, a smoothed variant less sensitive to a single noisy week at the lookback boundary.",
+    "lookback_weeks_grid": [4, 8, 12, 26, 52],
+    "lookback_rationale": "Spans the standard TSMOM literature range: ~1mo, ~2mo, ~1 quarter, ~6mo, and the classic Moskowitz/Ooi/Pedersen 12-month anchor. Not grid-searched against performance -- fixed at pre-registration time as 'the horizons worth checking,' evaluated as 10 separate, independently-verdicted variants (5 lookbacks x 2 signal types), never combined or cherry-picked post-hoc.",
+    "position": "Always long or short (no flat state) once past the lookback warm-up -- signal_t determines the position held from week t to week t+1, the same one-bar-forward convention used by every other family in this repo (positions() returns the decision made using information through bar t's close; the caller shifts before applying returns). No SL/TP, no time-based exit, no volatility targeting -- kept as close as possible to the textbook TSMOM rule."
+  },
+
+  "cost_model": {
+    "cost_per_side": 0.00145,
+    "rationale": "Reuses this repo's established retail-taker round-trip cost constant unchanged (same value as dual_momentum.json, momentum_breakout.json, and every other WF-SWEEP family gate) -- no new cost assumption introduced. Weekly rebalancing means far fewer round trips than the hourly families this constant was originally calibrated for, so cost drag is structurally a much smaller share of return here; this pilot deliberately does not lower the cost bar to make the test easier."
+  },
+
+  "walk_forward": {
+    "is_start": "2017-08-21", "is_end": "2021-08-21",
+    "oos1_start": "2021-08-22", "oos1_end": "2024-02-21",
+    "oos2_start": "2024-02-22", "oos2_end": "2026-08-24",
+    "note": "2-window split (~2.5y each OOS window), NOT dual_momentum's 18mo/6mo/6mo rolling scheme -- see 'power_check_at_preregistration' below for why: full history here is only 471 weekly bars, and a 6-month rolling OOS window (dual_momentum's convention) was directly simulated at pre-registration time on the raw signal (no P&L computed) and produced as few as 1-13 trend-segment trades per window across the grid, unusable for a power-respecting gate. A ~2.5-year OOS window is the shortest span that gives the shorter-lookback variants a plausibly adequate trade count while preserving two independent OOS windows for the both_oos_windows_positive discipline this program uses everywhere else."
+  },
+
+  "power_check_at_preregistration": {
+    "method": "Direct count of trend-segment trades (contiguous same-sign position runs) on the raw signal in each pre-registered OOS window, for every (symbol, lookback_weeks, signal_type) grid cell -- no P&L, no returns, no Sharpe computed at this stage. Same discipline as vrp_regime_gated_v1's and leveraged_token_rebal_v1's pre-run eligibility-count checks.",
+    "result": "Sharply divides the 10-cell grid. ret_sign at lookback 4/8/12 weeks: 13-39 trades per OOS window on both symbols, comfortably above the min_oos_trades_per_window floor below. ma_slope at lookback 4/8 weeks: adequate on ETHUSDT but BTCUSDT ma_slope-8w falls to 8-9 trades/window, right at the floor. Every lookback>=26 weeks, and every ma_slope variant at lookback>=12 weeks, drops to single digits (2-7 trades per 2.5-year OOS window) on at least one symbol -- a mechanical consequence of weekly rebalancing over a ~9-year history: a real trend at a 26- or 52-week horizon persists for many consecutive weeks without flipping sign, so the SIGNAL changes slowly even though the underlying data has hundreds of weekly bars.",
+    "expected_outcome": "INSUFFICIENT_POWER is the most likely verdict for roughly 6 of the 10 grid cells (both symbols must clear the floor under all_symbols_all_conditions, so a cell fails power if EITHER symbol is thin) -- specifically expected for lookback_weeks in {26, 52} at both signal types, ma_slope at 12w, and ma_slope at 8w (BTCUSDT-limited). The remaining ~4 cells (ret_sign at 4/8/12w, ma_slope at 4w) are expected to be adequately powered and return a real KILL or PASS verdict, not INSUFFICIENT_POWER.",
+    "disclosure": "This is the honest answer to the task brief's Step 3 request to check for a data-length constraint before running. It is NOT the same constraint the brief described (no MEXC funding-rate cap applies to this pipeline at all -- see instrument.data_range above) -- it is a structurally different, real constraint: weekly-bar TSMOM naturally produces few discrete trend-segment trades over a ~9-year single-asset history, independent of which data source is used."
+  },
+
+  "negative_controls": {
+    "n_iterations": 500,
+    "shuffled_price": {
+      "description": "Randomly permute the full-history weekly log-return series (destroys real temporal order -- including any genuine trend-persistence structure -- while preserving the exact marginal weekly-return distribution), rebuild a synthetic price path, rerun the identical rule, repeat 500x.",
+      "tests": "Whether any apparent edge depends on the genuine temporal link between a trailing trend and what happens next, or would show up on any weekly return series with this distribution's shape.",
+      "pass_condition": "Real stitched-OOS Sharpe exceeds the 95th percentile of the 500 shuffled-price Sharpes (one-sided, p<0.05)."
+    },
+    "random_entry": {
+      "description": "Same trade count as the real stitched-OOS count, same average holding period (matched, not identical, since real segment lengths vary), same no-pyramiding constraint -- but each segment's direction is a random coin flip and segment start weeks are drawn uniformly at random instead of from the trend signal. Repeat 500x.",
+      "tests": "Whether the SPECIFIC trend-following timing and direction add anything beyond matched-frequency, matched-duration exposure to this symbol at random times with a random direction.",
+      "pass_condition": "Real stitched-OOS Sharpe exceeds the 95th percentile of the 500 random-entry Sharpes (one-sided, p<0.05)."
+    }
+  },
+
+  "pass_mode": "all_symbols_all_conditions",
+  "variants": "5 lookback_weeks x 2 signal_types = 10 variants, each independently run and verdicted against BOTH symbols (BTCUSDT, ETHUSDT) -- a screen, same convention as dca_bidirectional_screen, not a single sweep that picks a winner.",
+  "conditions": {
+    "min_oos_trades_per_window": {
+      "value": 10,
+      "rationale": "Set from the raw-signal trade-count simulation in power_check_at_preregistration above (mechanism-driven, no P&L inspected) -- below the observed floor for the well-powered ret_sign 4/8/12-week variants (13-39/window) while still clearly separating them from the single-digit-trade long-lookback and ma_slope variants. If either OOS window for either symbol falls short, that variant's verdict is INSUFFICIENT_POWER rather than KILL, per this program's standing convention (vrp_regime_gated_v1, leveraged_token_rebal_v1)."
+    },
+    "min_oos_trades_total": {
+      "value": 20,
+      "rationale": "2x the per-window floor -- a variant clearing both windows clears this automatically."
+    },
+    "min_oos_sharpe": {
+      "value": 1.0,
+      "rationale": "Same absolute 'real edge' floor reused across this program (dca_bidirectional_screen, leveraged_token_rebal_v1, vrp_regime_gated_v1) for consistency."
+    },
+    "sharpe_minus_buyhold": {
+      "value": 0.0,
+      "operator": ">=",
+      "rationale": "Reused directly from dual_momentum.json, this pilot's single closest prior (the only other single-asset momentum gate in this repo) -- buy-and-hold BTC/ETH Sharpe over this history is high (0.90-0.98 per dual_momentum's stitched-OOS table), so beating it risk-adjusted, not just clearing an absolute floor, is the real bar for a momentum overlay to be worth deploying instead of simply holding the asset."
+    },
+    "both_oos_windows_positive": {
+      "value": true,
+      "rationale": "OOS1 AND OOS2 total return must each be > 0 -- same 'both halves must pass' discipline as every other gate in this program. Guards against one favorable trending stretch (e.g. only 2021 or only 2024-25) carrying the whole result."
+    },
+    "min_oos_win_rate": {
+      "value": 0.50,
+      "rationale": "Same floor used across this program -- a real, not cosmetic, improvement over coin-flip at the trade level."
+    },
+    "beats_shuffled_price_control": {"value": true, "rationale": "See negative_controls.shuffled_price above."},
+    "beats_random_entry_control": {"value": true, "rationale": "See negative_controls.random_entry above."}
+  },
+
+  "verdict_rule": "For each of the 10 (lookback_weeks, signal_type) variants: PASS requires every condition above to hold for BOTH BTCUSDT and ETHUSDT (pass_mode: all_symbols_all_conditions -- same discipline as dual_momentum, leveraged_token_rebal_v1, funding_carry_dn_v1). If either symbol's OOS1 or OOS2 falls short of min_oos_trades_per_window, that variant's verdict is INSUFFICIENT_POWER rather than KILL. Otherwise any single failed condition is KILL. Overall screen result reported as X/10 PASS, Y/10 KILL, Z/10 INSUFFICIENT_POWER, same summary convention as dca_bidirectional_screen. No condition may be loosened after run_gate.py has been run once and results are visible -- a failing design may be re-proposed as a new, differently-parameterized entry, never edited in place.",
+
+  "known_open_items": [
+    "No native weekly bar exists in this repo's data pipeline; weekly bars are resampled locally from daily klines (research/ts_momentum_weekly/data.py), not fetched directly from an exchange weekly-kline endpoint. Immaterial to the result (a W-MON resample of complete daily data reproduces the exchange's own weekly closes exactly) but disclosed for completeness.",
+    "min_oos_trades_per_window (10) is a judgment call informed by, but not mechanically derived from, a single formula -- unlike leveraged_token_rebal_v1's trigger-rate estimate or vrp_regime_gated_v1's eligibility-mask count, TSMOM's trade count depends jointly on lookback length and realized trendiness, which has no simple closed-form estimate. Set from direct simulation on the raw signal (disclosed above), not from performance.",
+    "The power_check_at_preregistration above predicts roughly 6 of 10 grid cells will return INSUFFICIENT_POWER rather than a real KILL/PASS verdict. This is disclosed honestly before running, not discovered after -- see task brief Step 3.",
+    "This gate has not been run as of pre-registration. See run_gate.py docstring and docs/research-pipeline.md for the standing hold pending Fix 10 / explicit authorization."
+  ]
+}

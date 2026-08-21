@@ -231,6 +231,55 @@ is disclosed, not deleted, in `research/KILL_LOG.md`. Full writeup:
 section, "Result" subsection).
 
 
+## Track 8 — Single-asset time-series momentum, weekly: pre-registered, not run
+
+Requested via a task brief that framed it as distinct from "the
+cross-sectional momentum already tested (commit `2e60ab3`, gate result
+`INSUFFICIENT_POWER` at 51/60 OOS weeks)." **Checked directly this
+session: neither exists.** No commit `2e60ab3` anywhere in `git log
+--all`; no cross-sectional momentum test (ranking a symbol against
+others) anywhere in this repo — every family, including every momentum
+family, scores each symbol independently; no `INSUFFICIENT_POWER`
+verdict resembling "51/60 weeks" in `KILL_LOG.md` or this file. This
+discrepancy was surfaced to the user before any design work began, and
+the user confirmed intent to proceed with a genuinely new weekly-
+timeframe variant. The real, closest prior is Track 1's `dual_momentum`
+(hourly, dual-horizon short+long agreement required) — KILLed on both
+BTCUSDT and ETHUSDT, well-powered (14 walk-forward windows, 84 months
+total OOS, 1,500-1,700 OOS trades/symbol), not underpowered. This pilot
+differs structurally: weekly bars (not hourly), a single lookback's
+trend-persistence signal used alone (not a two-horizon AND-condition),
+and no SL/TP or time exit (continuously rebalanced at signal frequency,
+the textbook TSMOM construction).
+
+Same standing-hold discipline as Track 6/7: this research program is
+suspended for new strategy families pending Fix 10, and single-asset
+weekly TSMOM is judged a new family under that same broad definition.
+Pre-registered and committed first — mechanism, 10-variant grid (5
+lookbacks x 2 signal constructions), cost model, 2-window walk-forward
+split, two negative controls, and full gate conditions:
+`docs/research-pipeline.md` ("Single-asset time-series momentum,
+weekly" section), `research/gates/ts_momentum_weekly_v1.json`,
+`research/ts_momentum_weekly/`. `research/ts_momentum_weekly/run_gate.py`
+carries the standing-hold notice and will not run silently.
+
+**Data-length power check done upfront (task brief's explicit ask).** No
+MEXC funding-rate constraint applies here at all (this pilot uses plain
+Binance spot daily klines, resampled to weekly — 471 bars, 2017-08-21
+onward). A different, real constraint was found instead: direct
+trade-count simulation on the raw signal (no P&L inspected) predicts
+`INSUFFICIENT_POWER` for roughly 6 of the 10 grid cells — every lookback
+≥26 weeks, `ma_slope` at 12 weeks, and `ma_slope` at 8 weeks (BTCUSDT-
+limited) — because weekly trends persist for many consecutive bars
+without flipping sign. `ret_sign` at 4/8/12 weeks and `ma_slope` at 4
+weeks are expected to be adequately powered. Full detail:
+`docs/research-pipeline.md`, `gates/ts_momentum_weekly_v1.json`
+(`power_check_at_preregistration`).
+
+**Not run as of this writing.** Pending Fix 10 clearing, or the same
+one-off explicit authorization the user gave Track 6 and Track 7.
+
+
 ## Overall conclusion
 
 Four independent directional/timing tracks — crypto trend/mean-reversion/momentum/volume/volatility signals, mechanical DCA accumulation (34 variants across all generations, 3 of which also appear in the Track 1 table above), FX/gold/indices mean-reversion and momentum, and a capped asymmetric dip-entry design built specifically to fix DCA's known failure mode — zero passes. Two structural lessons recur across those tracks: retail-scale transaction costs are real but are not the binding constraint (maker-fill retests and cost-sensitivity checks confirm this repeatedly); the actual constraint is that none of the tested signal families carry enough information about the next move, at any resolution tested, to reliably beat buy-and-hold risk-adjusted or clear a basic win-rate/profit-factor bar.

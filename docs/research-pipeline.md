@@ -1159,3 +1159,106 @@ the named-episode table: `research/KILL_LOG.md` (`vrp_regime_gated_v1`
 entry, 2026-08-21, commit `5d6375ad`). The invalidated first run and its
 INVALIDATED annotation remain above it in that log, per its append-only
 convention.
+
+
+## Single-asset time-series momentum, weekly — pre-registration (2026-08-21)
+
+**Task-brief premise, checked and not found.** The task brief that
+requested this pilot described it as distinct from "the cross-sectional
+momentum already tested (commit `2e60ab3`, gate result
+`INSUFFICIENT_POWER` at 51/60 OOS weeks)." Checked directly this
+session: `git log --all` across the whole FlinkTrade repo has no commit
+`2e60ab3`; no cross-sectional momentum test (ranking one symbol against
+another) exists anywhere in this repo — every family, including every
+"momentum" family, scores each symbol entirely independently
+(`pass_mode: all_symbols`, never a cross-symbol comparison); and no
+`INSUFFICIENT_POWER` verdict at anything resembling "51/60 weeks" exists
+in `KILL_LOG.md` or `STATUS.md`. This was surfaced to the user directly
+before any design work began. The user confirmed intent to proceed with
+a genuinely new weekly-timeframe single-asset momentum variant rather
+than treating the cited commit/result as real.
+
+**The actual prior, and how this pilot differs from it.** `dual_momentum`
+(`research/families/dual_momentum.py`) is this repo's only existing
+single-asset (time-series) momentum test — per-symbol trend persistence,
+not cross-sectional. It requires a SHORT-horizon and a LONG-horizon
+`pct_change` to simultaneously agree in sign, on hourly BTC/ETH bars,
+with ATR-based SL/TP and a fixed 72-bar time exit. **KILLed** on both
+symbols 2026-07-26 (`746a9860`, well-powered: 14 rolling walk-forward
+windows, 84 months total OOS coverage, 1,500-1,700 OOS trades/symbol —
+`OOS Sharpe - buy&hold Sharpe` around -0.75 to -0.79). Maker-fill retest
+also **KILLed**, worse, 2026-07-27 (`266a5524`). This pilot
+(`ts_momentum_weekly`) differs in three structural ways, not merely a
+re-run with different numbers: (1) **weekly bars, not hourly** — a
+completely different noise and cost regime; (2) **a single lookback's
+trend-persistence signal, used alone** (trailing-return sign, or a
+moving-average-slope variant), not a two-horizon AND-condition; (3) **no
+SL/TP or time-based exit** — continuously rebalanced at the signal's own
+frequency, the textbook Moskowitz/Ooi/Pedersen TSMOM construction, kept
+deliberately un-tuned. Full signal derivation:
+`research/ts_momentum_weekly/strategy.py`.
+
+**Standing hold, disclosed up front.** Same suspension as Track 6/7:
+`research/STATUS.md` documents the research program as suspended for new
+strategy families pending Fix 10 (unrelated ML label-pipeline rebuild,
+gated on explicit approval per `CLAUDE.md`) — confirmed still active
+this session. Single-asset weekly TSMOM is judged a new strategy family
+under this program's own (demonstrated, broad) definition — the same
+standard applied to `vrp_regime_gated_v1` and `leveraged_token_rebal_v1`,
+both of which are also, in a looser sense, variations on previously
+tested hypothesis classes. Given the same three-way choice Track 6/7
+used (override / pre-register-only / stop), this design was
+pre-registered and committed first; `research/ts_momentum_weekly/run_gate.py`
+carries the same standing-hold notice and will not silently run past it.
+
+**Data-length power check, done before any backtest ran (task brief Step
+3).** No MEXC funding-rate history applies to this pilot at all — it
+uses Binance spot daily klines (2017-08-21 onward, 471 weekly bars after
+resampling, confirmed by direct fetch this session), the same data
+source and full-history depth every other WF-SWEEP family in this repo
+uses. The data-length constraint the task brief anticipated (a ~51-60
+week OOS ceiling from a funding-rate history cap) does not transfer to
+this pipeline. A **different, real** power constraint was found instead:
+directly counting trend-segment trades (contiguous same-sign position
+runs) on the raw signal — no P&L, no returns computed at this stage,
+same discipline as `vrp_regime_gated_v1`'s eligibility-mask count —
+showed that `dual_momentum`'s own 18-month-IS/6-month-OOS rolling
+scheme produces as few as 1-13 trades per 6-month OOS window across this
+pilot's grid, because a real weekly trend persists for many consecutive
+weeks without flipping sign even though the underlying data has hundreds
+of bars. A 2-window, ~2.5-year-OOS split (`research/ts_momentum_weekly/engine.py`,
+same structural choice as `leveraged_token_rebal_v1`/`vrp_regime_gated_v1`)
+was substituted instead. Even with the longer windows, the same
+simulation predicts **`INSUFFICIENT_POWER` is the most likely verdict for
+roughly 6 of the pilot's 10 grid cells** — every lookback ≥26 weeks at
+both signal types, `ma_slope` at 12 weeks, and `ma_slope` at 8 weeks
+(BTCUSDT-limited) — while `ret_sign` at 4/8/12 weeks and `ma_slope` at 4
+weeks are expected to clear the power floor and return a real `KILL` or
+`PASS` verdict. This prediction is recorded in
+`research/gates/ts_momentum_weekly_v1.json` (`power_check_at_preregistration`)
+before the gate was run, per the task brief's explicit request to report
+this upfront rather than discover it mid-run.
+
+**Design summary.** 5 lookbacks (4, 8, 12, 26, 52 weeks — spanning the
+standard TSMOM literature range through the classic 12-month anchor) x 2
+signal constructions (trailing-return sign; moving-average slope) = 10
+variants, each independently walk-forward tested and verdicted against
+BOTH BTCUSDT and ETHUSDT (`pass_mode: all_symbols_all_conditions`, same
+discipline as `dual_momentum`/`leveraged_token_rebal_v1`) — a screen,
+reported as X/10 PASS / Y/10 KILL / Z/10 `INSUFFICIENT_POWER`, same
+summary convention as `dca_bidirectional_screen`. Cost model reuses this
+repo's established 0.145%/side retail-taker constant unchanged (same
+value as `dual_momentum.json`) — deliberately not lowered to make a
+lower-turnover weekly strategy's test easier. Gate conditions: both OOS
+windows individually positive, `min_oos_sharpe >= 1.0` (this program's
+standing absolute floor), `sharpe_minus_buyhold >= 0` (reused directly
+from `dual_momentum.json`, this pilot's closest real prior — clearing an
+absolute floor is not the same bar as beating BTC/ETH buy-and-hold,
+which itself ran a 0.90-0.98 Sharpe over this history), `min_oos_win_rate
+>= 0.50`, and two negative controls (500-iteration shuffled-price,
+500-iteration matched-trade-count/matched-duration random-entry, both at
+one-sided p<0.05) — full definitions and rationale:
+`research/gates/ts_momentum_weekly_v1.json`.
+
+Not yet run as of this writing. Pending: Fix 10 clearing, or the same
+one-off explicit authorization the user gave for Track 6 and Track 7.
