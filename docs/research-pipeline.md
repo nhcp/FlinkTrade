@@ -773,3 +773,66 @@ Code: `research/leveraged_token_rebal/strategy.py`, `engine.py`,
 `run_gate.py`. Gate: `research/gates/leveraged_token_rebal_v1.json`.
 Results to be added below this line, honestly, after running — never
 edited into the section above.
+
+## Result (post pre-registration — added honestly, not edited into the pre-reg section above)
+
+**Run under an explicit override, 2026-08-21.** The standing hold above
+was still active at run time (confirmed: retrain cron disabled, model
+files unchanged since June, `STATUS.md`/`roadmap.md` unchanged since Aug
+2) — the user explicitly authorized running this specific gate as a
+one-off exception, on the grounds that Fix 10 is scoped to the ML
+label/retraining pipeline and this strategy is fixed-rule/mechanical with
+no ML inputs. That judgment call, and the full rationale, is recorded in
+`research/STATUS.md` ("Track 6" / "OVERRIDE LOGGED") and the
+`research/KILL_LOG.md` entry — not repeated in full here. One wiring bug
+was fixed before the first successful run (`run_gate.py` read a
+nonexistent `gate["cost_per_side"]` key instead of the pre-registered
+`cost_model.cost_per_side_pct`; the 0.30% value itself was never changed,
+and the fix was made after a crash, before any data was seen — not a
+results-driven adjustment).
+
+**Result: KILL on both BTCUPUSDT and BTCDOWNUSDT, well-powered (not
+INSUFFICIENT_POWER).** Both symbols cleared the trade-count floor
+comfortably — 43 and 48 stitched-OOS trades against a 30 minimum, 17-28
+per window against a 15 minimum — so this is a real null result, not a
+too-thin sample. 4 of 7 pre-registered conditions failed on both symbols:
+`min_oos_sharpe` (-0.41 / -0.28 vs. the >=1.0 floor), `both_oos_windows_positive`
+(OOS1 was mildly positive on both symbols, +13.0%/+30.2%, but OOS2 — the
+2022 bear trend — was sharply negative on both, -67.6%/-71.1%), and
+**both negative controls, on both symbols**: the real stitched-OOS Sharpe
+sat at the 40th-51st percentile of 500 shuffled-price-control runs and
+the 40th-41st percentile of 500 random-entry-control runs — nowhere near
+the required 95th percentile (one-sided p-values 0.49-0.60). Win rate
+alone cleared its floor (53.5%/56.3% vs. >=0.50) but that only confirms
+the familiar negative-skew pattern already documented elsewhere in this
+program: frequent small wins, occasional large losses.
+
+**Reading the negative controls is the real finding here.** The point of
+adding them was to separate "this looks like reversion" from "this is
+generic exposure to a volatile instrument dressed up as a timed signal."
+They did their job cleanly: the real rule's performance is statistically
+indistinguishable from placing the same number of trades, same holding
+period, at *random* times with a *random* direction. The specific
+mechanism story — issuer forced-flow overshoot on large-move days,
+reverting afterward — is not what's driving anything in this data. Cross-
+referenced against the walk-forward split, the pattern that *is* visible
+(positive in a choppy/topping stretch, sharply negative in a sustained
+trend) is the same "mean-reversion rule fights the trend and loses"
+failure mode already documented for `guarded_meanrev`/`statistical_zscore`
+(Track 1, spot BTC/ETH) and the FX/gold momentum-fighting failures (Track
+3) — not evidence of anything leveraged-token-specific.
+
+**What this does and doesn't rule out.** This kills the fade-the-large-move,
+3-bar-hold, 90th-percentile-trigger construction on Binance's real BLVT
+token price, 2020-2023. It does not test: a true fixed-leverage product
+(this pilot's own disclosed open item — BLVT's variable 1.5x-3x band is a
+proxy, not the idealized mechanism); a different holding period or
+trigger percentile (no sweep was pre-registered or run — re-parameterizing
+after this KILL would need a fresh pre-registration, not an edit to this
+one); or the other two forced-flow mechanisms named in the original task
+brief (liquidation cascades, index reconstitution), which remain
+unexplored.
+
+Full per-window metrics, negative-control distributions, and the
+condition-by-condition table: `research/KILL_LOG.md`
+(`leveraged_token_rebal_v1` entry, 2026-08-21).

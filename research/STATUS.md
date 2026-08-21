@@ -82,7 +82,7 @@ A different hypothesis class from the other four tracks — not a directional or
 Full pre-registration, methodology (including the mark-price-vs-last-price liquidation-check distinction and why it matters), and the complete results table: `docs/research-pipeline.md` ("Funding-carry pilot" section) and `research/KILL_LOG.md` (`funding_carry_dn_v1` entry). Code: `research/funding_carry/`.
 
 
-## Track 6 — Leveraged-token rebalancing pilot: PRE-REGISTERED, not run
+## Track 6 — Leveraged-token rebalancing pilot: KILL (run under explicit override)
 
 A structurally different hypothesis from every track above: not a
 directional/timing signal on spot price, and not a carry trade — a test of
@@ -96,17 +96,58 @@ walk-forward split, and two negative controls (shuffled-price, random-entry
 `research/gates/leveraged_token_rebal_v1.json`,
 `research/leveraged_token_rebal/`.
 
-**Not run.** This program is documented above as suspended for new
-strategy families pending Fix 10 (unrelated ML label-pipeline rebuild,
-gated on explicit approval per `CLAUDE.md`) — confirmed still active as of
-2026-08-21 (retrain cron still disabled, model files unchanged since June,
-this file and `docs/roadmap.md` unchanged since Aug 2). Leveraged-token
-rebalancing is a new family under this program's own definition. Given the
-choice to override, pre-register-only, or stop, the design was
-pre-registered and committed but the backtest was deliberately not run —
+**Pre-registered 2026-08-21, initially not run.** This program is
+documented above as suspended for new strategy families pending Fix 10
+(unrelated ML label-pipeline rebuild, gated on explicit approval per
+`CLAUDE.md`) — confirmed still active as of 2026-08-21 (retrain cron still
+disabled, model files unchanged since June, this file and
+`docs/roadmap.md` unchanged since Aug 2). Leveraged-token rebalancing is a
+new family under this program's own definition. Given the choice to
+override, pre-register-only, or stop, the design was pre-registered and
+committed first, with the backtest deliberately not run.
 `research/leveraged_token_rebal/run_gate.py` carries the same hold notice
-and will refuse to run past it silently. Verdict: **deferred**, pending
-Fix 10 clearing or explicit authorization to run this specific gate.
+as a printed warning — correction to the original phrasing above: it is
+informational only, not a functional block (`run_gate.py`'s only
+executable guard is the standing `_check_committed()` git-status check
+every gate in this program uses, unrelated to the Fix 10 hold).
+
+**OVERRIDE LOGGED — 2026-08-21.** The user explicitly authorized running
+this specific gate as a one-off exception, in writing, after being told
+the suspension was confirmed still active. This is **not** a resumption
+of the general program and does **not** lift the suspension for any other
+new strategy family — it applies only to `leveraged_token_rebal_v1`.
+Stated rationale for the exception: Fix 10 is specific to the ML
+SL/TP-label pipeline used by the ML-classifier live strategies
+(S7/S9/S33/S34/S43/S51 per `CLAUDE.md`) — it gates retraining
+`ml_model.pkl`/`lgbm_model.pkl`/etc. on a corrected label distribution and
+a locked holdout partition. `leveraged_token_rebal_v1` is a fixed-rule,
+mechanically-triggered strategy (percentile-of-trailing-move trigger,
+fixed fade direction, fixed 3-bar hold) with no ML model, no training
+data, and no label of any kind in its inputs or logic — Fix 10's scope
+does not touch it. This distinction is the user's judgment call, recorded
+here for auditability, not re-litigated by this entry. Gate, strategy,
+and engine code were run exactly as pre-registered in commit `f91c4fb`
+(one pre-run wiring bugfix in `run_gate.py`, commit `b535246` — a
+nonexistent `gate["cost_per_side"]` key was fixed to read the
+pre-registered `cost_model.cost_per_side_pct`; the 0.30% value itself was
+never touched, and this was a crash-before-any-data-fetched fix, not a
+results-driven adjustment). No threshold or parameter was changed because
+of anything learned from running it.
+
+**Result: KILL on both BTCUPUSDT and BTCDOWNUSDT — well-powered, not
+INSUFFICIENT_POWER** (43/48 stitched-OOS trades vs. a 30 minimum). 4 of 7
+conditions failed on both symbols: OOS Sharpe (-0.41/-0.28 vs. >=1.0),
+both-windows-positive (2022's bear trend, OOS2, wiped out both symbols'
+otherwise-positive OOS1), and — the most decisive finding — **both
+negative controls, on both symbols**: real OOS Sharpe landed at the
+40th-51st percentile of 500 shuffled-price runs and the 40th-41st
+percentile of 500 random-entry runs, far short of the required 95th. The
+rule performs indistinguishably from randomly-timed, randomly-directed
+trades of the same frequency and holding period — the forced-flow
+overshoot-and-revert story this pilot was built to test is not supported
+by this data. Full metrics, control distributions, and condition table:
+`research/KILL_LOG.md` (`leveraged_token_rebal_v1`, 2026-08-21) and
+`docs/research-pipeline.md` (pilot's "Result" section).
 
 
 ## Overall conclusion

@@ -1411,3 +1411,59 @@ Zero trades in one month is consistent with moderate-volatility BTC. S10's desig
 
 Full pre-registration, data-source disclosure, mark-price-vs-last-price methodology note, and open items: `docs/research-pipeline.md`, "Funding-carry pilot — delta-neutral (long spot / short perp) pre-registration" section. Code: `research/funding_carry/`.
 
+
+---
+
+## 2026-08-21 | leveraged_token_rebal_v1 | b5352461
+
+**Gate:** leveraged_token_rebal_v1  
+**Strategy:** leveraged_token_rebal — fade the top-decile trailing-180d move on BTCUP/BTCDOWN, fixed 3-bar hold, no pyramiding  
+**Symbols:** BTCUPUSDT, BTCDOWNUSDT (real traded Binance BLVT price, 2020-05-14 to 2023-02-07)  
+**Timeframe:** 1d | cost_per_side: 0.0030 (0.30%, disclosed conservative assumption — see gate.json)  
+**Pass mode:** all_symbols_all_conditions  
+
+**OVERRIDE LOGGED.** `research/STATUS.md` documents this program as suspended for new strategy families pending Fix 10 (unrelated ML label-pipeline rebuild, gated on explicit approval per `CLAUDE.md`) — confirmed still active as of this run (retrain cron disabled, model files unchanged since June, STATUS.md/roadmap.md unchanged since Aug 2). Leveraged-token rebalancing is a new family under this program's own definition. **The user explicitly authorized running this specific gate as a one-off exception**, in writing, after being told the suspension was confirmed active — not a resumption of the general program, does not lift the suspension for any other family. Stated rationale: Fix 10 is specific to the ML SL/TP-label pipeline (S7/S9/S33/S34/S43/S51's models); this strategy is fixed-rule/mechanical (percentile trigger, fixed fade direction, fixed hold) with no ML model, training data, or label anywhere in its inputs or logic — Fix 10's scope does not touch it. Recorded here for auditability; the judgment call itself is the user's, not re-litigated by this entry. Gate/strategy/engine ran exactly as pre-registered in commit `f91c4fb`; the only code change before this run (`b535246`) was a wiring bugfix (`run_gate.py` read a nonexistent `gate["cost_per_side"]` key instead of the pre-registered `cost_model.cost_per_side_pct` — fixed the field access only, the 0.30% value itself was never touched, and this was caught by a crash before any data was fetched, not by seeing a result).
+
+### Walk-forward metrics
+
+| Symbol | Window | Period | Total% | Sharpe | maxDD% | Trades | Win% |
+|--------|--------|--------|-------:|-------:|-------:|-------:|-----:|
+| BTCUPUSDT | IS | 2020-05-14→2021-05-13 | -64.3 | -1.12 | 73.5 | 23 | 43.5 |
+| BTCUPUSDT | OOS1 | 2021-05-14→2022-03-31 | +13.0 | +0.54 | 47.2 | 26 | 61.5 |
+| BTCUPUSDT | OOS2 | 2022-04-01→2023-02-07 | -67.6 | -1.24 | 70.4 | 17 | 41.2 |
+| BTCUPUSDT | OOS (stitched) | 2021-05-14→2023-02-07 | -63.4 | -0.41 | 79.8 | 43 | 53.5 |
+| BTCDOWNUSDT | IS | 2020-05-14→2021-05-13 | -65.2 | -0.91 | 79.0 | 23 | 47.8 |
+| BTCDOWNUSDT | OOS1 | 2021-05-14→2022-03-31 | +30.2 | +0.77 | 43.3 | 28 | 57.1 |
+| BTCDOWNUSDT | OOS2 | 2022-04-01→2023-02-07 | -71.1 | -1.13 | 81.3 | 20 | 55.0 |
+| BTCDOWNUSDT | OOS (stitched) | 2021-05-14→2023-02-07 | -62.4 | -0.28 | 81.3 | 48 | 56.3 |
+
+Both symbols cleared the trade-count floor comfortably (43 and 48 stitched-OOS trades vs. the 30 minimum, 17-28 per window vs. the 15 minimum) — this is a well-powered null result, not an underpowered one. Win rate alone (53.5%/56.3%) clears the 50% floor on both symbols; the strategy loses money anyway because losing trades are larger than winning ones — the same negative-skew fingerprint (many small wins, occasional large losses) documented for DCA-style rules elsewhere in this log. OOS1 (2021-05→2022-03, choppy/topping market) was mildly positive on both symbols; OOS2 (2022-04→2023-02, sustained bear trend) was sharply negative on both — a fade-the-move rule getting run over by trend continuation in a trending regime, the same failure mode as `guarded_meanrev`/`statistical_zscore` (Track 1) and the FX/gold momentum-fighting failures (Track 3).
+
+### Negative controls (500 iterations each, fixed seed, stitched-OOS window)
+
+| Symbol | Control | Real Sharpe | Control mean | Control p95 | Real's percentile rank | One-sided p-value |
+|--------|---------|------------:|--------------:|-------------:|------------------------:|-------------------:|
+| BTCUPUSDT | Shuffled-price | -0.41 | -0.27 | +0.90 | 0.412 | 0.588 |
+| BTCUPUSDT | Random-entry | -0.41 | -0.17 | +0.95 | 0.398 | 0.602 |
+| BTCDOWNUSDT | Shuffled-price | -0.28 | -0.24 | +1.04 | 0.506 | 0.494 |
+| BTCDOWNUSDT | Random-entry | -0.28 | -0.05 | +1.13 | 0.412 | 0.588 |
+
+The real result sits in the middle of both control distributions (percentile rank ≈0.40-0.51, nowhere near the required ≥0.95) — the specific timing (right after a top-decile move) and the specific fade direction add nothing measurable beyond what matched-frequency random exposure to this volatile instrument already gets you. This is a clean, unambiguous negative — not "close but underpowered."
+
+### Gate conditions
+
+| Condition | BTCUPUSDT | BTCDOWNUSDT |
+|-----------|-----------|-------------|
+| `min_oos_trades_per_window >= 15` (both windows) | PASS (26, 17) | PASS (28, 20) |
+| `min_oos_trades_total >= 30` | PASS (43) | PASS (48) |
+| `min_oos_sharpe >= 1.0` | FAIL (-0.410) | FAIL (-0.275) |
+| `both_oos_windows_positive` | FAIL (OOS2 -67.6%) | FAIL (OOS2 -71.1%) |
+| `min_oos_win_rate >= 0.50` | PASS (0.535) | PASS (0.563) |
+| `beats_shuffled_price_control` (p<0.05) | FAIL (p=0.588) | FAIL (p=0.494) |
+| `beats_random_entry_control` (p<0.05) | FAIL (p=0.602) | FAIL (p=0.588) |
+
+### VERDICT: KILL (both symbols, well-powered — not INSUFFICIENT_POWER)
+
+4 of 7 conditions failed on both symbols, including both negative controls by a wide margin. The mechanism story (forced NAV-rebalancing flow → overshoot → reversion) is not supported by this data: real performance is statistically indistinguishable from randomly-timed exposure to the same instrument at the same frequency. Combined with the regime pattern (works in chop, fails hard in trend), this reads as ordinary mean-reversion-strategy behavior in a trending market, not a real forced-flow signature.
+
+Known open items carried from pre-registration (unchanged by this run): BLVT's variable 1.5x-3x band is an imperfect proxy for a fixed-3x product; the 0.30%/side cost is a disclosed assumption, not calibrated against real BLVT spread data. Full pre-registration, mechanism writeup, and results: `docs/research-pipeline.md` ("Leveraged-token rebalancing pilot" section). Code: `research/leveraged_token_rebal/`. Gate: `research/gates/leveraged_token_rebal_v1.json`.
