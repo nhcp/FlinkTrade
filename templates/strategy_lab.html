@@ -105,6 +105,38 @@
     <div class="text-center py-10 text-gray-600 text-sm">Loading…</div>
   </div>
 
+  <!-- Live Research (MEXC) — separate system, read-only -->
+  <div id="live-research-section" class="hidden mt-8">
+    <div class="flex items-center gap-2 mb-1">
+      <h2 class="text-base font-bold text-purple-300">Live Research (MEXC)</h2>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-700/40">read-only</span>
+    </div>
+    <p class="text-gray-500 text-xs mb-4">
+      MINA, SFP and XYO trade in a separate research system — MEXC spot, market-making /
+      spread-capture (not directional), own independent codebase. Not part of the 58 Kraken
+      paper strategies above; shown here for visibility only, with no controls.
+    </p>
+    <div class="bg-gray-900 rounded-xl border border-purple-900/40 overflow-hidden">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-800 text-gray-500 text-xs uppercase tracking-wide">
+            <th class="text-left px-4 py-3">Pair</th>
+            <th class="text-center px-4 py-3">Status</th>
+            <th class="text-right px-4 py-3">Days Running</th>
+            <th class="text-right px-4 py-3">Fills</th>
+            <th class="text-right px-4 py-3">Round-Trips</th>
+            <th class="text-right px-4 py-3">Win %</th>
+            <th class="text-right px-4 py-3">Realized PnL %</th>
+            <th class="text-center px-4 py-3">Open</th>
+          </tr>
+        </thead>
+        <tbody id="live-research-table-body">
+          <tr><td colspan="8" class="text-center py-8 text-gray-600">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
 </div>
 
 {% endblock %}
@@ -395,11 +427,52 @@ async function refreshRiskStatus() {
   } catch {}
 }
 
+// ── Live Research (MEXC) — read-only, separate system ──────────────────────
+function renderLiveResearch(pairs) {
+  const section = document.getElementById('live-research-section');
+  const tbody   = document.getElementById('live-research-table-body');
+  if (!section || !tbody) return;
+  if (!pairs.length) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+
+  tbody.innerHTML = pairs.map(p => {
+    const winStr = p.win_rate === null || p.win_rate === undefined ? '—' : p.win_rate.toFixed(1) + '%';
+    const pnlStr = (p.realized_pnl_pct >= 0 ? '+' : '') + p.realized_pnl_pct.toFixed(3) + '%';
+    return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30">
+      <td class="px-4 py-3">
+        <a href="/strategy-lab/live-research/${p.pair}" class="text-white hover:text-purple-400 font-semibold text-sm transition">${p.pair}</a>
+      </td>
+      <td class="px-4 py-3 text-center">
+        <span class="text-xs px-2 py-0.5 rounded-full ${p.suspended ? 'bg-gray-800 text-gray-500' : 'bg-purple-900/40 text-purple-300'}">
+          ${p.suspended ? 'Suspended' : 'Live'}
+        </span>
+      </td>
+      <td class="px-4 py-3 text-right text-gray-300">${p.days_running}</td>
+      <td class="px-4 py-3 text-right text-gray-300">${p.fills}</td>
+      <td class="px-4 py-3 text-right text-gray-300">${p.complete_rts}</td>
+      <td class="px-4 py-3 text-right text-gray-300">${winStr}</td>
+      <td class="px-4 py-3 text-right font-semibold ${pnlClass(p.realized_pnl_pct)}">${pnlStr}</td>
+      <td class="px-4 py-3 text-center">
+        <span class="text-xs ${p.has_open_position ? 'text-blue-400 font-semibold' : 'text-gray-600'}">${p.has_open_position ? 'Open' : '—'}</span>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function refreshLiveResearch() {
+  try {
+    const data = await fetch('/api/strategy-lab/live-research').then(r => r.json());
+    renderLiveResearch(data);
+  } catch {}
+}
+
 refreshStats();
 refreshRegime();
 refreshRiskStatus();
+refreshLiveResearch();
 setInterval(refreshStats, 30000);
 setInterval(refreshRegime, 30000);
 setInterval(refreshRiskStatus, 30000);
+setInterval(refreshLiveResearch, 30000);
 </script>
 {% endblock %}

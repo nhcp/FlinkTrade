@@ -949,6 +949,33 @@ def api_strategy_lab_regime():
     from app.strategy_lab import get_regime
     return jsonify(get_regime())
 
+@bp.route('/api/strategy-lab/live-research')
+@login_required
+def api_strategy_lab_live_research():
+    """Read-only stats for MINA/SFP/XYO — separate MEXC market-making research system."""
+    from app.live_research import get_live_research_stats
+    return jsonify(get_live_research_stats())
+
+@bp.route('/strategy-lab/live-research/<pair>')
+@login_required
+def live_research_detail_page(pair):
+    from app.live_research import get_live_research_detail
+    import json as _json
+    detail = get_live_research_detail(pair)
+    if not detail:
+        return redirect('/strategy-lab')
+    return render_template('live_research_detail.html',
+                           pair=detail, equity_json=_json.dumps(detail['equity']))
+
+@bp.route('/api/strategy-lab/live-research/<pair>/detail')
+@login_required
+def api_strategy_lab_live_research_detail(pair):
+    from app.live_research import get_live_research_detail
+    detail = get_live_research_detail(pair)
+    if not detail:
+        return jsonify({'error': 'Not found'}), 404
+    return jsonify(detail)
+
 @bp.route('/api/strategy-lab/toggle/<int:strategy_id>', methods=['POST'])
 @login_required
 def api_strategy_lab_toggle(strategy_id):

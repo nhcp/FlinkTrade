@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block content %}
+
+{% set p = pair %}
+{% set pnl_class = 'text-green-400' if p.realized_pnl_pct >= 0 else 'text-red-400' %}
+
+<div class="max-w-full space-y-6">
+
+  <!-- Back + Header -->
+  <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+    <a href="/strategy-lab" class="flex items-center gap-1.5 text-gray-500 hover:text-white text-sm transition flex-shrink-0 mt-0.5">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+      Strategy Lab
+    </a>
+    <div class="flex-1 min-w-0">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-xl font-bold text-white">{{ p.pair }}</h1>
+        <span class="text-xs px-2 py-0.5 rounded-full font-semibold {{ 'bg-gray-800 text-gray-500' if p.suspended else 'bg-purple-900/40 text-purple-300' }}">
+          {{ 'Suspended' if p.suspended else 'Live' }}
+        </span>
+        <span class="text-xs px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-700/40">read-only</span>
+      </div>
+      <p class="text-gray-500 text-sm mt-1">
+        MEXC spot — market-making / spread-capture. Separate system from the 58 Kraken paper strategies.
+        Started {{ p.start_date_utc[:10] if p.start_date_utc else '—' }} ({{ p.days_running }} days running).
+      </p>
+    </div>
+    <div class="text-right flex-shrink-0">
+      <p class="text-gray-500 text-xs">Cumulative Realized P&amp;L</p>
+      <p class="text-xl font-bold {{ pnl_class }}">{{ '+' if p.realized_pnl_pct >= 0 else '' }}{{ '%.3f'|format(p.realized_pnl_pct) }}%</p>
+      <p class="text-xs text-gray-600 mt-0.5">% only — no dollar account balance in this system</p>
+      {% set diag_class = 'text-green-400' if p.realized_pnl_pct_with_diagnostic_slippage >= 0 else 'text-red-400' %}
+      <p class="text-xs mt-1.5">
+        <span class="text-gray-600">w/ diagnostic exit slippage:</span>
+        <span class="{{ diag_class }} font-semibold">{{ '+' if p.realized_pnl_pct_with_diagnostic_slippage >= 0 else '' }}{{ '%.3f'|format(p.realized_pnl_pct_with_diagnostic_slippage) }}%</span>
+      </p>
+    </div>
+  </div>
+
+  <div class="bg-purple-950/20 border border-purple-900/40 rounded-xl px-4 py-3 text-xs text-gray-400">
+    <strong class="text-purple-300">Diagnostic slippage note:</strong> this system does not model or log any
+    slippage — forced-close exits fill at the exact bar close price. The "w/ diagnostic exit slippage" figures
+    above and in the table below apply FlinkTrade DCA Bot's per-leg slippage assumption (0.05%) to forced-close
+    exit legs only, as a labeled what-if for comparison — it is <strong>not</strong> part of this system's real
+    P&amp;L and is likely a floor, not an accurate estimate, since that rate is calibrated for far more liquid
+    pairs than these. Complete round-trips (both legs resting maker orders) genuinely have zero slippage — not
+    adjusted. See KILL_LOG.md (2026-08-20) for the full investigation.
+  </div>
+
+  <!-- Stats row -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    {% set stats = [
+      ('Total Trades', p.complete_rts + p.forced_closes, 'text-white'),
+      ('Win Rate', ('{:.1f}%'.format(p.win_rate) if p.win_rate is not none else '—'), 'text-white'),
+      ('Realized P&L', ('+' if p.realized_pnl_pct >= 0 else '') + '{:.3f}%'.format(p.realized_pnl_pct), pnl_class),
+      ('Best Trade', '+{:.3f}%'.format(p.best_trade_pct), 'text-green-400'),
+      ('Worst Trade', '{:.3f}%'.format(p.worst_trade_pct), 'text-red-400'),
+      ('Avg Duration', ('{:.1f}h'.format(p.avg_duration_hours) if p.avg_duration_hours else '—'), 'text-white'),
+    ] %}
+    {% for label, val, cls in stats %}
+    <div class="bg-gray-900 border border-gray-800 rounded-xl px-4 py-3">
+      <p class="text-gray-500 text-xs mb-1">{{ label }}</p>
+      <p class="{{ cls }} font-bold text-lg">{{ val }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Equity curve (cumulative %) -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+    <h2 class="text-white font-semibold text-sm mb-3">Cumulative P&amp;L (%)</h2>
+    {% if p.closed_trades %}
+    <div class="h-48">
+      <canvas id="equity-chart"></canvas>
+    </div>
+    {% else %}
+    <p class="text-gray-600 text-sm text-center py-10">No closed trades yet — curve will appear after the first round trip or forced close.</p>
+    {% endif %}
+  </div>
+
+  <!-- Open Position -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="px-4 py-3 border-b border-gray-800 flex items-center justify-between">
+      <h2 class="text-white font-semibold text-sm">Open Position</h2>
+      {% if p.open_position and p.open_position.last_bar_time_utc %}
+      <span class="text-xs text-gray-500">As of last bar: {{ p.open_position.last_bar_time_utc[11:16] }} UTC</span>
+      {% endif %}
+    </div>
+    {% if p.open_position %}
+    {% set op = p.open_position %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
+            <th class="text-left px-4 py-2">Position</th>
+            <th class="text-right px-4 py-2">Entry</th>
+            <th class="text-right px-4 py-2">Last-Bar Price</th>
+            <th class="text-right px-4 py-2">Unrealized P&L (as of last bar)</th>
+            <th class="text-right px-4 py-2">Time Open</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="border-b border-gray-800/50">
+            <td class="px-4 py-3 font-semibold {{ 'text-blue-400' if op.direction.startswith('Bid') else 'text-orange-400' }}">{{ op.direction }}</td>
+            <td class="px-4 py-3 text-right text-gray-300">{{ op.entry_price }}</td>
+            <td class="px-4 py-3 text-right text-white">{{ op.last_bar_price if op.last_bar_price is not none else '—' }}</td>
+            <td class="px-4 py-3 text-right font-semibold {{ 'text-green-400' if (op.unrealized_pct or 0) >= 0 else 'text-red-400' }}">
+              {% if op.unrealized_pct is not none %}{{ '+' if op.unrealized_pct >= 0 else '' }}{{ '%.3f'|format(op.unrealized_pct) }}%{% else %}—{% endif %}
+            </td>
+            <td class="px-4 py-3 text-right text-gray-400 text-xs">{{ op.hours_open }}h</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-gray-600 text-sm text-center py-8">No open position</p>
+    {% endif %}
+  </div>
+
+  <!-- Strategy Parameters (fixed — not a per-trade cost breakdown) -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="px-4 py-3 border-b border-gray-800">
+      <h2 class="text-white font-semibold text-sm">Strategy Parameters</h2>
+      <p class="text-gray-600 text-xs mt-0.5">Fixed configuration for this system — not a per-trade cost breakdown (individual fee/slippage components aren't logged per trade here).</p>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 p-4">
+      <div>
+        <p class="text-gray-500 text-xs mb-1">Spread</p>
+        <p class="text-white text-sm font-semibold">{{ p.params.spread_pct }}%</p>
+      </div>
+      <div>
+        <p class="text-gray-500 text-xs mb-1">Taker Fee</p>
+        <p class="text-white text-sm font-semibold">{{ p.params.taker_fee_pct }}%</p>
+      </div>
+      <div>
+        <p class="text-gray-500 text-xs mb-1">Maker Fee</p>
+        <p class="text-white text-sm font-semibold">{{ p.params.maker_fee_pct }}%</p>
+      </div>
+      <div>
+        <p class="text-gray-500 text-xs mb-1">Notional / Fill</p>
+        <p class="text-white text-sm font-semibold">${{ p.params.notional_usdt }}</p>
+      </div>
+      <div>
+        <p class="text-gray-500 text-xs mb-1">Max Hold</p>
+        <p class="text-white text-sm font-semibold">{{ p.params.max_hold_bars }} bars ({{ p.params.max_hold_bars }}h)</p>
+      </div>
+    </div>
+    <p class="text-gray-700 text-xs px-4 pb-3">Not applicable to this strategy: Stop Loss / Take Profit (spread + time-based exit, not SL/TP), funding cost (spot has no funding).</p>
+  </div>
+
+  <!-- Closed Trades -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="px-4 py-3 border-b border-gray-800">
+      <h2 class="text-white font-semibold text-sm">Closed Trades <span class="text-gray-600 font-normal">({{ p.closed_trades|length }})</span></h2>
+    </div>
+    {% if p.closed_trades %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
+            <th class="text-left px-4 py-2">#</th>
+            <th class="text-left px-4 py-2">Position</th>
+            <th class="text-right px-4 py-2">Entry</th>
+            <th class="text-right px-4 py-2">Exit</th>
+            <th class="text-right px-4 py-2">Gross %</th>
+            <th class="text-right px-4 py-2">Fee %</th>
+            <th class="text-right px-4 py-2">Net P&L %</th>
+            <th class="text-right px-4 py-2">
+              <span title="Diagnostic only — not part of this system's real P&L. See note above.">Slippage (diag.)</span>
+            </th>
+            <th class="text-right px-4 py-2">Duration</th>
+            <th class="text-left px-4 py-2">Reason</th>
+            <th class="text-right px-4 py-2">Closed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in p.closed_trades %}
+          {% set tc = 'text-green-400' if t.net_pct >= 0 else 'text-red-400' %}
+          {% set gc = 'text-green-400' if t.gross_pct >= 0 else 'text-red-400' %}
+          <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
+            <td class="px-4 py-2.5 text-gray-600 text-xs font-mono">{{ p.closed_trades|length - loop.index0 }}</td>
+            <td class="px-4 py-2.5 text-xs font-semibold {{ 'text-blue-400' if t.direction.startswith('Bid') else ('text-orange-400' if t.direction.startswith('Ask') else 'text-purple-400') }}">{{ t.direction }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-300 text-xs">{{ t.entry_price }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-300 text-xs">{{ t.exit_price if t.exit_price is not none else '—' }}</td>
+            <td class="px-4 py-2.5 text-right text-xs {{ gc }}">{{ '+' if t.gross_pct >= 0 else '' }}{{ '%.3f'|format(t.gross_pct) }}%</td>
+            <td class="px-4 py-2.5 text-right text-orange-400/80 text-xs">{{ '-{:.3f}%'.format(t.fee_pct) if t.fee_pct else '—' }}</td>
+            <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if t.net_pct >= 0 else '' }}{{ '%.3f'|format(t.net_pct) }}%</td>
+            <td class="px-4 py-2.5 text-right text-xs">
+              {% if t.slippage_diagnostic_pct is not none %}
+              <span class="text-gray-500">-{{ '%.3f'|format(t.slippage_diagnostic_pct) }}%</span>
+              {% else %}
+              <span class="text-gray-700">n/a</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-2.5 text-right text-gray-500 text-xs">{{ t.duration_hours }}h</td>
+            <td class="px-4 py-2.5 text-xs text-gray-400">{{ t.reason }}</td>
+            {% set ct = t.closed_time_utc or '' %}
+            <td class="px-4 py-2.5 text-right text-gray-600 text-xs">{{ ct[11:19] + ' ' + ct[8:10] + '/' + ct[5:7] + '/' + ct[:4] + ' UTC' if ct else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="text-center py-12">
+      <p class="text-gray-600 text-sm">No closed trades yet</p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+{% if pair.closed_trades %}
+(function() {
+  const raw  = {{ equity_json | safe }};
+  const labels = raw.map(p => p.x);
+  const values = raw.map(p => p.y);
+  const ctx    = document.getElementById('equity-chart');
+  if (!ctx) return;
+
+  const positive = values[values.length - 1] >= 0;
+  const lineColor = positive ? '#22c55e' : '#ef4444';
+  const fillColor = positive ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)';
+
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data:            values,
+        borderColor:     lineColor,
+        backgroundColor: fillColor,
+        fill:            true,
+        borderWidth:     2,
+        pointRadius:     raw.length <= 20 ? 3 : 0,
+        pointHoverRadius: 4,
+        tension:         0.3,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.parsed.y.toFixed(3) + '%'
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#6b7280', font: { size: 10 }, maxTicksLimit: 8 }, grid: { color: '#1f2937' } },
+        y: {
+          ticks: {
+            color: '#6b7280',
+            font: { size: 10 },
+            callback: v => v.toFixed(1) + '%'
+          },
+          grid: { color: '#1f2937' }
+        }
+      }
+    }
+  });
+})();
+{% endif %}
+</script>
+{% endblock %}
