@@ -198,6 +198,18 @@ deliberately not run pending that decision.
 notice as `leveraged_token_rebal/run_gate.py` and will not silently run
 past it.
 
+**OVERRIDE LOGGED — 2026-08-21.** The user explicitly authorized running
+this specific gate as a one-off exception, given the choice among
+override / pre-register-only / stop. Same rationale class as Track 6:
+`vrp_regime_gated_v1` is a fixed-rule, mechanically-triggered strategy
+(percentile-of-trailing-gap regime filter, fixed short-variance
+direction, fixed 30-day hold with a mechanical circuit breaker) with no
+ML model, no training data, and no label of any kind in its inputs or
+logic — Fix 10's scope (the ML SL/TP-label pipeline used by
+S7/S9/S33/S34/S43/S51) does not touch it. This is **not** a resumption of
+the general program and does **not** lift the suspension for any other
+new strategy family — it applies only to `vrp_regime_gated_v1`.
+
 
 ## Overall conclusion
 

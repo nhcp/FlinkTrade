@@ -21,6 +21,15 @@ authorizes running it as a further one-off exception, the same choice
 offered and logged for leveraged_token_rebal_v1 (research/STATUS.md,
 "Track 6" / "OVERRIDE LOGGED"). Do not remove this notice when running;
 carry it into the KILL_LOG entry.
+
+OVERRIDE LOGGED (2026-08-21): the user explicitly authorized running
+this specific gate as a one-off exception. See research/STATUS.md
+("Track 7" / "OVERRIDE LOGGED") and research/KILL_LOG.md for the full
+rationale. Not a resumption of the general program; applies only to
+this gate. (Note: the paragraph above says this gate "must NOT be run"
+without authorization -- that condition has now been met. It is left
+unedited above as the honest record of what was pre-registered before
+this override.)
 """
 
 import json
