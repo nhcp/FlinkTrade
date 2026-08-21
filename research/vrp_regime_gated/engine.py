@@ -130,10 +130,10 @@ def build_trade_series(inputs: pd.DataFrame, cost_vol_points_per_side: float,
                 r = logret[i]
                 r = 0.0 if np.isnan(r) else r
                 sq_ret_sum += r * r
-                delta_i = (iv ** 2) / hold_days - 365.0 * (r ** 2)
+                delta_i = ((iv ** 2) - 365.0 * (r ** 2)) / hold_days
                 day_ret = delta_i / (2.0 * iv)
                 if i == entry_idx:
-                    day_ret -= cost_vol_points_per_side / (2.0 * iv)
+                    day_ret -= (cost_vol_points_per_side / 100.0) / (2.0 * iv)
                 sp[i] = 1.0
                 sr[i] = day_ret
 
@@ -142,7 +142,7 @@ def build_trade_series(inputs: pd.DataFrame, cost_vol_points_per_side: float,
                     exit_idx = i
                     break
 
-            sr[exit_idx] -= cost_vol_points_per_side / (2.0 * iv)
+            sr[exit_idx] -= (cost_vol_points_per_side / 100.0) / (2.0 * iv)
             trade_return_pct = float(sr[entry_idx:exit_idx + 1].sum() * 100.0)
             trades.append(dict(
                 entry_decision_date=idx[t], entry_date=idx[entry_idx], exit_date=idx[exit_idx],
