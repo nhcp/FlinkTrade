@@ -25,6 +25,18 @@ exception to record the design before any data was inspected -- it
 must NOT be run until Fix 10 clears OR the user explicitly authorizes
 running it as a further one-off exception. Do not remove this notice
 when running; carry it into the KILL_LOG entry.
+
+OVERRIDE LOGGED (2026-08-21): the user explicitly authorized running
+this specific gate as a one-off exception, given the choice among
+override / pre-register-only / stop. Same rationale class as Track 6/7:
+ts_momentum_weekly_v1 is a fixed-rule, mechanically-triggered strategy
+(trailing-return-sign or MA-slope signal, no training data, no label of
+any kind in its inputs or logic) -- Fix 10's scope (the ML SL/TP-label
+pipeline used by S7/S9/S33/S34/S43/S51) does not touch it. This is
+**not** a resumption of the general program and does **not** lift the
+suspension for any other new strategy family -- it applies only to
+ts_momentum_weekly_v1. See research/STATUS.md ("Track 8") and
+research/KILL_LOG.md for the full rationale.
 """
 
 import json

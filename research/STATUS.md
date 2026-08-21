@@ -276,8 +276,15 @@ weeks are expected to be adequately powered. Full detail:
 `docs/research-pipeline.md`, `gates/ts_momentum_weekly_v1.json`
 (`power_check_at_preregistration`).
 
-**Not run as of this writing.** Pending Fix 10 clearing, or the same
-one-off explicit authorization the user gave Track 6 and Track 7.
+**OVERRIDE LOGGED — 2026-08-21.** The user explicitly authorized running
+this specific gate as a one-off exception, given the choice among
+override / pre-register-only / stop. Same rationale class as Track 6/7:
+`ts_momentum_weekly_v1` is a fixed-rule, mechanically-triggered strategy
+(trailing-return-sign or MA-slope signal) with no ML model, no training
+data, and no label of any kind in its inputs or logic — Fix 10's scope
+does not touch it. This is **not** a resumption of the general program
+and does **not** lift the suspension for any other new strategy family —
+it applies only to `ts_momentum_weekly_v1`.
 
 
 ## Overall conclusion
