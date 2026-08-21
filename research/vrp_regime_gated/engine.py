@@ -2,32 +2,63 @@
 vrp_regime_gated — trade simulation, windowed metrics, negative controls,
 tail-risk stress checks.
 
-Reuses research/harness.py's metric primitives (_sharpe, _max_drawdown,
-_win_rate) unmodified, same convention as
-research/leveraged_token_rebal/engine.py -- this module supplies its own
-trade simulator (build_trade_series) because the payoff here is a
-variance-swap-style formula, not "position x price return," so it cannot
-reuse harness.compute_metrics' _shifted_returns machinery directly. Once
-a (sp, sr) position/return pair exists, everything downstream (Sharpe,
-drawdown, win rate, windowing, negative controls) follows the same shape
-as every other family in this repo.
+Reimplements research/harness.py's three metric primitives (_sharpe,
+_max_drawdown, _win_rate) identically rather than importing them --
+harness.py itself does `from data import fetch_ohlcv, ANNUALIZE`, and
+this family has its own data.py (module name `data`, same as every other
+file in this repo named that way); whichever "data" module a Python
+process imports first wins the sys.modules cache process-wide, so
+importing harness.py after this family's own data.py has already been
+imported raises ImportError inside harness.py itself. This is the exact
+same collision research/funding_carry/data.py's docstring resolves by
+never importing research/harness.py at all and implementing its own copy
+of these formulas -- same precedent, same fix, applied here. The three
+functions below are byte-for-byte the same formulas as harness.py's
+(see that file for the canonical version); this module supplies its own
+trade simulator (build_trade_series) regardless, because the payoff here
+is a variance-swap-style formula, not "position x price return," so it
+could not reuse harness.compute_metrics' _shifted_returns machinery even
+absent the collision.
 """
 
-import sys
-from pathlib import Path
+import math
 
 import numpy as np
 import pandas as pd
 
-HERE = Path(__file__).resolve().parent
-RESEARCH_DIR = HERE.parent
-sys.path.insert(0, str(RESEARCH_DIR))
-
-from harness import _sharpe, _max_drawdown, _win_rate  # noqa: E402
-
 import strategy  # noqa: E402
 
 ANN = 365  # daily bars
+
+
+def _sharpe(rets: pd.Series, ann: int) -> float:
+    if len(rets) < 2:
+        return 0.0
+    std = rets.std()
+    return float((rets.mean() / std) * math.sqrt(ann)) if std > 0.0 else 0.0
+
+
+def _max_drawdown(equity: pd.Series) -> float:
+    peak = equity.cummax()
+    return float(((peak - equity) / peak).max())
+
+
+def _win_rate(sp: pd.Series, sr: pd.Series) -> float:
+    in_trade = sp != 0
+    if not in_trade.any():
+        return 0.0
+    prev_sp = sp.shift(1).fillna(0)
+    trade_start = in_trade & (sp != prev_sp)
+    trade_id = trade_start.cumsum().copy()
+    trade_id[~in_trade] = 0
+
+    wins = total = 0
+    for tid in trade_id[in_trade].unique():
+        net = sr[trade_id == tid].sum()
+        total += 1
+        if net > 0:
+            wins += 1
+    return wins / total if total else 0.0
 
 # ---------------------------------------------------------------------------
 # Pre-registered walk-forward split (fixed before any P&L was computed --
