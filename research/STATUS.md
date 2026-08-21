@@ -231,7 +231,7 @@ is disclosed, not deleted, in `research/KILL_LOG.md`. Full writeup:
 section, "Result" subsection).
 
 
-## Track 8 — Single-asset time-series momentum, weekly: pre-registered, not run
+## Track 8 — Single-asset time-series momentum, weekly: KILL (0/10 variants pass)
 
 Requested via a task brief that framed it as distinct from "the
 cross-sectional momentum already tested (commit `2e60ab3`, gate result
@@ -285,6 +285,22 @@ data, and no label of any kind in its inputs or logic — Fix 10's scope
 does not touch it. This is **not** a resumption of the general program
 and does **not** lift the suspension for any other new strategy family —
 it applies only to `ts_momentum_weekly_v1`.
+
+**Result: 0/10 PASS — 4/10 KILL, 6/10 INSUFFICIENT_POWER.** The
+pre-registered power prediction matched the actual outcome exactly, cell
+for cell. Of the 4 adequately-powered variants (`ret_sign` at 4/8/12
+weeks, `ma_slope` at 4 weeks), all KILLed — the closest was `ret_sign`
+at 8 weeks (Sharpe beat buy-and-hold by +0.03 on BTCUSDT, +0.39 on
+ETHUSDT) but **not one of the 20 variant-symbol evaluations in the
+entire screen beat the shuffled-price negative control** — the cleanest
+negative-control result of any family in this program to date. Combined
+with Track 1's hourly `dual_momentum` KILL, single-asset trend-
+persistence momentum has now been tested across roughly two orders of
+magnitude of rebalancing frequency (weekly to hourly) on BTC and ETH
+with the same outcome throughout. Full writeup:
+`docs/research-pipeline.md` ("Single-asset time-series momentum,
+weekly" section, "Result" subsection). Full per-variant metrics:
+`research/KILL_LOG.md` (`ts_momentum_weekly_v1` entry, commit `5fef6d34`).
 
 
 ## Overall conclusion

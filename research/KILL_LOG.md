@@ -1513,3 +1513,42 @@ Known open items carried from pre-registration (unchanged by this run): BLVT's v
 - **worst_single_trade_return_pct:** -16.79
 - **named_episode_stress:** [{'episode': '2021-05-19 May 2021 crash', 'trade_open': False, 'survives': True}, {'episode': '2022-05 Terra/Luna collapse', 'trade_open': True, 'worst_trade_return_pct': -17.505302053091235, 'survives': True, 'exit_reasons': ['circuit_breaker']}, {'episode': '2022-06 Celsius/3AC deleverage', 'trade_open': False, 'survives': True}, {'episode': '2022-11 FTX collapse', 'trade_open': True, 'worst_trade_return_pct': -3.6434765651596894, 'survives': True, 'exit_reasons': ['circuit_breaker']}, {'episode': '2024-08-05 global carry unwind', 'trade_open': False, 'survives': True}]
 - **n_trades total (full history):** 28
+
+---
+
+## 2026-08-21 | ts_momentum_weekly_v1 | 5fef6d34
+
+**Gate:** ts_momentum_weekly_v1  
+**Strategy:** ts_momentum_weekly  
+**Symbols:** BTCUSDT, ETHUSDT  
+**Variants:** 10 (5 lookback_weeks x 2 signal_types)  
+**Standing hold:** run under an explicit, disclosed exception to the research-program suspension for new strategy families (research/STATUS.md, Fix 10 gate) — see run_gate.py docstring.  
+**Task-brief premise check:** no commit 2e60ab3 and no cross-sectional momentum test of any kind found anywhere in this repo (checked directly at pre-registration time) — see gates/ts_momentum_weekly_v1.json _readme.  
+
+### Screen summary: 0/10 PASS, 4/10 KILL, 6/10 INSUFFICIENT_POWER
+
+| Lookback | Signal | Symbol | OOS1 Tr | OOS2 Tr | OOS Sharpe | BH Sharpe | Sh-BH | Win% | vs Shuf | vs Rand | Verdict |
+|----------|--------|--------|---------|---------|-----------|-----------|-------|------|---------|---------|---------|
+| 4w | ret_sign | BTCUSDT | 25 | 38 | -0.06 | +0.47 | -0.52 | 35.5 | N | N | KILL |
+| 4w | ret_sign | ETHUSDT | 33 | 27 | +0.46 | +0.29 | +0.17 | 37.3 | N | N | KILL |
+| 4w | ma_slope | BTCUSDT | 18 | 21 | +0.08 | +0.47 | -0.38 | 38.5 | N | N | KILL |
+| 4w | ma_slope | ETHUSDT | 17 | 15 | +0.40 | +0.29 | +0.11 | 54.8 | N | N | KILL |
+| 8w | ret_sign | BTCUSDT | 17 | 25 | +0.50 | +0.47 | +0.03 | 41.5 | N | N | KILL |
+| 8w | ret_sign | ETHUSDT | 13 | 17 | +0.68 | +0.29 | +0.39 | 51.7 | N | Y | KILL |
+| 8w | ma_slope | BTCUSDT | 10 | 8 | +0.12 | +0.47 | -0.35 | 47.1 | N | N | INSUFFICIENT_POWER |
+| 8w | ma_slope | ETHUSDT | 12 | 10 | -0.28 | +0.29 | -0.57 | 38.1 | N | N | KILL |
+| 12w | ret_sign | BTCUSDT | 15 | 16 | -0.01 | +0.47 | -0.47 | 26.7 | N | N | KILL |
+| 12w | ret_sign | ETHUSDT | 15 | 14 | -0.25 | +0.29 | -0.54 | 28.6 | N | N | KILL |
+| 12w | ma_slope | BTCUSDT | 6 | 6 | -0.35 | +0.47 | -0.81 | 36.4 | N | N | INSUFFICIENT_POWER |
+| 12w | ma_slope | ETHUSDT | 6 | 6 | -0.22 | +0.29 | -0.51 | 54.5 | N | N | INSUFFICIENT_POWER |
+| 26w | ret_sign | BTCUSDT | 12 | 4 | -0.00 | +0.47 | -0.47 | 33.3 | N | N | INSUFFICIENT_POWER |
+| 26w | ret_sign | ETHUSDT | 15 | 14 | -0.26 | +0.29 | -0.55 | 25.0 | N | N | KILL |
+| 26w | ma_slope | BTCUSDT | 3 | 2 | +0.27 | +0.47 | -0.19 | 25.0 | N | N | INSUFFICIENT_POWER |
+| 26w | ma_slope | ETHUSDT | 3 | 4 | -0.24 | +0.29 | -0.53 | 16.7 | N | N | INSUFFICIENT_POWER |
+| 52w | ret_sign | BTCUSDT | 3 | 2 | +0.68 | +0.47 | +0.22 | 100.0 | N | N | INSUFFICIENT_POWER |
+| 52w | ret_sign | ETHUSDT | 7 | 6 | +0.25 | +0.29 | -0.04 | 58.3 | N | N | INSUFFICIENT_POWER |
+| 52w | ma_slope | BTCUSDT | 3 | 2 | -0.37 | +0.47 | -0.83 | 25.0 | N | N | INSUFFICIENT_POWER |
+| 52w | ma_slope | ETHUSDT | 3 | 4 | -0.11 | +0.29 | -0.40 | 33.3 | N | N | INSUFFICIENT_POWER |
+
+### VERDICT: 0/10 PASS (4 KILL, 6 INSUFFICIENT_POWER)
+
