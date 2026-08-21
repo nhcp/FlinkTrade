@@ -1058,3 +1058,104 @@ Code: `research/vrp_regime_gated/data.py`, `strategy.py`, `engine.py`,
 `run_gate.py`. Gate: `research/gates/vrp_regime_gated_v1.json`. Results to
 be added below this line, honestly, after running — never edited into the
 section above.
+
+## Result (post pre-registration — added honestly, not edited into the pre-reg section above)
+
+**Run under an explicit override, 2026-08-21.** The standing hold above
+was still active at run time — the user explicitly authorized running
+this specific gate as a one-off exception, on the grounds that Fix 10 is
+scoped to the ML label/retraining pipeline and this strategy is
+fixed-rule/mechanical with no ML inputs. Full rationale:
+`research/STATUS.md` ("Track 7" / "OVERRIDE LOGGED").
+
+**Two unit bugs were found and fixed before the reported result below,
+disclosed in full rather than silently corrected.** The first run
+(commit `ab03a988`) produced an impossible result — every window's
+`total_return` at exactly -100.0%, `max_dd` above 100% — left in
+`research/KILL_LOG.md` per its append-only convention, annotated
+INVALIDATED rather than deleted. Two bugs, both in the payoff/cost
+formula, not in any threshold or condition: (1) the realized-variance
+leg of the daily accrual was missing the same `/hold_days` prorating the
+fixed leg already had, making it ~30x too large; (2) the entry/exit cost
+(quoted in vol *points*, e.g. 1.0 meaning one percentage point) was
+divided directly by `2*IV_entry` (a decimal, e.g. 0.60) without first
+converting to the same decimal scale, inflating the cost charge ~100x.
+Both fixes were verified against synthetic data only, then committed,
+before this section's real numbers were computed — see commit `5d6375a`.
+
+**Result: KILL — but the defined-risk mechanisms this pilot exists to
+test held up; the strategy failed on more ordinary grounds.** This is
+the important distinction, and it cuts against the naive-short-vol
+blowup-risk story this pilot was built to test:
+
+- **Tail-risk mechanisms #1 and #3 are empirically validated, not just
+  theoretical.** `max_single_trade_loss_pct` and `named_episode_stress_pass`
+  both **PASS**. The worst single trade in 28 across the full history lost
+  -16.79%, well inside the pre-registered -25% ceiling. All 5 named
+  historical BTC vol-spike episodes survive: 3 had no trade open at the
+  time (nothing for the circuit breaker to do), and the 2 that did —
+  2022-05 Terra/Luna and 2022-11 FTX — both show the circuit breaker
+  actually firing (`exit_reasons: circuit_breaker`) and capping the loss
+  at -17.5% and -3.6% respectively, nowhere near the -25% floor and
+  nowhere near XIV's -80%-in-a-day. Whatever else this result says, it
+  does not reproduce naive short-vol's defining failure mode.
+- **`beats_shuffled_price_control` PASSES**: real stitched-OOS Sharpe
+  (0.459) exceeds the shuffled-control's p95 (0.077) — the edge is not an
+  artifact of BTC's marginal-return-distribution shape alone.
+- **What failed, and why it's a different finding than "the mechanism
+  doesn't work":**
+  - `min_oos_sharpe` **FAILS** (0.459 vs. the >=1.0 floor) and
+    `both_oos_windows_positive` **FAILS** — OOS1 (2022-09-24 to
+    2024-09-23, spanning the FTX aftermath through early 2024) was
+    mildly negative (-7.1%, Sharpe ~0.00, 50% win rate); OOS2 (2024-09-24
+    to 2026-08-21) was strongly positive (+43.9%, Sharpe 1.22, 67% win
+    rate). One favorable window is carrying the stitched result.
+  - `max_drawdown_pct` **FAILS** (33.8% vs. the <=20% cap) — this is the
+    single most informative failure. It happens entirely in OOS1, driven
+    by a *cluster of ordinary, capped losing trades* (50% win rate over
+    10 trades), not by any one tail event — the worst individual trade in
+    that stretch is nowhere near the -25% single-trade ceiling. Capping
+    the loss on any one trade (mechanism #3) does not, by construction,
+    cap the drawdown from a losing streak of several such trades in a
+    row. This is a real, distinct risk dimension from single-event
+    blowup risk, and the pre-registered `max_drawdown_pct` condition
+    existed precisely to catch it separately — it did its job.
+  - `beats_random_entry_control` **FAILS**, and this is the most
+    conceptually important result: the random-entry control's own p95
+    Sharpe (1.299) is *higher* than the real regime-filtered strategy's
+    Sharpe (0.459). Over this specific ~4-year OOS window, being short
+    BTC variance at *unconditionally random* times (same trade count,
+    same 30-day hold, same circuit breaker) would have looked at least as
+    good, if not better, than being selective about *when* to harvest
+    based on the richness of the IV-RV gap. This does not mean the
+    volatility risk premium wasn't real and harvestable in this sample —
+    the random-entry control itself harvesting well is evidence the
+    premium was broadly available — it means mechanism #2 (the specific
+    regime-filter timing this pilot was built to test) did not earn its
+    added complexity over blind timing, in this data, over this period.
+
+**What this does and doesn't rule out.** This kills
+`gap_pctile_entry=0.60` / `dvol_ma_window_days=90` / `hold_days=30` /
+`circuit_breaker_mult=1.5` specifically, on BTC, 2021-2026. It does not
+test: a literal options-chain-based defined-risk structure (this pilot's
+own disclosed proxy limitation — no strikes/quotes data exists on this
+machine); a different regime-filter threshold or richness percentile (no
+sweep was pre-registered or run — re-parameterizing after this KILL needs
+a fresh pre-registration, not an edit to this one); a position-sizing
+scheme that scales down after a losing trade rather than only capping
+each trade individually (which might address the drawdown-clustering
+failure directly); or the mechanism on any asset other than BTC. Two
+things it plausibly *does* support, worth carrying forward: the specific
+"gap richness" regime filter (mechanism #2) may be redundant — a
+simpler, less selective timing rule might do just as well, since random
+timing wasn't beaten — while the defined-risk payoff and circuit breaker
+(mechanisms #1 and #3) look like they generalize as tail-risk
+countermeasures independent of the entry-timing question, since they
+worked whether or not the specific trades they were attached to were
+well-timed.
+
+Full per-window metrics, control distributions, worst-trade figures, and
+the named-episode table: `research/KILL_LOG.md` (`vrp_regime_gated_v1`
+entry, 2026-08-21, commit `5d6375ad`). The invalidated first run and its
+INVALIDATED annotation remain above it in that log, per its append-only
+convention.

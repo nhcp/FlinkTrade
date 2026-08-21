@@ -210,6 +210,26 @@ S7/S9/S33/S34/S43/S51) does not touch it. This is **not** a resumption of
 the general program and does **not** lift the suspension for any other
 new strategy family — it applies only to `vrp_regime_gated_v1`.
 
+**Result: KILL, but the two defined-risk mechanisms this pilot exists to
+test were empirically validated; the strategy failed for more ordinary
+reasons.** Worst single trade in 28 (full history): -16.79%, well inside
+the -25% cap. All 5 named historical BTC vol-spike episodes survive,
+including the circuit breaker visibly firing and capping losses during
+2022-05 Terra/Luna (-17.5%) and 2022-11 FTX (-3.6%) -- nothing like XIV's
+2018 -80%-in-a-day. Real stitched-OOS Sharpe (0.46) beat the
+shuffled-price control (p95 0.08) but not the random-entry control (p95
+1.30) -- the regime filter's specific timing did not earn its complexity
+over unconditional random timing in this sample. `max_drawdown_pct`
+failed (33.8% vs. a 20% cap), driven by a cluster of ordinary capped
+losses in OOS1, not any single tail event -- the pre-registered drawdown
+condition caught exactly the risk dimension per-trade loss capping
+doesn't cover. Two unit bugs (variance-leg proration, cost-scale
+conversion) were found in the first run via an impossible result (max_dd
+> 100%) and fixed before this result was computed; the invalidated run
+is disclosed, not deleted, in `research/KILL_LOG.md`. Full writeup:
+`docs/research-pipeline.md` ("Volatility risk premium, regime-gated"
+section, "Result" subsection).
+
 
 ## Overall conclusion
 

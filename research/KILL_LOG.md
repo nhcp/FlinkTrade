@@ -1467,3 +1467,49 @@ The real result sits in the middle of both control distributions (percentile ran
 4 of 7 conditions failed on both symbols, including both negative controls by a wide margin. The mechanism story (forced NAV-rebalancing flow → overshoot → reversion) is not supported by this data: real performance is statistically indistinguishable from randomly-timed exposure to the same instrument at the same frequency. Combined with the regime pattern (works in chop, fails hard in trend), this reads as ordinary mean-reversion-strategy behavior in a trending market, not a real forced-flow signature.
 
 Known open items carried from pre-registration (unchanged by this run): BLVT's variable 1.5x-3x band is an imperfect proxy for a fixed-3x product; the 0.30%/side cost is a disclosed assumption, not calibrated against real BLVT spread data. Full pre-registration, mechanism writeup, and results: `docs/research-pipeline.md` ("Leveraged-token rebalancing pilot" section). Code: `research/leveraged_token_rebal/`. Gate: `research/gates/leveraged_token_rebal_v1.json`.
+
+---
+
+## 2026-08-21 | vrp_regime_gated_v1 | ab03a988
+
+**Gate:** vrp_regime_gated_v1  
+**Strategy:** vrp_regime_gated  
+**Symbols:** BTC  
+**Standing hold:** run under an explicit, disclosed exception to the research-program suspension for new strategy families (research/STATUS.md, Fix 10 gate) — see run_gate.py docstring.  
+
+### VERDICT: KILL
+
+- **checks:** {'min_oos_trades_per_window': True, 'min_oos_trades_total': True, 'min_oos_sharpe': False, 'both_oos_windows_positive': False, 'min_oos_win_rate': False, 'beats_shuffled_price_control': False, 'beats_random_entry_control': False, 'max_drawdown_pct': False, 'max_single_trade_loss_pct': False, 'named_episode_stress_pass': False}
+- **IS:** {'total_return': -100.0, 'sharpe': -4.61929875347334, 'max_dd': 100.00236038394218, 'num_trades': 6, 'win_rate': 0.0, 'n_bars': 549}
+- **OOS1:** {'total_return': -100.0, 'sharpe': -4.643592246068623, 'max_dd': 106.4100802887447, 'num_trades': 10, 'win_rate': 0.0, 'n_bars': 731}
+- **OOS2:** {'total_return': -100.0, 'sharpe': -5.607224139224399, 'max_dd': 100.00004202487798, 'num_trades': 12, 'win_rate': 0.0, 'n_bars': 697}
+- **OOS(stitched):** {'total_return': -100.0, 'sharpe': -5.017437348619573, 'max_dd': 106.4100802887447, 'num_trades': 22, 'win_rate': 0.0, 'n_bars': 1428}
+- **shuffled_price_control p95 Sharpe:** -2.9597
+- **random_entry_control p95 Sharpe:** -1.1194
+- **worst_single_trade_return_pct:** -1198.03
+- **named_episode_stress:** [{'episode': '2021-05-19 May 2021 crash', 'trade_open': False, 'survives': True}, {'episode': '2022-05 Terra/Luna collapse', 'trade_open': True, 'worst_trade_return_pct': -1075.605533404033, 'survives': False, 'exit_reasons': ['circuit_breaker']}, {'episode': '2022-06 Celsius/3AC deleverage', 'trade_open': False, 'survives': True}, {'episode': '2022-11 FTX collapse', 'trade_open': True, 'worst_trade_return_pct': -1198.0311052645168, 'survives': False, 'exit_reasons': ['circuit_breaker']}, {'episode': '2024-08-05 global carry unwind', 'trade_open': False, 'survives': True}]
+- **n_trades total (full history):** 28
+
+**INVALIDATED — 2026-08-21, same day.** The run above (commit `ab03a988`) contained two unit bugs in the payoff/cost formulas: the realized-variance leg was under-prorated by ~30x relative to the fixed leg, and the entry/exit cost charge was inflated ~100x by a missing vol-points-to-decimal conversion. Both are visible directly in the numbers above without needing to know the code: `max_dd` of 106% is impossible for any correctly-bounded position, and `total_return` of exactly -100.0 in every single window (IS, OOS1, OOS2) is the signature of a formula routinely driving the equity curve to zero, not a real result. Fixed in commit `5d6375a` (research/vrp_regime_gated/engine.py, research/gates/vrp_regime_gated_v1.json's payoff/cost-model description text) — verified against synthetic data only before the fix was committed, no threshold or parameter in the gate itself was touched. Left here rather than deleted per this log's append-only convention. Corrected re-run appended as a new entry below.
+
+---
+
+## 2026-08-21 | vrp_regime_gated_v1 | 5d6375ad
+
+**Gate:** vrp_regime_gated_v1  
+**Strategy:** vrp_regime_gated  
+**Symbols:** BTC  
+**Standing hold:** run under an explicit, disclosed exception to the research-program suspension for new strategy families (research/STATUS.md, Fix 10 gate) — see run_gate.py docstring.  
+
+### VERDICT: KILL
+
+- **checks:** {'min_oos_trades_per_window': True, 'min_oos_trades_total': True, 'min_oos_sharpe': False, 'both_oos_windows_positive': False, 'min_oos_win_rate': True, 'beats_shuffled_price_control': True, 'beats_random_entry_control': False, 'max_drawdown_pct': False, 'max_single_trade_loss_pct': True, 'named_episode_stress_pass': True}
+- **IS:** {'total_return': 75.46766700987229, 'sharpe': 1.8071982394147135, 'max_dd': 20.97049472905287, 'num_trades': 6, 'win_rate': 0.8333333333333334, 'n_bars': 549}
+- **OOS1:** {'total_return': -7.06757224122776, 'sharpe': -0.004005770466220691, 'max_dd': 33.75687259534911, 'num_trades': 10, 'win_rate': 0.5, 'n_bars': 731}
+- **OOS2:** {'total_return': 43.86688615211647, 'sharpe': 1.224367608768301, 'max_dd': 14.531660061419895, 'num_trades': 12, 'win_rate': 0.6666666666666666, 'n_bars': 697}
+- **OOS(stitched):** {'total_return': 33.69899004211043, 'sharpe': 0.4586437546977763, 'max_dd': 33.75687259534911, 'num_trades': 22, 'win_rate': 0.5909090909090909, 'n_bars': 1428}
+- **shuffled_price_control p95 Sharpe:** 0.0769
+- **random_entry_control p95 Sharpe:** 1.2992
+- **worst_single_trade_return_pct:** -16.79
+- **named_episode_stress:** [{'episode': '2021-05-19 May 2021 crash', 'trade_open': False, 'survives': True}, {'episode': '2022-05 Terra/Luna collapse', 'trade_open': True, 'worst_trade_return_pct': -17.505302053091235, 'survives': True, 'exit_reasons': ['circuit_breaker']}, {'episode': '2022-06 Celsius/3AC deleverage', 'trade_open': False, 'survives': True}, {'episode': '2022-11 FTX collapse', 'trade_open': True, 'worst_trade_return_pct': -3.6434765651596894, 'survives': True, 'exit_reasons': ['circuit_breaker']}, {'episode': '2024-08-05 global carry unwind', 'trade_open': False, 'survives': True}]
+- **n_trades total (full history):** 28
