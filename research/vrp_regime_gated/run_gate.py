@@ -43,7 +43,12 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 RESEARCH_DIR = HERE.parent
 REPO_ROOT = RESEARCH_DIR.parent
-sys.path.insert(0, str(RESEARCH_DIR))
+# Deliberately NOT sys.path.insert(0, RESEARCH_DIR): research/ has its own
+# data.py, and inserting it at index 0 would shadow this family's local
+# data.py (import data below would resolve to the wrong module) -- see
+# engine.py's module docstring for the same data/harness collision this
+# avoids. HERE is already on sys.path (script's own directory), which is
+# all `import data`/`strategy`/`engine` below need.
 
 import data      # noqa: E402
 import strategy  # noqa: E402
