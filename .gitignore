@@ -57,6 +57,7 @@ instance/
 # ── Research data cache ───────────────────────────────────────────────────────
 research/data_cache/
 research/funding_carry/data_cache/
+research/vrp_regime_gated/data_cache/
 
 # ── Uploads / temp ────────────────────────────────────────────────────────────
 uploads/

@@ -1,0 +1,103 @@
+{
+  "_readme": "Pre-registration for the regime-gated, defined-risk volatility risk premium (VRP) harvest pilot. Committed before the gate was run -- see docs/research-pipeline.md 'Volatility risk premium, regime-gated' section for the full mechanism writeup and rationale behind every threshold below. STANDING HOLD: research/STATUS.md documents the research program as suspended for new strategy families pending Fix 10 (unrelated ML label-pipeline rebuild, gated on explicit user approval per CLAUDE.md). This is a new strategy family under the program's own definition (same class as Track 5 funding_carry_dn_v1 and Track 6 leveraged_token_rebal_v1). Pre-registered under the same 'design and commit first, ask before running' discipline Track 6 used -- run_gate.py refuses to run silently. Do not run until Fix 10 clears or the user explicitly authorizes this specific gate as a further one-off exception. No literal prior 'naive short-vol' KILL entry was found anywhere in this repo, fx-research, or rule-lab when this pilot was scoped (checked directly this session: full-text search of every KILL_LOG.md, STATUS.md, and git log on the machine) -- the naive baseline this pilot is designed against is external, well-documented market history (XIV/SVXY's 2018-02-05 'Volmageddon' -80%-in-a-day collapse) plus this repo's own structurally analogous Track 5 finding (a hedged carry trade still liquidated by the one adverse-move mechanism its hedge didn't cover), not a re-derivable entry from this program's own log.",
+
+  "strategy": "vrp_regime_gated",
+  "mechanism": "Harvests the BTC volatility risk premium (Deribit 30-day DVOL vs. subsequently realized volatility) via a variance-swap-style payoff that replicates a continuously delta-hedged short-variance position -- not an unhedged directional short-vol bet. Three defined-risk mechanisms distinguish it from the naive version: (1) the delta-hedged/variance-swap payoff itself, which accrues smoothly rather than gapping through a strike on a single bad print; (2) a regime filter that only opens a trade when the IV-RV gap is in its own trailing top-40th percentile AND DVOL is not currently spiking above its 90-day trailing average; (3) a mechanical circuit breaker that force-closes any open trade the instant trailing 7-day realized vol exceeds 1.5x the implied vol locked in at entry, capping the loss a single tail event can inflict. Full mechanism writeup: docs/research-pipeline.md.",
+  "instrument": "Synthetic short-variance-swap payoff on BTC, built from Deribit's public BTC DVOL index (30-day, VIX-style implied vol) and BTCUSDT spot daily closes (Binance). No BTC options-chain (strikes/quotes) data exists anywhere on this machine (checked this session) -- this is a disclosed proxy for a literal short strangle/iron condor, not a fill-by-fill options backtest. See known_open_items.",
+  "symbols": ["BTC"],
+  "timeframe": "1d",
+  "data_range": {"start": "2021-03-24", "end": "2026-08-21"},
+  "data_provenance": "Deribit DVOL history confirmed by direct API probe this session to start 2021-03-24 (zero rows returned for every date checked from 2018 through 2021-03-23) -- not an arbitrarily chosen start date. BTCUSDT spot via Binance's public klines endpoint, same source/convention as every other family in this repo.",
+
+  "entry_exit_rule": {
+    "regime_filter": "Both conditions must hold on decision day t (all quantities trailing/rolling through day t's close, no lookahead): (a) gap_t = DVOL_t - RV30_t is >= its own trailing 365-day (min 180-day lookback) 60th percentile -- 'richer than most of the last year,' not merely positive; (b) DVOL_t <= its own trailing 90-day moving average -- avoids opening into an acute vol spike (disclosed proxy for true multi-tenor term-structure contango; only a single-tenor DVOL series is available, no historical multi-tenor Deribit series was located this session).",
+    "position": "Fixed single unit, one open trade at a time -- a new eligible day while a trade is open is ignored (no pyramiding), same structural convention used across dca_bidirectional_screen and leveraged_token_rebal_v1 to bound tail risk from stacking.",
+    "entry_execution": "Trade opens on day t+1 (one-bar lookahead shift, same convention as every other gate in this program), locking in IV_entry = DVOL_t.",
+    "payoff": "Daily accrual = (IV_entry^2/hold_days - 365*r_i^2) / (2*IV_entry), the standard delta-hedged-book/variance-swap P&L decomposition, normalized by vega-equivalent notional at entry (r_i = that day's BTC log return). See engine.py build_trade_series and strategy.py module docstring for the full derivation.",
+    "holding_period_days": 30,
+    "exit": "Flat after exactly 30 days (matches DVOL's own 30-day design tenor -- no tenor mismatch), UNLESS the circuit breaker below fires first.",
+    "circuit_breaker": "If trailing 7-day realized vol (measured as of any day inside the open trade's window) exceeds 1.5x IV_entry, the trade is force-closed that day at its accrued mark-to-market P&L rather than held to the full 30-day term. This is the defined-risk leg standing in for a real spread's short strike.",
+    "gap_pctile_window_days": 365,
+    "gap_pctile_min_periods": 180,
+    "gap_pctile_entry": 0.60,
+    "dvol_ma_window_days": 90,
+    "circuit_breaker_mult": 1.5,
+    "circuit_breaker_rv_window_days": 7
+  },
+
+  "cost_model": {
+    "cost_vol_points_per_side": 1.0,
+    "rationale": "1.0 vol point per side (2.0 round trip), charged via the same vega-normalization as the payoff itself (cost_return = cost_vol_points_per_side / (2*IV_entry)) on the entry day and again on the exit day. No historical Deribit BTC option bid/ask spread series is available (DVOL is an index level, not a quote book) to calibrate this precisely -- disclosed as a conservative assumption (Deribit BTC ATM short-dated options have typically quoted with roughly 1-3 vol-point-wide markets in normal conditions per public market commentary, wider in stress; 1.0 pt/side is the low-conservative end of that range, not a best case), same disclosure convention as leveraged_token_rebal_v1's cost_per_side_pct. Flagged in known_open_items below."
+  },
+
+  "walk_forward": {
+    "is_start": "2021-03-24", "is_end": "2022-09-23",
+    "oos1_start": "2022-09-24", "oos1_end": "2024-09-23",
+    "oos2_start": "2024-09-24", "oos2_end": "2026-08-21",
+    "note": "2-window OOS split, same precedent as leveraged_token_rebal_v1 -- DVOL's real published history is only ~5.4 years, and this rule's own trigger design (30-day hold, doubly-regime-filtered entry) fires only ~28 times across the ENTIRE history by direct count on the raw eligibility mask (no P&L was computed to produce this count -- see rationale below), too thin for a multi-window rolling scheme. No free parameter is fit on IS -- gap_pctile_entry (0.60), dvol_ma_window_days (90), hold_days (30), and circuit_breaker_mult (1.5) are all fixed by mechanism-driven reasoning, not grid-searched against IS or OOS data. IS exists so OOS1's early bars have real 365-day gap-percentile lookback and as a sanity check the rule isn't degenerate before being judged on OOS."
+  },
+
+  "negative_controls": {
+    "n_iterations": 500,
+    "shuffled_price": {
+      "description": "Randomly permute the full-history daily log-return series (destroys real temporal order -- including volatility clustering and any correspondence between a rich-premium day and what happens next -- while preserving the exact marginal return distribution), rebuild realized vol and the regime filter from the shuffled path, DVOL held fixed exactly as quoted, rerun the identical rule, repeat 500x.",
+      "tests": "Whether the apparent edge depends on the genuine temporal link between today's priced-in premium and BTC's subsequent real price path, or would show up on any return series with this marginal distribution.",
+      "pass_condition": "Real stitched-OOS Sharpe exceeds the 95th percentile of the 500 shuffled-price Sharpes (one-sided, p<0.05)."
+    },
+    "random_entry": {
+      "description": "Same trade count (matched to the real stitched-OOS trade count), same 30-day hold, same no-pyramiding rule and circuit breaker -- but entries land on uniformly random eligible days instead of the regime filter. This is close to 'harvest unconditionally / naively' by construction. Repeat 500x.",
+      "tests": "Whether the SPECIFIC regime-filter timing adds anything beyond matched-frequency exposure to being short BTC variance at random times -- directly tests whether the non-naive design's selectivity is doing real work.",
+      "pass_condition": "Real stitched-OOS Sharpe exceeds the 95th percentile of the 500 random-entry Sharpes (one-sided, p<0.05)."
+    }
+  },
+
+  "pass_mode": "all_conditions",
+  "conditions": {
+    "min_oos_trades_per_window": {
+      "value": 8,
+      "rationale": "Direct count on the raw regime-filter eligibility mask (no P&L computed): the doubly-gated trigger (gap richness >= 60th pctile AND DVOL <= its 90d MA) fires on ~18.2% of days with full lookback; walked forward with the 30-day no-pyramiding occupancy constraint, this yields ~10 trades in the OOS1 window and ~12 in OOS2 by direct simulation of the entry/occupancy logic alone. Set below both observed counts, not chosen after seeing performance."
+    },
+    "min_oos_trades_total": {
+      "value": 16,
+      "rationale": "2x the per-window floor -- a variant clearing both windows clears this automatically."
+    },
+    "min_oos_sharpe": {
+      "value": 1.0,
+      "rationale": "Same absolute 'real edge' floor this repo already established and reused for leveraged_token_rebal_v1 and dca_bidirectional_screen -- no baseline_stats.json equivalent exists for a synthetic variance-swap payoff to anchor a relative bar against, so the same absolute anchor is reused for consistency."
+    },
+    "both_oos_windows_positive": {
+      "value": true,
+      "rationale": "OOS1 AND OOS2 total return must each be > 0 -- same 'both halves must pass' discipline as c13_dip_entry_v1 and leveraged_token_rebal_v1. Guards against one favorable stretch (e.g. only the 2022 bear-vol regime) carrying the whole result."
+    },
+    "min_oos_win_rate": {
+      "value": 0.50,
+      "rationale": "Same floor used across this program (c13_dip_entry_v1, dca_bidirectional_screen, leveraged_token_rebal_v1) -- a real, not cosmetic, improvement over coin-flip at the trade level."
+    },
+    "beats_shuffled_price_control": {"value": true, "rationale": "See negative_controls.shuffled_price above."},
+    "beats_random_entry_control": {"value": true, "rationale": "See negative_controls.random_entry above."},
+    "max_drawdown_pct": {
+      "value": 20.0,
+      "operator": "<=",
+      "rationale": "Explicit tail-risk / max-drawdown condition per this pilot's task brief, given this family's known blowup risk (XIV 2018-02-05, this repo's own funding_carry_dn_v1 liquidation finding). Applies to the stitched-OOS equity curve. 20% is a hard cap, not a target -- chosen as a level at which a single regime-gated, circuit-breaker-capped VRP program would still be a defensible allocation, well inside the drawdown naive unhedged short-vol products realize in a single bad week (XIV: -80% in one day)."
+    },
+    "max_single_trade_loss_pct": {
+      "value": -25.0,
+      "operator": ">=",
+      "rationale": "No single trade's return may be worse than -25%. This is the empirical check that the circuit breaker (mechanism #3) actually caps the tail the way a defined-risk spread's short strike would -- if this fails, the 'defined-risk' claim in the mechanism writeup is not supported by the data and the pilot fails regardless of every other metric."
+    },
+    "named_episode_stress_pass": {
+      "value": true,
+      "rationale": "For each of 5 named historical BTC vol-spike episodes (2021-05-19 crash, 2022-05 Terra/Luna, 2022-06 Celsius/3AC, 2022-11 FTX, 2024-08-05 carry unwind), any trade open during that window must not have breached max_single_trade_loss_pct; an episode with no trade open at the time passes by construction. Same stress-test discipline as funding_carry_dn_v1's named-episode checks (research/funding_carry/stress.py), adapted to this pilot's own defined-risk mechanism instead of a margin/liquidation check."
+    }
+  },
+
+  "verdict_rule": "PASS requires every condition above to hold (pass_mode: all_conditions -- single-symbol pilot, BTC only, so this reduces to the same discipline as leveraged_token_rebal_v1's all_symbols_all_conditions with one symbol). If OOS1 or OOS2 falls short of min_oos_trades_per_window, verdict is INSUFFICIENT_POWER rather than KILL -- given this rule's known-thin trigger count (~28 trades across the full 5.4-year history), a real null result and a too-thin sample must stay distinguishable, per this program's standing convention. Otherwise any single failed condition is KILL. No condition may be loosened after run_gate.py has been run once and results are visible -- a failing design may be re-proposed as a new, differently-parameterized entry, never edited in place.",
+
+  "known_open_items": [
+    "No BTC options-chain (strikes, quotes, bid/ask) data exists anywhere on this machine. This pilot backtests a variance-swap-style payoff derived from DVOL (an index level) and realized spot returns, which is the standard academic/practitioner proxy for a delta-hedged short-vol position's P&L (see strategy.py), but it is not a fill-by-fill options backtest and cannot capture real strike selection, skew, or discrete bid/ask fills on individual option legs.",
+    "cost_vol_points_per_side (1.0) is a disclosed assumption, not calibrated against a real historical Deribit BTC option bid/ask series -- DVOL is an index level, not a quote book, and no such series was located this session.",
+    "dvol_ma_window_days (90) is a single-tenor proxy for true multi-tenor implied-vol term-structure contango -- no historical multi-tenor Deribit DVOL series (e.g. 7-day/60-day/90-day indices) was located this session; only the single 30-day DVOL index has public history.",
+    "The doubly-gated regime filter is expected to produce a thin OOS sample (~10-12 trades/window by direct eligibility count, before any P&L was computed) -- disclosed as a real power limitation, not a convenience choice; the INSUFFICIENT_POWER verdict path exists specifically to keep this honest.",
+    "This gate has not been run as of pre-registration -- see the standing hold above and run_gate.py's docstring."
+  ]
+}

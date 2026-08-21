@@ -150,6 +150,55 @@ by this data. Full metrics, control distributions, and condition table:
 `docs/research-pipeline.md` (pilot's "Result" section).
 
 
+## Track 7 — Volatility risk premium, regime-gated pilot: pre-registered, not run
+
+A structurally different hypothesis from every track above: not a
+directional/timing signal, not a carry trade in the funding-rate sense —
+a risk-premium harvest built specifically to survive the failure mode
+that kills naive short-volatility strategies (an unhedged position's
+unbounded tail loss on the single day realized vol gaps far above what
+was priced in — the mechanism behind XIV's 2018-02-05 collapse, and the
+same class of failure this program's own `funding_carry_dn_v1` (Track 5)
+found in a different risk-premium trade). Three defined-risk mechanisms
+distinguish it from the naive version: a delta-hedged/variance-swap
+payoff instead of unhedged directional exposure, a regime filter that
+only harvests when the IV-RV premium is unusually rich and DVOL isn't
+spiking, and a mechanical circuit breaker that caps the loss any single
+trade can take. Mechanism, entry/exit rule, cost model, walk-forward
+split, two negative controls (shuffled-price, random-entry), and an
+explicit tail-risk/max-drawdown gate (stitched-OOS max drawdown,
+worst-single-trade-loss floor, and a 5-episode named-crash stress test)
+are fully pre-registered and committed: `docs/research-pipeline.md`
+("Volatility risk premium, regime-gated" section),
+`research/gates/vrp_regime_gated_v1.json`, `research/vrp_regime_gated/`.
+
+**No literal prior "naive short-vol" KILL entry exists in this project's
+history.** Checked this session: every `KILL_LOG.md` on the machine (this
+repo's two logs, `fx-research`, `research/crypto_mm_mexc`,
+`research/dca_bidirectional_screen`), every `STATUS.md`, and `git log
+--all --grep` across this repo and `fx-research`. `rule-lab`'s
+`phase3_batch3.py`/`phase4_batch3.py` compute an informal, tenor-mismatched
+"VRP proxy" but it drives a directional spot-fade trade, not a short-vol
+payoff, and was never run to a documented verdict — it is not what this
+pilot re-tests. The naive baseline this pilot is built against is
+external market history (XIV/SVXY, 2018-02-05) plus this program's own
+closest structural precedent (Track 5's hedged-but-still-liquidated
+finding), both cited explicitly in the pre-registration.
+
+**Pre-registered 2026-08-21, not run.** This program is documented above
+as suspended for new strategy families pending Fix 10 — confirmed still
+active as of 2026-08-21 (retrain cron still disabled, model files
+unchanged since June, this file and `docs/roadmap.md` unchanged since Aug
+2 apart from the Track 6/7 entries themselves). Volatility risk premium
+harvesting is a new family under this program's own definition. Given the
+same choice Track 6 was given — override, pre-register-only, or stop —
+the design was pre-registered and committed first, with the backtest
+deliberately not run pending that decision.
+`research/vrp_regime_gated/run_gate.py` carries the same standing-hold
+notice as `leveraged_token_rebal/run_gate.py` and will not silently run
+past it.
+
+
 ## Overall conclusion
 
 Four independent directional/timing tracks — crypto trend/mean-reversion/momentum/volume/volatility signals, mechanical DCA accumulation (34 variants across all generations, 3 of which also appear in the Track 1 table above), FX/gold/indices mean-reversion and momentum, and a capped asymmetric dip-entry design built specifically to fix DCA's known failure mode — zero passes. Two structural lessons recur across those tracks: retail-scale transaction costs are real but are not the binding constraint (maker-fill retests and cost-sensitivity checks confirm this repeatedly); the actual constraint is that none of the tested signal families carry enough information about the next move, at any resolution tested, to reliably beat buy-and-hold risk-adjusted or clear a basic win-rate/profit-factor bar.
