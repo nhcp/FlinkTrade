@@ -137,6 +137,29 @@
     </div>
   </div>
 
+  <!-- Spread-Width Forward Test (MEXC) — 42-instance cohort, separate from Live Research above -->
+  <style>
+    #cohort-groups details > summary { list-style: none; }
+    #cohort-groups details > summary::-webkit-details-marker { display: none; }
+    #cohort-groups details .cohort-chevron { transition: transform 0.15s ease; display: inline-block; }
+    #cohort-groups details[open] .cohort-chevron { transform: rotate(90deg); }
+  </style>
+  <div id="cohort-section" class="hidden mt-8">
+    <div class="flex items-center gap-2 mb-1">
+      <h2 class="text-base font-bold text-amber-300">Spread-Width Forward Test (MEXC)</h2>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 border border-amber-700/40">read-only</span>
+    </div>
+    <p class="text-gray-500 text-xs mb-3 max-w-3xl">
+      A forward-validation cohort testing spread-width parameters on the 7 pairs above — <strong class="text-gray-400">not</strong>
+      a set of independently-screened new trading pairs. 7 pairs × 6 widths (0.5%–0.9% + a fresh 1.0% control),
+      all started 2026-08-22 on the same clock so width is the only variable. Planned re-check:
+      <span class="text-gray-300 font-medium">2026-09-15 – 2026-09-21</span>.
+    </p>
+    <div id="cohort-groups" class="space-y-2">
+      <div class="text-center py-6 text-gray-600 text-sm">Loading…</div>
+    </div>
+  </div>
+
 </div>
 
 {% endblock %}
@@ -466,13 +489,102 @@ async function refreshLiveResearch() {
   } catch {}
 }
 
+// ── Spread-Width Forward Test (MEXC) — 42-instance cohort ───────────────────
+const COHORT_WIDTH_ORDER = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+
+function renderCohort(instances) {
+  const section   = document.getElementById('cohort-section');
+  const container = document.getElementById('cohort-groups');
+  if (!section || !container) return;
+  if (!instances.length) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+
+  container.innerHTML = COHORT_WIDTH_ORDER.map(width => {
+    const rows = instances.filter(i => Math.abs(i.width - width) < 1e-9);
+    if (!rows.length) return '';
+    const isControl = rows[0].is_fresh_control;
+    const label = isControl ? '1.0%' : width.toFixed(1) + '%';
+    const subtitle = isControl
+      ? 'Fresh control — same width as the live pairs, new clock started 2026-08-22'
+      : 'Narrower than the live 1.0% baseline';
+    const aggFills  = rows.reduce((s, r) => s + r.fills, 0);
+    const aggRt     = rows.reduce((s, r) => s + r.complete_rts, 0);
+    const aggForced = rows.reduce((s, r) => s + r.forced_closes, 0);
+    const aggPnl    = rows.reduce((s, r) => s + r.realized_pnl_pct, 0);
+    const aggPnlStr = (aggPnl >= 0 ? '+' : '') + aggPnl.toFixed(3) + '%';
+
+    const rowsHtml = rows.map(r => {
+      const winStr = r.win_rate === null || r.win_rate === undefined ? '—' : r.win_rate.toFixed(1) + '%';
+      const pnlStr = (r.realized_pnl_pct >= 0 ? '+' : '') + r.realized_pnl_pct.toFixed(3) + '%';
+      const flag = r.risk_note
+        ? `<div class="mt-1 text-[11px] leading-snug px-1.5 py-0.5 rounded bg-yellow-900/50 text-yellow-400 border border-yellow-700/40 inline-block max-w-xs">⚠ ${r.risk_note}</div>`
+        : '';
+      return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${r.risk_note ? 'bg-yellow-950/10' : ''}">
+        <td class="px-4 py-2.5">
+          <span class="text-white font-semibold text-sm font-mono">${r.instance_id}</span>
+          ${flag}
+        </td>
+        <td class="px-4 py-2.5 text-center">
+          <span class="text-xs px-2 py-0.5 rounded-full ${r.suspended ? 'bg-gray-800 text-gray-500' : 'bg-amber-900/30 text-amber-300'}">
+            ${r.suspended ? 'Suspended' : 'Live'}
+          </span>
+        </td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.days_running}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.fills}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.complete_rts}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.forced_closes}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${winStr}</td>
+        <td class="px-4 py-2.5 text-right font-semibold ${pnlClass(r.realized_pnl_pct)}">${pnlStr}</td>
+      </tr>`;
+    }).join('');
+
+    return `<details class="bg-gray-900 rounded-xl border border-amber-900/30 overflow-hidden">
+      <summary class="cursor-pointer px-4 py-3 flex items-center gap-3 flex-wrap select-none">
+        <span class="font-mono font-semibold text-sm text-white bg-gray-800 border border-gray-700 rounded px-2 py-0.5 min-w-[5rem] text-center">${label}</span>
+        <span class="text-gray-500 text-xs flex-1 min-w-[220px]">${subtitle}</span>
+        <span class="text-gray-400 text-[11px] font-mono whitespace-nowrap">
+          ${rows.length} pairs · ${aggFills} fills · ${aggRt} RT · ${aggForced} forced ·
+          <span class="${pnlClass(aggPnl)}">${aggPnlStr}</span> combined
+        </span>
+        <span class="cohort-chevron text-gray-600 text-xs">▸</span>
+      </summary>
+      <div class="border-t border-gray-800 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-800 text-gray-500 text-xs uppercase tracking-wide">
+              <th class="text-left px-4 py-2">Instance</th>
+              <th class="text-center px-4 py-2">Status</th>
+              <th class="text-right px-4 py-2">Days</th>
+              <th class="text-right px-4 py-2">Fills</th>
+              <th class="text-right px-4 py-2">RT</th>
+              <th class="text-right px-4 py-2">Forced</th>
+              <th class="text-right px-4 py-2">Win %</th>
+              <th class="text-right px-4 py-2">Realized PnL %</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </details>`;
+  }).join('');
+}
+
+async function refreshCohort() {
+  try {
+    const data = await fetch('/api/strategy-lab/live-research-cohort').then(r => r.json());
+    renderCohort(data);
+  } catch {}
+}
+
 refreshStats();
 refreshRegime();
 refreshRiskStatus();
 refreshLiveResearch();
+refreshCohort();
 setInterval(refreshStats, 30000);
 setInterval(refreshRegime, 30000);
 setInterval(refreshRiskStatus, 30000);
 setInterval(refreshLiveResearch, 30000);
+setInterval(refreshCohort, 30000);
 </script>
 {% endblock %}

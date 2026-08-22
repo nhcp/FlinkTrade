@@ -36,6 +36,30 @@ CLOSE_REASON_LABELS = {
 # 2026-08-20 entry for the full investigation.
 DIAGNOSTIC_SLIPPAGE_PCT = 0.05
 
+# ── Spread-width forward-test cohort ────────────────────────────────────────
+# 42 instances (7 pairs x 6 widths) added 2026-08-22 to forward-test S8's
+# spread-width sensitivity out-of-sample — see the source system's own
+# docs/SPREAD_WIDTH_COHORT_2026-08-22.md for the full design and rationale
+# (two single-window backtest sweeps disagreed on direction; this cohort
+# exists to get real forward data instead of re-slicing the same window).
+# Keyed "SYMBOL-WIDTH" (e.g. "MINAUSDT-0.5") in the same state["pairs"] dict
+# as PAIRS above, never overlapping with those bare-symbol keys. The naming
+# convention is duplicated here rather than imported across repos — same
+# read-only, no-cross-import design as the rest of this module.
+COHORT_BASE_PAIRS = ['MINAUSDT', 'SFPUSDT', 'XYOUSDT', 'GOATUSDT', 'XPRUSDT', 'PIPPINUSDT', 'SUSDT']
+COHORT_FRESH_CONTROL_WIDTH = 1.0   # same width as the live pairs, but a brand-new clock
+COHORT_WIDTHS = [0.5, 0.6, 0.7, 0.8, 0.9, COHORT_FRESH_CONTROL_WIDTH]
+COHORT_RECHECK_WINDOW = ('2026-09-15', '2026-09-21')
+COHORT_NOTES = {
+    'PIPPINUSDT': ('Known risk: forced-close severity worsens at narrower '
+                    'spreads (backtest finding)'),
+}
+
+
+def _cohort_instance_id(symbol: str, width: float) -> str:
+    suffix = f'{width:.1f}-FRESH' if width == COHORT_FRESH_CONTROL_WIDTH else f'{width:.1f}'
+    return f'{symbol}-{suffix}'
+
 
 def _load_state() -> dict | None:
     try:
@@ -153,6 +177,44 @@ def get_live_research_stats() -> list[dict]:
             'realized_pnl_pct': round(totals.get('realized_pnl_pct_sum', 0.0), 3),
             'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
         })
+    return result
+
+
+def get_cohort_stats() -> list[dict]:
+    """Flat list of the 42 spread-width cohort instances — same shape as
+    get_live_research_stats(), plus symbol/width fields so the frontend can
+    group by width. Independent of PAIRS above; reads the same state file
+    but a disjoint set of keys."""
+    state = _load_state()
+    if state is None:
+        return []
+    events = _load_events()
+    taker_fee_pct = state.get('params', {}).get('taker_fee_pct', 0.05)
+
+    result = []
+    for symbol in COHORT_BASE_PAIRS:
+        for width in COHORT_WIDTHS:
+            iid = _cohort_instance_id(symbol, width)
+            ps = state.get('pairs', {}).get(iid)
+            if ps is None:
+                continue
+            totals = ps.get('totals', {})
+            trades = [t for e in _closed_events_for_pair(iid, events) if (t := _parse_trade(e, taker_fee_pct))]
+            result.append({
+                'instance_id':       iid,
+                'symbol':            symbol,
+                'width':             width,
+                'is_fresh_control':  width == COHORT_FRESH_CONTROL_WIDTH,
+                'suspended':         bool(ps.get('suspended')),
+                'days_running':      round(_elapsed_days(ps.get('start_date_utc')), 1),
+                'fills':             totals.get('fills', 0),
+                'complete_rts':      totals.get('complete_rts', 0),
+                'forced_closes':     totals.get('forced_closes', 0),
+                'win_rate':          _win_rate(trades),
+                'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
+                'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+                'risk_note':         COHORT_NOTES.get(symbol),
+            })
     return result
 
 

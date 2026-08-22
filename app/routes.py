@@ -956,6 +956,15 @@ def api_strategy_lab_live_research():
     from app.live_research import get_live_research_stats
     return jsonify(get_live_research_stats())
 
+@bp.route('/api/strategy-lab/live-research-cohort')
+@login_required
+def api_strategy_lab_live_research_cohort():
+    """Read-only stats for the 42-instance spread-width forward-test cohort
+    (7 pairs x 6 widths, started 2026-08-22) — same source system as
+    live-research above, disjoint set of state keys."""
+    from app.live_research import get_cohort_stats
+    return jsonify(get_cohort_stats())
+
 @bp.route('/strategy-lab/live-research/<pair>')
 @login_required
 def live_research_detail_page(pair):
