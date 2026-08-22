@@ -17,7 +17,7 @@ RESEARCH_DATA_DIR = '/home/deploy/research/crypto_mm_mexc/data'
 STATE_FILE  = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_state.json')
 EVENTS_FILE = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_events.csv')
 
-PAIRS = ['MINAUSDT', 'SFPUSDT', 'XYOUSDT', 'GOATUSDT']
+PAIRS = ['MINAUSDT', 'SFPUSDT', 'XYOUSDT', 'GOATUSDT', 'XPRUSDT', 'PIPPINUSDT', 'SUSDT']
 
 CLOSE_REASON_LABELS = {
     'COMPLETE_RT':       'Round-trip complete (both legs filled)',

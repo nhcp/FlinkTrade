@@ -952,7 +952,7 @@ def api_strategy_lab_regime():
 @bp.route('/api/strategy-lab/live-research')
 @login_required
 def api_strategy_lab_live_research():
-    """Read-only stats for MINA/SFP/XYO/GOAT — separate MEXC market-making research system."""
+    """Read-only stats for MINA/SFP/XYO/GOAT/XPR/PIPPIN/S — separate MEXC market-making research system."""
     from app.live_research import get_live_research_stats
     return jsonify(get_live_research_stats())
 
