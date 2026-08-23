@@ -952,7 +952,7 @@ def api_strategy_lab_regime():
 @bp.route('/api/strategy-lab/live-research')
 @login_required
 def api_strategy_lab_live_research():
-    """Read-only stats for MINA/SFP/XYO/GOAT/XPR/PIPPIN/S — separate MEXC market-making research system."""
+    """Read-only stats for MINA/SFP/XYO/GOAT/XPR/PIPPIN/S/NIL — separate MEXC market-making research system."""
     from app.live_research import get_live_research_stats
     return jsonify(get_live_research_stats())
 
@@ -995,6 +995,39 @@ def live_research_detail_page(pair):
 @login_required
 def api_strategy_lab_live_research_detail(pair):
     from app.live_research import get_live_research_detail
+    detail = get_live_research_detail(pair)
+    if not detail:
+        return jsonify({'error': 'Not found'}), 404
+    return jsonify(detail)
+
+@bp.route('/api/strategy-lab/live-research-weex')
+@login_required
+def api_strategy_lab_live_research_weex():
+    """Read-only stats for NODLUSDT/CAPINFRAUSDT — separate WEEX spot
+    market-making research system (different exchange, different fee
+    schedule than the MEXC live-research above; see app/live_research_weex.py)."""
+    from app.live_research_weex import get_live_research_stats
+    return jsonify(get_live_research_stats())
+
+@bp.route('/strategy-lab/live-research-weex/<path:pair>')
+@login_required
+def live_research_weex_detail_page(pair):
+    """Detail page for a WEEX live-research pair (NODLUSDT / CAPINFRAUSDT).
+    Separate route from live_research_detail_page (MEXC) since the two
+    systems' pair symbols aren't guaranteed disjoint long-term and the
+    fee/params come from a different source file."""
+    from app.live_research_weex import get_live_research_detail
+    import json as _json
+    detail = get_live_research_detail(pair)
+    if not detail:
+        return redirect('/strategy-lab')
+    return render_template('live_research_detail.html',
+                           pair=detail, equity_json=_json.dumps(detail['equity']))
+
+@bp.route('/api/strategy-lab/live-research-weex/<path:pair>/detail')
+@login_required
+def api_strategy_lab_live_research_weex_detail(pair):
+    from app.live_research_weex import get_live_research_detail
     detail = get_live_research_detail(pair)
     if not detail:
         return jsonify({'error': 'Not found'}), 404

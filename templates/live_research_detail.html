@@ -3,6 +3,9 @@
 
 {% set p = pair %}
 {% set pnl_class = 'text-green-400' if p.realized_pnl_pct >= 0 else 'text-red-400' %}
+{% set exchange = p.exchange | default('MEXC') %}
+{% set is_weex = exchange == 'WEEX' %}
+{% set accent = 'teal' if is_weex else 'purple' %}
 
 <div class="max-w-full space-y-6">
 
@@ -15,10 +18,10 @@
     <div class="flex-1 min-w-0">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-xl font-bold text-white">{{ p.pair }}</h1>
-        <span class="text-xs px-2 py-0.5 rounded-full font-semibold {{ 'bg-gray-800 text-gray-500' if p.suspended else 'bg-purple-900/40 text-purple-300' }}">
+        <span class="text-xs px-2 py-0.5 rounded-full font-semibold {{ 'bg-gray-800 text-gray-500' if p.suspended else 'bg-' + accent + '-900/40 text-' + accent + '-300' }}">
           {{ 'Suspended' if p.suspended else 'Live' }}
         </span>
-        <span class="text-xs px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-700/40">read-only</span>
+        <span class="text-xs px-2 py-0.5 rounded-full bg-{{ accent }}-900/40 text-{{ accent }}-300 border border-{{ accent }}-700/40">read-only</span>
         {% if p.instance_kind == 'cohort' %}
         <span class="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 border border-amber-700/40">Spread-Width Cohort</span>
         {% elif p.instance_kind == 'hold_spread_matrix' %}
@@ -26,7 +29,7 @@
         {% endif %}
       </div>
       <p class="text-gray-500 text-sm mt-1">
-        MEXC spot — market-making / spread-capture. Separate system from the 58 Kraken paper strategies.
+        {{ 'WEEX spot' if is_weex else 'MEXC spot' }} — market-making / spread-capture. Separate system from the 58 Kraken paper strategies.
         Started {{ p.start_date_utc[:10] if p.start_date_utc else '—' }} ({{ p.days_running }} days running).
       </p>
     </div>
@@ -42,15 +45,26 @@
     </div>
   </div>
 
-  <div class="bg-purple-950/20 border border-purple-900/40 rounded-xl px-4 py-3 text-xs text-gray-400">
-    <strong class="text-purple-300">Diagnostic slippage note:</strong> this system does not model or log any
+  <div class="bg-{{ accent }}-950/20 border border-{{ accent }}-900/40 rounded-xl px-4 py-3 text-xs text-gray-400">
+    <strong class="text-{{ accent }}-300">Diagnostic slippage note:</strong> this system does not model or log any
     slippage — forced-close exits fill at the exact bar close price. The "w/ diagnostic exit slippage" figures
     above and in the table below apply FlinkTrade DCA Bot's per-leg slippage assumption (0.05%) to forced-close
     exit legs only, as a labeled what-if for comparison — it is <strong>not</strong> part of this system's real
     P&amp;L and is likely a floor, not an accurate estimate, since that rate is calibrated for far more liquid
     pairs than these. Complete round-trips (both legs resting maker orders) genuinely have zero slippage — not
     adjusted. See KILL_LOG.md (2026-08-20) for the full investigation.
+    {% if is_weex %}
+    Fee note: WEEX's real rate (0.1% maker / 0.1% taker) means complete round-trips here pay fee on
+    <strong>both</strong> legs (0.2% total), unlike this page's MEXC pairs (0% maker) — already reflected in
+    every Gross %/Fee %/Net P&amp;L % figure below, not a hidden cost.
+    {% endif %}
   </div>
+
+  {% if p.risk_note %}
+  <div class="bg-yellow-950/20 border border-yellow-900/40 rounded-xl px-4 py-3 text-xs text-yellow-200">
+    <strong class="text-yellow-400">⚠ Risk note:</strong> {{ p.risk_note }}
+  </div>
+  {% endif %}
 
   <!-- Stats row -->
   <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

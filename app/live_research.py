@@ -18,7 +18,21 @@ RESEARCH_DATA_DIR = '/home/deploy/research/crypto_mm_mexc/data'
 STATE_FILE  = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_state.json')
 EVENTS_FILE = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_events.csv')
 
-PAIRS = ['MINAUSDT', 'SFPUSDT', 'XYOUSDT', 'GOATUSDT', 'XPRUSDT', 'PIPPINUSDT', 'SUSDT']
+PAIRS = ['MINAUSDT', 'SFPUSDT', 'XYOUSDT', 'GOATUSDT', 'XPRUSDT', 'PIPPINUSDT', 'SUSDT', 'NILUSDT']
+
+# Per-pair risk flags for the base live-research pairs (distinct from
+# COHORT_NOTES below, which flags spread-width cohort instances only).
+# NILUSDT reversed an external KILL verdict on this repo's own
+# reconciliation (see crypto_mm_mexc/GATE.md "Results — NILUSDT (verdict
+# reversal)", 2026-08-23) and carries the three loudest watch items of any
+# pair registered there to date — surfaced here rather than silently passed.
+RISK_NOTES = {
+    'NILUSDT': ('Thinnest-ever G4 margin (-0.1394%, clears threshold by only '
+                '0.0106pp) + worst forced-close severity in the pool '
+                '(-4.2899% mean net/forced-close, ~4x the next-worst pair) — '
+                'masked in G3 only because forced-close rate is low (2.5%, '
+                '14 of 567 fills). Watch rate drift first.'),
+}
 
 CLOSE_REASON_LABELS = {
     'COMPLETE_RT':       'Round-trip complete (both legs filled)',
@@ -229,6 +243,7 @@ def get_live_research_stats() -> list[dict]:
             'win_rate':        _win_rate(trades),
             'realized_pnl_pct': round(totals.get('realized_pnl_pct_sum', 0.0), 3),
             'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+            'risk_note':       RISK_NOTES.get(pair),
         })
     return result
 
@@ -390,7 +405,9 @@ def get_live_research_detail(key: str) -> dict | None:
 
     return {
         'pair':             pair,
+        'exchange':         'MEXC',
         'instance_kind':    _instance_kind(pair),
+        'risk_note':        RISK_NOTES.get(pair),
         'suspended':        bool(ps.get('suspended')),
         'start_date_utc':   ps.get('start_date_utc'),
         'days_running':     round(_elapsed_days(ps.get('start_date_utc')), 1),
