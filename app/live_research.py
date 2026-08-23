@@ -11,6 +11,7 @@ touch any of its trading logic, and it never calls the MEXC API.
 import csv
 import json
 import os
+import re
 from datetime import datetime, timezone
 
 RESEARCH_DATA_DIR = '/home/deploy/research/crypto_mm_mexc/data'
@@ -59,6 +60,58 @@ COHORT_NOTES = {
 def _cohort_instance_id(symbol: str, width: float) -> str:
     suffix = f'{width:.1f}-FRESH' if width == COHORT_FRESH_CONTROL_WIDTH else f'{width:.1f}'
     return f'{symbol}-{suffix}'
+
+
+# ── Hold-window x spread-width forward-test matrix ──────────────────────────
+# 70 instances (7 pairs x 5 hold windows x 2 widths) added 2026-08-23 to
+# forward-test S8's max-hold-window sensitivity crossed with the two most
+# relevant spread widths — see the source system's own
+# docs/HOLD_SPREAD_MATRIX_2026-08-23.md for the full design and rationale.
+# Keyed "SYMBOL-WIDTH-Nh" (e.g. "MINAUSDT-0.9-1h", lowercase h) in the same
+# state["pairs"] dict as PAIRS and the spread-width cohort above, never
+# overlapping with either of those key formats. All 70 share the same start
+# date (2026-08-23), unlike the spread-width cohort's single fresh control.
+HOLD_SPREAD_BASE_PAIRS = ['MINAUSDT', 'SFPUSDT', 'XYOUSDT', 'GOATUSDT', 'XPRUSDT', 'PIPPINUSDT', 'SUSDT']
+HOLD_SPREAD_WIDTHS = [1.0, 0.9]
+HOLD_SPREAD_HOLD_HOURS = [1, 2, 3, 4, 6]
+HOLD_SPREAD_RECHECK_WINDOW = ('2026-09-12', '2026-09-22')
+
+
+def _hold_spread_instance_id(symbol: str, width: float, hold_h: int) -> str:
+    return f'{symbol}-{width:.1f}-{hold_h}h'
+
+
+_MATRIX_KEY_RE = re.compile(r'^([A-Z0-9]+USDT)-(\d\.\d)-(\d+)h$')
+_COHORT_KEY_RE = re.compile(r'^([A-Z0-9]+USDT)-(\d\.\d)(?:-FRESH)?$')
+
+
+def _instance_params(key: str, global_params: dict) -> dict:
+    """Per-instance param overrides derived from the key's own shape.
+
+    The source system only stores one global params dict (spread/hold for
+    the 7 live pairs); cohort and matrix instances vary spread width and/or
+    hold window per instance without persisting that override in the state
+    file, so it's recovered here from the instance id itself.
+    """
+    params = dict(global_params)
+    m = _MATRIX_KEY_RE.match(key)
+    if m:
+        params['spread_pct'] = float(m.group(2))
+        params['max_hold_bars'] = int(m.group(3))
+        return params
+    m = _COHORT_KEY_RE.match(key)
+    if m:
+        params['spread_pct'] = float(m.group(2))
+        return params
+    return params
+
+
+def _instance_kind(key: str) -> str:
+    if _MATRIX_KEY_RE.match(key):
+        return 'hold_spread_matrix'
+    if _COHORT_KEY_RE.match(key) and key not in PAIRS:
+        return 'cohort'
+    return 'live'
 
 
 def _load_state() -> dict | None:
@@ -218,6 +271,45 @@ def get_cohort_stats() -> list[dict]:
     return result
 
 
+def get_hold_spread_matrix_stats() -> list[dict]:
+    """Flat list of the 70 hold-window x spread-width matrix instances —
+    same shape as get_cohort_stats(), plus hold_hours so the frontend can
+    group by hold window then width. Independent of PAIRS and the
+    spread-width cohort above; reads the same state file but a disjoint set
+    of keys (SYMBOL-WIDTH-Nh, lowercase h)."""
+    state = _load_state()
+    if state is None:
+        return []
+    events = _load_events()
+    taker_fee_pct = state.get('params', {}).get('taker_fee_pct', 0.05)
+
+    result = []
+    for symbol in HOLD_SPREAD_BASE_PAIRS:
+        for hold_h in HOLD_SPREAD_HOLD_HOURS:
+            for width in HOLD_SPREAD_WIDTHS:
+                iid = _hold_spread_instance_id(symbol, width, hold_h)
+                ps = state.get('pairs', {}).get(iid)
+                if ps is None:
+                    continue
+                totals = ps.get('totals', {})
+                trades = [t for e in _closed_events_for_pair(iid, events) if (t := _parse_trade(e, taker_fee_pct))]
+                result.append({
+                    'instance_id':       iid,
+                    'symbol':            symbol,
+                    'width':             width,
+                    'hold_hours':        hold_h,
+                    'suspended':         bool(ps.get('suspended')),
+                    'days_running':      round(_elapsed_days(ps.get('start_date_utc')), 1),
+                    'fills':             totals.get('fills', 0),
+                    'complete_rts':      totals.get('complete_rts', 0),
+                    'forced_closes':     totals.get('forced_closes', 0),
+                    'win_rate':          _win_rate(trades),
+                    'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
+                    'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+                })
+    return result
+
+
 def _open_position(ps: dict) -> dict | None:
     side, pos = ('bid', ps.get('pending_bid')) if ps.get('pending_bid') else \
                 ('ask', ps.get('pending_ask')) if ps.get('pending_ask') else (None, None)
@@ -253,19 +345,30 @@ def _open_position(ps: dict) -> dict | None:
     }
 
 
-def get_live_research_detail(pair: str) -> dict | None:
-    pair = pair.upper()
-    if pair not in PAIRS:
-        return None
+def get_live_research_detail(key: str) -> dict | None:
+    """Detail lookup for any instance key: a bare live pair ("MINAUSDT"), a
+    spread-width cohort instance ("MINAUSDT-0.9" / "MINAUSDT-1.0-FRESH"), or
+    a hold/spread matrix instance ("MINAUSDT-0.9-1h"). Case-insensitive on
+    the symbol portion (matrix keys' "-Nh" suffix is lowercase by
+    convention, so an exact match is tried first, then an upper-cased
+    fallback for bare-symbol keys typed in mixed case)."""
+    key = key.strip()
 
     state = _load_state()
     if state is None:
         return None
-    ps = state.get('pairs', {}).get(pair)
+    pairs_state = state.get('pairs', {})
+
+    ps = pairs_state.get(key)
+    if ps is None:
+        ps = pairs_state.get(key.upper())
+        if ps is not None:
+            key = key.upper()
     if ps is None:
         return None
+    pair = key
 
-    params = state.get('params', {})
+    params = _instance_params(pair, state.get('params', {}))
     taker_fee_pct = params.get('taker_fee_pct', 0.05)
 
     events = _load_events()
@@ -287,6 +390,7 @@ def get_live_research_detail(pair: str) -> dict | None:
 
     return {
         'pair':             pair,
+        'instance_kind':    _instance_kind(pair),
         'suspended':        bool(ps.get('suspended')),
         'start_date_utc':   ps.get('start_date_utc'),
         'days_running':     round(_elapsed_days(ps.get('start_date_utc')), 1),

@@ -19,6 +19,11 @@
           {{ 'Suspended' if p.suspended else 'Live' }}
         </span>
         <span class="text-xs px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-700/40">read-only</span>
+        {% if p.instance_kind == 'cohort' %}
+        <span class="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 border border-amber-700/40">Spread-Width Cohort</span>
+        {% elif p.instance_kind == 'hold_spread_matrix' %}
+        <span class="text-xs px-2 py-0.5 rounded-full bg-sky-900/40 text-sky-300 border border-sky-700/40">Hold/Spread Matrix</span>
+        {% endif %}
       </div>
       <p class="text-gray-500 text-sm mt-1">
         MEXC spot — market-making / spread-capture. Separate system from the 58 Kraken paper strategies.

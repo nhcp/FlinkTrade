@@ -965,9 +965,24 @@ def api_strategy_lab_live_research_cohort():
     from app.live_research import get_cohort_stats
     return jsonify(get_cohort_stats())
 
-@bp.route('/strategy-lab/live-research/<pair>')
+@bp.route('/api/strategy-lab/live-research-hold-spread-matrix')
+@login_required
+def api_strategy_lab_live_research_hold_spread_matrix():
+    """Read-only stats for the 70-instance hold-window x spread-width
+    forward-test matrix (7 pairs x 5 hold windows x 2 widths, started
+    2026-08-23) — same source system as live-research above, disjoint set
+    of state keys from both the live pairs and the spread-width cohort."""
+    from app.live_research import get_hold_spread_matrix_stats
+    return jsonify(get_hold_spread_matrix_stats())
+
+@bp.route('/strategy-lab/live-research/<path:pair>')
 @login_required
 def live_research_detail_page(pair):
+    """Detail page for any live-research instance key — a bare pair
+    ("MINAUSDT"), a spread-width cohort instance ("MINAUSDT-0.9"), or a
+    hold/spread matrix instance ("MINAUSDT-0.9-1h"). <path:pair> (rather
+    than the default string converter) so no instance key format is at risk
+    of being misrouted."""
     from app.live_research import get_live_research_detail
     import json as _json
     detail = get_live_research_detail(pair)
@@ -976,7 +991,7 @@ def live_research_detail_page(pair):
     return render_template('live_research_detail.html',
                            pair=detail, equity_json=_json.dumps(detail['equity']))
 
-@bp.route('/api/strategy-lab/live-research/<pair>/detail')
+@bp.route('/api/strategy-lab/live-research/<path:pair>/detail')
 @login_required
 def api_strategy_lab_live_research_detail(pair):
     from app.live_research import get_live_research_detail
