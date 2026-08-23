@@ -975,6 +975,26 @@ def api_strategy_lab_live_research_hold_spread_matrix():
     from app.live_research import get_hold_spread_matrix_stats
     return jsonify(get_hold_spread_matrix_stats())
 
+@bp.route('/api/strategy-lab/live-research-nil-cohort')
+@login_required
+def api_strategy_lab_live_research_nil_cohort():
+    """Read-only stats for NILUSDT's own 6-instance spread-width cohort
+    (started 2026-08-23) — same source system as live-research above,
+    disjoint set of state keys from the original 42-instance cohort (NIL
+    is not one of that cohort's 7 pairs)."""
+    from app.live_research import get_nil_cohort_stats
+    return jsonify(get_nil_cohort_stats())
+
+@bp.route('/api/strategy-lab/live-research-nil-hold-spread-matrix')
+@login_required
+def api_strategy_lab_live_research_nil_hold_spread_matrix():
+    """Read-only stats for NILUSDT's own 10-instance hold-window x
+    spread-width matrix (started 2026-08-23) — disjoint set of state keys
+    from the original 70-instance matrix (NIL is not one of that matrix's
+    7 pairs)."""
+    from app.live_research import get_nil_hold_spread_matrix_stats
+    return jsonify(get_nil_hold_spread_matrix_stats())
+
 @bp.route('/strategy-lab/live-research/<path:pair>')
 @login_required
 def live_research_detail_page(pair):
@@ -1008,6 +1028,26 @@ def api_strategy_lab_live_research_weex():
     schedule than the MEXC live-research above; see app/live_research_weex.py)."""
     from app.live_research_weex import get_live_research_stats
     return jsonify(get_live_research_stats())
+
+@bp.route('/api/strategy-lab/live-research-weex-cohort')
+@login_required
+def api_strategy_lab_live_research_weex_cohort():
+    """Read-only stats for the 12-instance NODLUSDT/CAPINFRAUSDT
+    spread-width forward-test cohort (started 2026-08-23) — same WEEX
+    source system as live-research-weex above, disjoint set of state
+    keys."""
+    from app.live_research_weex import get_cohort_stats
+    return jsonify(get_cohort_stats())
+
+@bp.route('/api/strategy-lab/live-research-weex-hold-spread-matrix')
+@login_required
+def api_strategy_lab_live_research_weex_hold_spread_matrix():
+    """Read-only stats for the 20-instance NODLUSDT/CAPINFRAUSDT
+    hold-window x spread-width forward-test matrix (started 2026-08-23) —
+    same WEEX source system, disjoint set of state keys from both the live
+    pairs and the spread-width cohort."""
+    from app.live_research_weex import get_hold_spread_matrix_stats
+    return jsonify(get_hold_spread_matrix_stats())
 
 @bp.route('/strategy-lab/live-research-weex/<path:pair>')
 @login_required

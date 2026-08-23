@@ -24,6 +24,7 @@ rates instead of copying that shortcut.
 import csv
 import json
 import os
+import re
 from datetime import datetime, timezone
 
 RESEARCH_DATA_DIR = '/home/deploy/research/crypto_mm_weex/data'
@@ -31,6 +32,69 @@ STATE_FILE  = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_state.json')
 EVENTS_FILE = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_events.csv')
 
 PAIRS = ['NODLUSDT', 'CAPINFRAUSDT']
+
+# ── Spread-width forward-test cohort ────────────────────────────────────────
+# 12 instances (2 pairs x 6 widths) added 2026-08-23 — ported from
+# app/live_research.py's MEXC cohort, same widths/convention, scoped to
+# NODLUSDT/CAPINFRAUSDT. Keyed "SYMBOL-WIDTH" (e.g. "NODLUSDT-0.5") in the
+# same state["pairs"] dict as PAIRS above, never overlapping with those
+# bare-symbol keys. See the source system's own
+# docs/SPREAD_WIDTH_COHORT_2026-08-23.md for the full design and rationale.
+COHORT_BASE_PAIRS = ['NODLUSDT', 'CAPINFRAUSDT']
+COHORT_FRESH_CONTROL_WIDTH = 1.0   # same width as the live pairs, but a brand-new clock
+COHORT_WIDTHS = [0.5, 0.6, 0.7, 0.8, 0.9, COHORT_FRESH_CONTROL_WIDTH]
+COHORT_RECHECK_WINDOW = ('2026-09-15', '2026-09-22')
+
+
+def _cohort_instance_id(symbol: str, width: float) -> str:
+    suffix = f'{width:.1f}-FRESH' if width == COHORT_FRESH_CONTROL_WIDTH else f'{width:.1f}'
+    return f'{symbol}-{suffix}'
+
+
+# ── Hold-window x spread-width forward-test matrix ──────────────────────────
+# 20 instances (2 pairs x 5 hold windows x 2 widths) added 2026-08-23 — same
+# convention as the spread-width cohort above. Keyed "SYMBOL-WIDTH-Nh"
+# (e.g. "NODLUSDT-0.9-1h", lowercase h), never overlapping with the bare
+# pairs or the spread-width cohort's keys. See the source system's own
+# docs/HOLD_SPREAD_MATRIX_2026-08-23.md for the full design and rationale.
+HOLD_SPREAD_BASE_PAIRS = ['NODLUSDT', 'CAPINFRAUSDT']
+HOLD_SPREAD_WIDTHS = [1.0, 0.9]
+HOLD_SPREAD_HOLD_HOURS = [1, 2, 3, 4, 6]
+HOLD_SPREAD_RECHECK_WINDOW = ('2026-09-15', '2026-09-22')
+
+
+def _hold_spread_instance_id(symbol: str, width: float, hold_h: int) -> str:
+    return f'{symbol}-{width:.1f}-{hold_h}h'
+
+
+_MATRIX_KEY_RE = re.compile(r'^([A-Z0-9]+USDT)-(\d\.\d)-(\d+)h$')
+_COHORT_KEY_RE = re.compile(r'^([A-Z0-9]+USDT)-(\d\.\d)(?:-FRESH)?$')
+
+
+def _instance_params(key: str, global_params: dict) -> dict:
+    """Per-instance param overrides derived from the key's own shape — same
+    approach as app/live_research.py's _instance_params. Fee rates don't
+    vary per instance here (unlike MEXC, WEEX's fee is a flat schedule, not
+    spread-dependent), so only spread_pct/max_hold_bars are overridden."""
+    params = dict(global_params)
+    m = _MATRIX_KEY_RE.match(key)
+    if m:
+        params['spread_pct'] = float(m.group(2))
+        params['max_hold_bars'] = int(m.group(3))
+        return params
+    m = _COHORT_KEY_RE.match(key)
+    if m:
+        params['spread_pct'] = float(m.group(2))
+        return params
+    return params
+
+
+def _instance_kind(key: str) -> str:
+    if _MATRIX_KEY_RE.match(key):
+        return 'hold_spread_matrix'
+    if _COHORT_KEY_RE.match(key) and key not in PAIRS:
+        return 'cohort'
+    return 'live'
 
 CLOSE_REASON_LABELS = {
     'COMPLETE_RT':       'Round-trip complete (both legs filled)',
@@ -173,6 +237,97 @@ def get_live_research_stats() -> list[dict]:
     return result
 
 
+def get_cohort_stats(base_pairs: list[str] | None = None) -> list[dict]:
+    """Flat list of the 12 spread-width cohort instances (NODLUSDT/
+    CAPINFRAUSDT x 6 widths) — same shape as get_live_research_stats(),
+    plus symbol/width fields so the frontend can group by width.
+    Independent of PAIRS above; reads the same state file but a disjoint
+    set of keys. Fee is computed with the same real WEEX maker+taker
+    formula as get_live_research_stats() — fee_pct doesn't vary by width,
+    only spread_pct does."""
+    if base_pairs is None:
+        base_pairs = COHORT_BASE_PAIRS
+    state = _load_state()
+    if state is None:
+        return []
+    events = _load_events()
+    params = state.get('params', {})
+    maker_fee_pct = params.get('maker_fee_pct', 0.1)
+    taker_fee_pct = params.get('taker_fee_pct', 0.1)
+
+    result = []
+    for symbol in base_pairs:
+        for width in COHORT_WIDTHS:
+            iid = _cohort_instance_id(symbol, width)
+            ps = state.get('pairs', {}).get(iid)
+            if ps is None:
+                continue
+            totals = ps.get('totals', {})
+            trades = [t for e in _closed_events_for_pair(iid, events)
+                      if (t := _parse_trade(e, maker_fee_pct, taker_fee_pct))]
+            result.append({
+                'instance_id':       iid,
+                'symbol':            symbol,
+                'width':             width,
+                'is_fresh_control':  width == COHORT_FRESH_CONTROL_WIDTH,
+                'suspended':         bool(ps.get('suspended')),
+                'days_running':      round(_elapsed_days(ps.get('start_date_utc')), 1),
+                'fills':             totals.get('fills', 0),
+                'complete_rts':      totals.get('complete_rts', 0),
+                'forced_closes':     totals.get('forced_closes', 0),
+                'win_rate':          _win_rate(trades),
+                'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
+                'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+                'risk_note':         None,
+            })
+    return result
+
+
+def get_hold_spread_matrix_stats(base_pairs: list[str] | None = None) -> list[dict]:
+    """Flat list of the 20 hold-window x spread-width matrix instances
+    (NODLUSDT/CAPINFRAUSDT x 5 hold windows x 2 widths) — same shape as
+    get_cohort_stats(), plus hold_hours so the frontend can group by hold
+    window then width. Independent of PAIRS and the spread-width cohort
+    above; reads the same state file but a disjoint set of keys
+    (SYMBOL-WIDTH-Nh, lowercase h)."""
+    if base_pairs is None:
+        base_pairs = HOLD_SPREAD_BASE_PAIRS
+    state = _load_state()
+    if state is None:
+        return []
+    events = _load_events()
+    params = state.get('params', {})
+    maker_fee_pct = params.get('maker_fee_pct', 0.1)
+    taker_fee_pct = params.get('taker_fee_pct', 0.1)
+
+    result = []
+    for symbol in base_pairs:
+        for hold_h in HOLD_SPREAD_HOLD_HOURS:
+            for width in HOLD_SPREAD_WIDTHS:
+                iid = _hold_spread_instance_id(symbol, width, hold_h)
+                ps = state.get('pairs', {}).get(iid)
+                if ps is None:
+                    continue
+                totals = ps.get('totals', {})
+                trades = [t for e in _closed_events_for_pair(iid, events)
+                          if (t := _parse_trade(e, maker_fee_pct, taker_fee_pct))]
+                result.append({
+                    'instance_id':       iid,
+                    'symbol':            symbol,
+                    'width':             width,
+                    'hold_hours':        hold_h,
+                    'suspended':         bool(ps.get('suspended')),
+                    'days_running':      round(_elapsed_days(ps.get('start_date_utc')), 1),
+                    'fills':             totals.get('fills', 0),
+                    'complete_rts':      totals.get('complete_rts', 0),
+                    'forced_closes':     totals.get('forced_closes', 0),
+                    'win_rate':          _win_rate(trades),
+                    'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
+                    'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+                })
+    return result
+
+
 def _open_position(ps: dict) -> dict | None:
     side, pos = ('bid', ps.get('pending_bid')) if ps.get('pending_bid') else \
                 ('ask', ps.get('pending_ask')) if ps.get('pending_ask') else (None, None)
@@ -209,10 +364,13 @@ def _open_position(ps: dict) -> dict | None:
 
 
 def get_live_research_detail(key: str) -> dict | None:
-    """Detail lookup for a WEEX live-research pair ("NODLUSDT" /
-    "CAPINFRAUSDT"). No cohort/matrix instances exist in this repo — just
-    the two bare pairs, unlike app/live_research.py's MEXC module."""
-    key = key.strip().upper()
+    """Detail lookup for any WEEX live-research instance key: a bare pair
+    ("NODLUSDT" / "CAPINFRAUSDT"), a spread-width cohort instance
+    ("NODLUSDT-0.9" / "NODLUSDT-1.0-FRESH"), or a hold/spread matrix
+    instance ("NODLUSDT-0.9-1h"). Case-insensitive on the symbol portion,
+    same convention as app/live_research.py's MEXC module."""
+    key = key.strip()
+    key_upper = key.upper()
 
     state = _load_state()
     if state is None:
@@ -221,10 +379,14 @@ def get_live_research_detail(key: str) -> dict | None:
 
     ps = pairs_state.get(key)
     if ps is None:
+        ps = pairs_state.get(key_upper)
+        if ps is not None:
+            key = key_upper
+    if ps is None:
         return None
     pair = key
 
-    params = state.get('params', {})
+    params = _instance_params(pair, state.get('params', {}))
     maker_fee_pct = params.get('maker_fee_pct', 0.1)
     taker_fee_pct = params.get('taker_fee_pct', 0.1)
 
@@ -248,7 +410,7 @@ def get_live_research_detail(key: str) -> dict | None:
     return {
         'pair':             pair,
         'exchange':         'WEEX',
-        'instance_kind':    'live',
+        'instance_kind':    _instance_kind(pair),
         'risk_note':        None,
         'suspended':        bool(ps.get('suspended')),
         'start_date_utc':   ps.get('start_date_utc'),

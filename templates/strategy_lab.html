@@ -218,6 +218,102 @@
     </div>
   </div>
 
+  <!-- NILUSDT Spread-Width Forward Test (MEXC) — 6-instance cohort, NIL-only -->
+  <style>
+    #nil-cohort-groups details > summary { list-style: none; }
+    #nil-cohort-groups details > summary::-webkit-details-marker { display: none; }
+    #nil-cohort-groups details .nil-cohort-chevron { transition: transform 0.15s ease; display: inline-block; }
+    #nil-cohort-groups details[open] .nil-cohort-chevron { transform: rotate(90deg); }
+  </style>
+  <div id="nil-cohort-section" class="hidden mt-8">
+    <div class="flex items-center gap-2 mb-1">
+      <h2 class="text-base font-bold text-rose-300">NILUSDT Spread-Width Forward Test (MEXC)</h2>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-rose-900/40 text-rose-300 border border-rose-700/40">read-only</span>
+    </div>
+    <p class="text-gray-500 text-xs mb-3 max-w-3xl">
+      A forward-validation cohort testing spread-width parameters on NILUSDT only — <strong class="text-gray-400">not</strong>
+      an extension of the 7-pair Spread-Width Forward Test above. NIL joined live paper trade the day after that
+      cohort launched, so it was never part of that experiment; this is its own separate group with its own clock,
+      to avoid contaminating the original 7-pair comparison. 1 pair × 6 widths (0.5%–0.9% + a fresh 1.0% control),
+      all started 2026-08-23. Planned re-check: <span class="text-gray-300 font-medium">2026-09-15 – 2026-09-22</span>.
+    </p>
+    <div id="nil-cohort-groups" class="space-y-2">
+      <div class="text-center py-6 text-gray-600 text-sm">Loading…</div>
+    </div>
+  </div>
+
+  <!-- NILUSDT Hold-Window Forward Test (MEXC) — 10-instance matrix, NIL-only -->
+  <style>
+    #nil-hold-spread-groups details > summary { list-style: none; }
+    #nil-hold-spread-groups details > summary::-webkit-details-marker { display: none; }
+    #nil-hold-spread-groups details .nil-hs-chevron { transition: transform 0.15s ease; display: inline-block; }
+    #nil-hold-spread-groups details[open] .nil-hs-chevron { transform: rotate(90deg); }
+  </style>
+  <div id="nil-hold-spread-section" class="hidden mt-8">
+    <div class="flex items-center gap-2 mb-1">
+      <h2 class="text-base font-bold text-fuchsia-300">NILUSDT Hold-Window Forward Test (MEXC)</h2>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-fuchsia-900/40 text-fuchsia-300 border border-fuchsia-700/40">read-only</span>
+    </div>
+    <p class="text-gray-500 text-xs mb-3 max-w-3xl">
+      A forward-validation matrix testing max-hold-window sensitivity crossed with spread width on NILUSDT only —
+      <strong class="text-gray-400">not</strong> an extension of the 7-pair Hold-Window x Spread-Width matrix above,
+      and independent of NIL's own spread-width cohort above it. NIL wasn't part of the original matrix's pair list
+      for the same reason it wasn't in the original cohort. 1 pair × 5 hold windows (1h/2h/3h/4h/6h) × 2 widths
+      (1.0% baseline / 0.9%), all started 2026-08-23. Planned re-check:
+      <span class="text-gray-300 font-medium">2026-09-12 – 2026-09-22</span>.
+    </p>
+    <div id="nil-hold-spread-groups" class="space-y-2">
+      <div class="text-center py-6 text-gray-600 text-sm">Loading…</div>
+    </div>
+  </div>
+
+  <!-- NODLUSDT/CAPINFRAUSDT Spread-Width Forward Test (WEEX) — 12-instance cohort -->
+  <style>
+    #weex-cohort-groups details > summary { list-style: none; }
+    #weex-cohort-groups details > summary::-webkit-details-marker { display: none; }
+    #weex-cohort-groups details .weex-cohort-chevron { transition: transform 0.15s ease; display: inline-block; }
+    #weex-cohort-groups details[open] .weex-cohort-chevron { transform: rotate(90deg); }
+  </style>
+  <div id="weex-cohort-section" class="hidden mt-8">
+    <div class="flex items-center gap-2 mb-1">
+      <h2 class="text-base font-bold text-lime-300">NODLUSDT/CAPINFRAUSDT Spread-Width Forward Test (WEEX)</h2>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-lime-900/40 text-lime-300 border border-lime-700/40">read-only</span>
+    </div>
+    <p class="text-gray-500 text-xs mb-3 max-w-3xl">
+      A forward-validation cohort testing spread-width parameters on NODL and CAPINFRA — separate research system
+      from the MEXC cohorts above (own independent codebase, real WEEX 0.1% maker / 0.1% taker fee on
+      <strong class="text-gray-400">both</strong> legs of every complete round-trip, unlike MEXC's 0% maker). 2 pairs
+      × 6 widths (0.5%–0.9% + a fresh 1.0% control), all started 2026-08-23. Planned re-check:
+      <span class="text-gray-300 font-medium">2026-09-15 – 2026-09-22</span>.
+    </p>
+    <div id="weex-cohort-groups" class="space-y-2">
+      <div class="text-center py-6 text-gray-600 text-sm">Loading…</div>
+    </div>
+  </div>
+
+  <!-- NODLUSDT/CAPINFRAUSDT Hold-Window Forward Test (WEEX) — 20-instance matrix -->
+  <style>
+    #weex-hold-spread-groups details > summary { list-style: none; }
+    #weex-hold-spread-groups details > summary::-webkit-details-marker { display: none; }
+    #weex-hold-spread-groups details .weex-hs-chevron { transition: transform 0.15s ease; display: inline-block; }
+    #weex-hold-spread-groups details[open] .weex-hs-chevron { transform: rotate(90deg); }
+  </style>
+  <div id="weex-hold-spread-section" class="hidden mt-8">
+    <div class="flex items-center gap-2 mb-1">
+      <h2 class="text-base font-bold text-cyan-300">NODLUSDT/CAPINFRAUSDT Hold-Window Forward Test (WEEX)</h2>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-cyan-900/40 text-cyan-300 border border-cyan-700/40">read-only</span>
+    </div>
+    <p class="text-gray-500 text-xs mb-3 max-w-3xl">
+      A forward-validation matrix testing max-hold-window sensitivity crossed with spread width on NODL and
+      CAPINFRA — same WEEX research system as the cohort above it, independent of it. 2 pairs × 5 hold windows
+      (1h/2h/3h/4h/6h) × 2 widths (1.0% baseline / 0.9%), all started 2026-08-23. Planned re-check:
+      <span class="text-gray-300 font-medium">2026-09-15 – 2026-09-22</span>.
+    </p>
+    <div id="weex-hold-spread-groups" class="space-y-2">
+      <div class="text-center py-6 text-gray-600 text-sm">Loading…</div>
+    </div>
+  </div>
+
 </div>
 
 {% endblock %}
@@ -767,6 +863,210 @@ async function refreshHoldSpreadMatrix() {
   } catch {}
 }
 
+// ── Pair-specific cohorts (NIL / NODL+CAPINFRA) — same grouping pattern as
+// the 7-pair cohorts above, parameterized so each pair-specific section
+// doesn't duplicate the whole render function. ──────────────────────────────
+function renderCohortGroups(instances, cfg) {
+  const section   = document.getElementById(cfg.sectionId);
+  const container = document.getElementById(cfg.containerId);
+  if (!section || !container) return;
+  if (!instances.length) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+
+  container.innerHTML = COHORT_WIDTH_ORDER.map(width => {
+    const rows = instances.filter(i => Math.abs(i.width - width) < 1e-9);
+    if (!rows.length) return '';
+    const isControl = rows[0].is_fresh_control;
+    const label = isControl ? '1.0%' : width.toFixed(1) + '%';
+    const subtitle = isControl
+      ? 'Fresh control — same width as the live pair(s), new clock started 2026-08-23'
+      : 'Narrower than the live 1.0% baseline';
+    const aggFills  = rows.reduce((s, r) => s + r.fills, 0);
+    const aggRt     = rows.reduce((s, r) => s + r.complete_rts, 0);
+    const aggForced = rows.reduce((s, r) => s + r.forced_closes, 0);
+    const aggPnl    = rows.reduce((s, r) => s + r.realized_pnl_pct, 0);
+    const aggPnlStr = (aggPnl >= 0 ? '+' : '') + aggPnl.toFixed(3) + '%';
+
+    const rowsHtml = rows.map(r => {
+      const winStr = r.win_rate === null || r.win_rate === undefined ? '—' : r.win_rate.toFixed(1) + '%';
+      const pnlStr = (r.realized_pnl_pct >= 0 ? '+' : '') + r.realized_pnl_pct.toFixed(3) + '%';
+      const flag = r.risk_note
+        ? `<div class="mt-1 text-[11px] leading-snug px-1.5 py-0.5 rounded bg-yellow-900/50 text-yellow-400 border border-yellow-700/40 inline-block max-w-xs">⚠ ${r.risk_note}</div>`
+        : '';
+      return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${r.risk_note ? 'bg-yellow-950/10' : ''}">
+        <td class="px-4 py-2.5">
+          <a href="${cfg.hrefPrefix}${r.instance_id}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
+          ${flag}
+        </td>
+        <td class="px-4 py-2.5 text-center">
+          <span class="text-xs px-2 py-0.5 rounded-full ${r.suspended ? 'bg-gray-800 text-gray-500' : 'bg-' + cfg.accent + '-900/30 text-' + cfg.accent + '-300'}">
+            ${r.suspended ? 'Suspended' : 'Live'}
+          </span>
+        </td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.days_running}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.fills}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.complete_rts}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.forced_closes}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${winStr}</td>
+        <td class="px-4 py-2.5 text-right font-semibold ${pnlClass(r.realized_pnl_pct)}">${pnlStr}</td>
+      </tr>`;
+    }).join('');
+
+    return `<details class="bg-gray-900 rounded-xl border border-${cfg.accent}-900/30 overflow-hidden">
+      <summary class="cursor-pointer px-4 py-3 flex items-center gap-3 flex-wrap select-none">
+        <span class="font-mono font-semibold text-sm text-white bg-gray-800 border border-gray-700 rounded px-2 py-0.5 min-w-[5rem] text-center">${label}</span>
+        <span class="text-gray-500 text-xs flex-1 min-w-[220px]">${subtitle}</span>
+        <span class="text-gray-400 text-[11px] font-mono whitespace-nowrap">
+          ${rows.length} pair${rows.length === 1 ? '' : 's'} · ${aggFills} fills · ${aggRt} RT · ${aggForced} forced ·
+          <span class="${pnlClass(aggPnl)}">${aggPnlStr}</span> combined
+        </span>
+        <span class="${cfg.chevronClass} text-gray-600 text-xs">▸</span>
+      </summary>
+      <div class="border-t border-gray-800 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-800 text-gray-500 text-xs uppercase tracking-wide">
+              <th class="text-left px-4 py-2">Instance</th>
+              <th class="text-center px-4 py-2">Status</th>
+              <th class="text-right px-4 py-2">Days</th>
+              <th class="text-right px-4 py-2">Fills</th>
+              <th class="text-right px-4 py-2">RT</th>
+              <th class="text-right px-4 py-2">Forced</th>
+              <th class="text-right px-4 py-2">Win %</th>
+              <th class="text-right px-4 py-2">Realized PnL %</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </details>`;
+  }).join('');
+}
+
+function renderHoldSpreadGroups(instances, cfg) {
+  const section   = document.getElementById(cfg.sectionId);
+  const container = document.getElementById(cfg.containerId);
+  if (!section || !container) return;
+  if (!instances.length) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+
+  container.innerHTML = HOLD_SPREAD_HOLD_ORDER.map(holdH => {
+    const rows = instances.filter(i => i.hold_hours === holdH);
+    if (!rows.length) return '';
+    const label = holdH + 'h hold';
+    const subtitle = holdH === 3
+      ? 'Current live baseline hold window'
+      : (holdH < 3 ? 'Shorter than the live baseline (3h)' : 'Longer than the live baseline (3h)');
+    const aggFills  = rows.reduce((s, r) => s + r.fills, 0);
+    const aggRt     = rows.reduce((s, r) => s + r.complete_rts, 0);
+    const aggForced = rows.reduce((s, r) => s + r.forced_closes, 0);
+    const aggPnl    = rows.reduce((s, r) => s + r.realized_pnl_pct, 0);
+    const aggPnlStr = (aggPnl >= 0 ? '+' : '') + aggPnl.toFixed(3) + '%';
+
+    const sortedRows = [...rows].sort((a, b) => {
+      const w = HOLD_SPREAD_WIDTH_ORDER.indexOf(b.width) - HOLD_SPREAD_WIDTH_ORDER.indexOf(a.width);
+      return w !== 0 ? w : a.symbol.localeCompare(b.symbol);
+    });
+
+    const rowsHtml = sortedRows.map(r => {
+      const winStr = r.win_rate === null || r.win_rate === undefined ? '—' : r.win_rate.toFixed(1) + '%';
+      const pnlStr = (r.realized_pnl_pct >= 0 ? '+' : '') + r.realized_pnl_pct.toFixed(3) + '%';
+      return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30">
+        <td class="px-4 py-2.5">
+          <a href="${cfg.hrefPrefix}${r.instance_id}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
+        </td>
+        <td class="px-4 py-2.5 text-right text-gray-400 font-mono text-xs">${r.width.toFixed(1)}%</td>
+        <td class="px-4 py-2.5 text-center">
+          <span class="text-xs px-2 py-0.5 rounded-full ${r.suspended ? 'bg-gray-800 text-gray-500' : 'bg-' + cfg.accent + '-900/30 text-' + cfg.accent + '-300'}">
+            ${r.suspended ? 'Suspended' : 'Live'}
+          </span>
+        </td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.days_running}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.fills}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.complete_rts}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${r.forced_closes}</td>
+        <td class="px-4 py-2.5 text-right text-gray-300">${winStr}</td>
+        <td class="px-4 py-2.5 text-right font-semibold ${pnlClass(r.realized_pnl_pct)}">${pnlStr}</td>
+      </tr>`;
+    }).join('');
+
+    return `<details class="bg-gray-900 rounded-xl border border-${cfg.accent}-900/30 overflow-hidden">
+      <summary class="cursor-pointer px-4 py-3 flex items-center gap-3 flex-wrap select-none">
+        <span class="font-mono font-semibold text-sm text-white bg-gray-800 border border-gray-700 rounded px-2 py-0.5 min-w-[5rem] text-center">${label}</span>
+        <span class="text-gray-500 text-xs flex-1 min-w-[220px]">${subtitle}</span>
+        <span class="text-gray-400 text-[11px] font-mono whitespace-nowrap">
+          ${rows.length} instances · ${aggFills} fills · ${aggRt} RT · ${aggForced} forced ·
+          <span class="${pnlClass(aggPnl)}">${aggPnlStr}</span> combined
+        </span>
+        <span class="${cfg.chevronClass} text-gray-600 text-xs">▸</span>
+      </summary>
+      <div class="border-t border-gray-800 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-800 text-gray-500 text-xs uppercase tracking-wide">
+              <th class="text-left px-4 py-2">Instance</th>
+              <th class="text-right px-4 py-2">Width</th>
+              <th class="text-center px-4 py-2">Status</th>
+              <th class="text-right px-4 py-2">Days</th>
+              <th class="text-right px-4 py-2">Fills</th>
+              <th class="text-right px-4 py-2">RT</th>
+              <th class="text-right px-4 py-2">Forced</th>
+              <th class="text-right px-4 py-2">Win %</th>
+              <th class="text-right px-4 py-2">Realized PnL %</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </details>`;
+  }).join('');
+}
+
+const NIL_COHORT_CFG = {
+  sectionId: 'nil-cohort-section', containerId: 'nil-cohort-groups',
+  hrefPrefix: '/strategy-lab/live-research/', accent: 'rose', chevronClass: 'nil-cohort-chevron',
+};
+const NIL_HOLD_SPREAD_CFG = {
+  sectionId: 'nil-hold-spread-section', containerId: 'nil-hold-spread-groups',
+  hrefPrefix: '/strategy-lab/live-research/', accent: 'fuchsia', chevronClass: 'nil-hs-chevron',
+};
+const WEEX_COHORT_CFG = {
+  sectionId: 'weex-cohort-section', containerId: 'weex-cohort-groups',
+  hrefPrefix: '/strategy-lab/live-research-weex/', accent: 'lime', chevronClass: 'weex-cohort-chevron',
+};
+const WEEX_HOLD_SPREAD_CFG = {
+  sectionId: 'weex-hold-spread-section', containerId: 'weex-hold-spread-groups',
+  hrefPrefix: '/strategy-lab/live-research-weex/', accent: 'cyan', chevronClass: 'weex-hs-chevron',
+};
+
+async function refreshNilCohort() {
+  try {
+    const data = await fetch('/api/strategy-lab/live-research-nil-cohort').then(r => r.json());
+    renderCohortGroups(data, NIL_COHORT_CFG);
+  } catch {}
+}
+
+async function refreshNilHoldSpread() {
+  try {
+    const data = await fetch('/api/strategy-lab/live-research-nil-hold-spread-matrix').then(r => r.json());
+    renderHoldSpreadGroups(data, NIL_HOLD_SPREAD_CFG);
+  } catch {}
+}
+
+async function refreshWeexCohort() {
+  try {
+    const data = await fetch('/api/strategy-lab/live-research-weex-cohort').then(r => r.json());
+    renderCohortGroups(data, WEEX_COHORT_CFG);
+  } catch {}
+}
+
+async function refreshWeexHoldSpread() {
+  try {
+    const data = await fetch('/api/strategy-lab/live-research-weex-hold-spread-matrix').then(r => r.json());
+    renderHoldSpreadGroups(data, WEEX_HOLD_SPREAD_CFG);
+  } catch {}
+}
+
 refreshStats();
 refreshRegime();
 refreshRiskStatus();
@@ -774,6 +1074,10 @@ refreshLiveResearch();
 refreshLiveResearchWeex();
 refreshCohort();
 refreshHoldSpreadMatrix();
+refreshNilCohort();
+refreshNilHoldSpread();
+refreshWeexCohort();
+refreshWeexHoldSpread();
 setInterval(refreshStats, 30000);
 setInterval(refreshRegime, 30000);
 setInterval(refreshRiskStatus, 30000);
@@ -781,5 +1085,9 @@ setInterval(refreshLiveResearch, 30000);
 setInterval(refreshLiveResearchWeex, 30000);
 setInterval(refreshCohort, 30000);
 setInterval(refreshHoldSpreadMatrix, 30000);
+setInterval(refreshNilCohort, 30000);
+setInterval(refreshNilHoldSpread, 30000);
+setInterval(refreshWeexCohort, 30000);
+setInterval(refreshWeexHoldSpread, 30000);
 </script>
 {% endblock %}

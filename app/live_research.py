@@ -76,6 +76,25 @@ def _cohort_instance_id(symbol: str, width: float) -> str:
     return f'{symbol}-{suffix}'
 
 
+# ── NILUSDT-only spread-width cohort ────────────────────────────────────────
+# 6 instances (1 pair x 6 widths) added 2026-08-23. NIL joined live paper
+# trade the day after the original 42-instance cohort launched, so it was
+# never part of COHORT_BASE_PAIRS above — this is a separate, NIL-only
+# cohort using the same COHORT_WIDTHS / cohort_instance_id() convention. Same
+# key format ("NILUSDT-WIDTH"), so it's read with the same get_cohort_stats()
+# below, just scoped to this one pair. See the source system's own
+# docs/NILUSDT_SPREAD_WIDTH_COHORT_2026-08-23.md.
+NIL_COHORT_BASE_PAIRS = ['NILUSDT']
+NIL_COHORT_RECHECK_WINDOW = ('2026-09-15', '2026-09-22')
+
+# ── NILUSDT-only hold-window x spread-width matrix ──────────────────────────
+# 10 instances (1 pair x 5 hold windows x 2 widths) added 2026-08-23, same
+# reasoning as the cohort above — NIL was not part of HOLD_SPREAD_BASE_PAIRS.
+# See docs/NILUSDT_HOLD_SPREAD_MATRIX_2026-08-23.md.
+NIL_HOLD_SPREAD_BASE_PAIRS = ['NILUSDT']
+NIL_HOLD_SPREAD_RECHECK_WINDOW = ('2026-09-12', '2026-09-22')
+
+
 # ── Hold-window x spread-width forward-test matrix ──────────────────────────
 # 70 instances (7 pairs x 5 hold windows x 2 widths) added 2026-08-23 to
 # forward-test S8's max-hold-window sensitivity crossed with the two most
@@ -248,11 +267,18 @@ def get_live_research_stats() -> list[dict]:
     return result
 
 
-def get_cohort_stats() -> list[dict]:
-    """Flat list of the 42 spread-width cohort instances — same shape as
+def get_cohort_stats(base_pairs: list[str] | None = None) -> list[dict]:
+    """Flat list of spread-width cohort instances — same shape as
     get_live_research_stats(), plus symbol/width fields so the frontend can
     group by width. Independent of PAIRS above; reads the same state file
-    but a disjoint set of keys."""
+    but a disjoint set of keys.
+
+    base_pairs defaults to the original 42-instance cohort's 7 pairs
+    (COHORT_BASE_PAIRS); pass NIL_COHORT_BASE_PAIRS for NIL's own separate
+    6-instance cohort. Same key convention, same state file, disjoint pair
+    sets — never mixed in one call."""
+    if base_pairs is None:
+        base_pairs = COHORT_BASE_PAIRS
     state = _load_state()
     if state is None:
         return []
@@ -260,7 +286,7 @@ def get_cohort_stats() -> list[dict]:
     taker_fee_pct = state.get('params', {}).get('taker_fee_pct', 0.05)
 
     result = []
-    for symbol in COHORT_BASE_PAIRS:
+    for symbol in base_pairs:
         for width in COHORT_WIDTHS:
             iid = _cohort_instance_id(symbol, width)
             ps = state.get('pairs', {}).get(iid)
@@ -286,12 +312,18 @@ def get_cohort_stats() -> list[dict]:
     return result
 
 
-def get_hold_spread_matrix_stats() -> list[dict]:
-    """Flat list of the 70 hold-window x spread-width matrix instances —
-    same shape as get_cohort_stats(), plus hold_hours so the frontend can
-    group by hold window then width. Independent of PAIRS and the
-    spread-width cohort above; reads the same state file but a disjoint set
-    of keys (SYMBOL-WIDTH-Nh, lowercase h)."""
+def get_hold_spread_matrix_stats(base_pairs: list[str] | None = None) -> list[dict]:
+    """Flat list of hold-window x spread-width matrix instances — same
+    shape as get_cohort_stats(), plus hold_hours so the frontend can group
+    by hold window then width. Independent of PAIRS and the spread-width
+    cohort above; reads the same state file but a disjoint set of keys
+    (SYMBOL-WIDTH-Nh, lowercase h).
+
+    base_pairs defaults to the original 70-instance matrix's 7 pairs
+    (HOLD_SPREAD_BASE_PAIRS); pass NIL_HOLD_SPREAD_BASE_PAIRS for NIL's own
+    separate 10-instance matrix."""
+    if base_pairs is None:
+        base_pairs = HOLD_SPREAD_BASE_PAIRS
     state = _load_state()
     if state is None:
         return []
@@ -299,7 +331,7 @@ def get_hold_spread_matrix_stats() -> list[dict]:
     taker_fee_pct = state.get('params', {}).get('taker_fee_pct', 0.05)
 
     result = []
-    for symbol in HOLD_SPREAD_BASE_PAIRS:
+    for symbol in base_pairs:
         for hold_h in HOLD_SPREAD_HOLD_HOURS:
             for width in HOLD_SPREAD_WIDTHS:
                 iid = _hold_spread_instance_id(symbol, width, hold_h)
@@ -323,6 +355,20 @@ def get_hold_spread_matrix_stats() -> list[dict]:
                     'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
                 })
     return result
+
+
+def get_nil_cohort_stats() -> list[dict]:
+    """NIL's own 6-instance spread-width cohort — same shape as
+    get_cohort_stats(), scoped to NILUSDT only. See
+    NIL_COHORT_BASE_PAIRS docstring above."""
+    return get_cohort_stats(base_pairs=NIL_COHORT_BASE_PAIRS)
+
+
+def get_nil_hold_spread_matrix_stats() -> list[dict]:
+    """NIL's own 10-instance hold/spread matrix — same shape as
+    get_hold_spread_matrix_stats(), scoped to NILUSDT only. See
+    NIL_HOLD_SPREAD_BASE_PAIRS docstring above."""
+    return get_hold_spread_matrix_stats(base_pairs=NIL_HOLD_SPREAD_BASE_PAIRS)
 
 
 def _open_position(ps: dict) -> dict | None:
