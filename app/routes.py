@@ -288,6 +288,12 @@ def api_onboarding_complete():
 # Read-only stats computed from existing trade records for /performance.
 # No trading logic, pair data, or clocks touched.
 
+# Fixed notional per fill, uniform across every pooled trade on both MEXC
+# and WEEX (see app.live_research / app.live_research_weex's own params) —
+# the basis for dollar-weighting the pooled headline stat in
+# api_performance() below.
+NOTIONAL_USDT_PER_FILL = 50
+
 def _days_running(first_iso):
     """Whole days from an ISO UTC timestamp (with or without trailing 'Z')
     to now. Never 0 once there's at least one trade, so the UI never
@@ -375,10 +381,12 @@ def api_performance():
     if not pooled_trades:
         return jsonify({
             'total_trades': 0, 'win_rate': 0, 'cumulative_net_pct': 0,
+            'cumulative_net_pct_adjusted': None, 'adjusted_trades_n': 0,
             'avg_trade_pct': 0, 'best_trade_pct': 0, 'worst_trade_pct': 0,
             'max_drawdown_pct': 0, 'sharpe': None, 'sortino': None,
             'risk_sample_n': 0, 'max_consecutive_losses': 0,
             'days_running': 0, 'first_trade_date': None,
+            'total_dollar_pnl': 0,
             'equity_curve': [], 'pairs': [], 'notional_usdt_per_fill': 50,
         })
 
@@ -387,30 +395,64 @@ def api_performance():
     total_trades = len(pooled_trades)
     wins = sum(1 for t in pooled_trades if t['net_pct'] > 0)
     win_rate = round(wins / total_trades * 100, 1)
-    cumulative_net_pct = round(sum(t['net_pct'] for t in pooled_trades), 3)
-    avg_trade_pct  = round(cumulative_net_pct / total_trades, 4)
+
+    # Dollar-weighted pooled return — chosen over an equal-weighted average
+    # of the 10 pairs' own cumulative % because every trade across both
+    # exchanges already shares the same fixed $50 notional (see
+    # notional_usdt_per_fill), so dollar-weighting is directly supported by
+    # existing data rather than an invented allocation split. The previous
+    # version summed every trade's raw net_pct across all 10 independent
+    # pairs (e.g. ~294%) — that implicitly treats the pool as one $50 stake
+    # reused 518 times with zero cost of capital, not 518 independent $50
+    # bets, and is not a real portfolio return. Correct dollar-weighted
+    # return = total $ P&L / total $ deployed (each trade puts its own $50
+    # at risk), which for a uniform per-trade notional reduces exactly to
+    # the mean of each trade's own net_pct — verified by hand against each
+    # pair's own (cumulative % / trade count) figure, which lands in the
+    # same 0.3-0.8% band as this pooled result, not the old ~294%.
+    total_dollar_deployed = total_trades * NOTIONAL_USDT_PER_FILL
+    total_dollar_pnl = sum(t['net_pct'] / 100 * NOTIONAL_USDT_PER_FILL for t in pooled_trades)
+    cumulative_net_pct = round(total_dollar_pnl / total_dollar_deployed * 100, 3)
+    avg_trade_pct   = cumulative_net_pct  # same quantity: dollar-weighted mean == per-trade mean given uniform $50 sizing
     best_trade_pct  = round(max(t['net_pct'] for t in pooled_trades), 4)
     worst_trade_pct = round(min(t['net_pct'] for t in pooled_trades), 4)
 
-    # Pooled equity curve — cumulative sum of per-trade net_pct in time
-    # order, in percentage points, NOT dollars. This cohort's source
-    # systems track a %-return-per-fixed-$50-notional-fill convention
-    # (see KILL_LOG.md's realized_pnl_pct_sum), not a scaling portfolio
-    # balance, so this is not comparable to a dollar equity curve.
-    equity = []
-    running = peak = 0.0
-    max_dd = 0.0
+    # Adjusted equivalent — same dollar-weighted methodology, restricted to
+    # trades that actually have a computed adjustment. WEEX trades never
+    # do (no adjustment_model.py port yet); a handful of MEXC trades may
+    # not yet either if closed since the last adjustment cron run (see
+    # app/live_research.py's _load_adjustments/_apply_trade_adjustments).
+    adjusted_trades = [t for t in pooled_trades if t.get('net_pct_adjusted') is not None]
+    if adjusted_trades:
+        total_dollar_deployed_adj = len(adjusted_trades) * NOTIONAL_USDT_PER_FILL
+        total_dollar_pnl_adj = sum(t['net_pct_adjusted'] / 100 * NOTIONAL_USDT_PER_FILL for t in adjusted_trades)
+        cumulative_net_pct_adjusted = round(total_dollar_pnl_adj / total_dollar_deployed_adj * 100, 3)
+    else:
+        cumulative_net_pct_adjusted = None
+
+    # Pooled equity curve — cumulative DOLLAR P&L in time order, at the
+    # same fixed $50/trade notional used above. Dollars (not a re-summed
+    # %) because % is only additive across trades that share one common
+    # base — true here per-trade, but the curve needs a running total, and
+    # a dollar total is unambiguous where a running "cumulative %" isn't
+    # (see the headline-stat comment above for why the previous % version
+    # was misleading).
+    running_dollar = peak_dollar = 0.0
+    max_dd_dollar = 0.0
     seen_ts = {}
     for t in pooled_trades:
-        running = round(running + t['net_pct'], 4)
-        peak = max(peak, running)
-        max_dd = max(max_dd, peak - running)
+        running_dollar = round(running_dollar + t['net_pct'] / 100 * NOTIONAL_USDT_PER_FILL, 2)
+        peak_dollar = max(peak_dollar, running_dollar)
+        max_dd_dollar = max(max_dd_dollar, peak_dollar - running_dollar)
         try:
             ts = int(datetime.fromisoformat(t['closed_time_utc'].replace('Z', '+00:00')).timestamp())
         except Exception:
             continue
-        seen_ts[ts] = round(running, 4)   # keep latest value per timestamp
+        seen_ts[ts] = running_dollar   # keep latest value per timestamp
     equity = [{'time': ts, 'value': v} for ts, v in sorted(seen_ts.items())]
+    # Expressed as % of total $ deployed, same denominator as the headline
+    # return above, so the two figures are directly comparable.
+    max_drawdown_pct = round(max_dd_dollar / total_dollar_deployed * 100, 4)
 
     trade_returns = [t['net_pct'] / 100 for t in pooled_trades]
     risk = _sharpe_sortino(trade_returns)
@@ -428,6 +470,8 @@ def api_performance():
         'forced_closes':     d['forced_closes'],
         'win_rate':          d['win_rate'],
         'realized_pnl_pct':  d['realized_pnl_pct'],
+        'adjusted':          d.get('adjusted'),
+        'adjusted_note':     d.get('adjusted_note'),
         'best_trade_pct':    d['best_trade_pct'],
         'worst_trade_pct':   d['worst_trade_pct'],
         'has_open_position': d['open_position'] is not None,
@@ -438,19 +482,22 @@ def api_performance():
         'total_trades':       total_trades,
         'win_rate':           win_rate,
         'cumulative_net_pct': cumulative_net_pct,
+        'cumulative_net_pct_adjusted': cumulative_net_pct_adjusted,
+        'adjusted_trades_n':  len(adjusted_trades),
         'avg_trade_pct':      avg_trade_pct,
         'best_trade_pct':     best_trade_pct,
         'worst_trade_pct':    worst_trade_pct,
-        'max_drawdown_pct':   round(max_dd, 4),
+        'max_drawdown_pct':   max_drawdown_pct,
         'sharpe':             risk['sharpe'],
         'sortino':            risk['sortino'],
         'risk_sample_n':      risk['n'],
         'max_consecutive_losses': max_consec,
         'days_running':       _days_running(first_start),
         'first_trade_date':   first_start[:10] if first_start else None,
+        'total_dollar_pnl':   round(total_dollar_pnl, 2),
         'equity_curve':       equity,
         'pairs':              pairs_out,
-        'notional_usdt_per_fill': 50,
+        'notional_usdt_per_fill': NOTIONAL_USDT_PER_FILL,
     })
 
 

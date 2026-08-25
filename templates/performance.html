@@ -91,6 +91,7 @@
       <div class="card p-5">
         <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Cumulative Net %</div>
         <div class="stat-val" id="s-pnl">—</div>
+        <div class="text-xs mt-1" id="s-pnl-adj">—</div>
         <div class="stat-ctx" id="s-pnl-ctx">—</div>
       </div>
       <div class="card p-5">
@@ -115,18 +116,19 @@
         <div class="stat-val text-white" id="s-pairs">—</div>
       </div>
     </div>
-    <p class="text-gray-600 text-xs mb-8">Every fill in this cohort is sized at a fixed $50 notional per source-system convention — these numbers are a <strong class="text-gray-400">sum of per-trade % returns</strong>, not a scaling dollar portfolio. Read "Cumulative Net %" as "if you'd taken every one of these trades at $50 each, back to back," not as a percentage return on one fixed balance.</p>
+    <p class="text-gray-600 text-xs mb-8">Every fill in this cohort is sized at a fixed $50 notional (both exchanges, see Per-Pair Results below) — "Cumulative Net %" is a <strong class="text-gray-400">dollar-weighted</strong> return: total $ profit across all {{ '' }}<span id="s-pnl-note-trades"></span> trades, divided by the total $ actually put at risk (trades &times; $50). That's equivalent to the plain average of every individual trade's own % return — not a sum of the 10 pairs' cumulative percentages, which would overstate the result by treating $50 as reused capital instead of what it is, a fresh stake each trade.</p>
 
     <!-- Equity curve -->
     <div class="card p-6 mb-6">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="font-semibold text-white">Pooled Cumulative Net % (all 10 pairs)</h2>
+        <h2 class="font-semibold text-white">Pooled Cumulative P&amp;L ($, all 10 pairs)</h2>
         <div class="flex items-center gap-3 text-xs text-gray-500">
           <span>Since: <span id="eq-start" class="text-white font-semibold"></span></span>
-          <span>Now: <span id="eq-current" class="text-white font-semibold"></span></span>
+          <span>Total: <span id="eq-current" class="text-white font-semibold"></span></span>
         </div>
       </div>
       <div id="equity-chart" style="height: 240px;"></div>
+      <p class="text-gray-600 text-xs mt-2">Dollar terms, not %, at $50/trade — the curve grows by each trade's own $ profit/loss as it closes, so it's directly comparable across pairs with different trade counts. "Cumulative Net %" above is this same total expressed as a return on total $ deployed.</p>
     </div>
 
     <!-- Risk metrics -->
@@ -173,7 +175,7 @@
               <th class="text-right px-3 py-2">Days Live</th>
               <th class="text-right px-3 py-2">Trades</th>
               <th class="text-right px-3 py-2">Win %</th>
-              <th class="text-right px-3 py-2">Net %</th>
+              <th class="text-right px-3 py-2">Net % <span class="normal-case text-gray-600">(raw / adj.)</span></th>
               <th class="text-right px-3 py-2">Best</th>
               <th class="text-right px-3 py-2">Worst</th>
               <th class="text-center px-3 py-2">Open</th>
@@ -277,6 +279,11 @@ function fmtPct(n) {
 
 function pnlClass(v) { return v >= 0 ? 'text-green-400' : 'text-red-400'; }
 
+function fmtDollar(n) {
+  if (n == null) return '—';
+  return (n >= 0 ? '+$' : '-$') + Math.abs(n).toFixed(2);
+}
+
 async function load() {
   let d;
   try {
@@ -300,9 +307,16 @@ async function load() {
   $('s-winrate').textContent = d.win_rate + '%';
   $('s-pnl').textContent     = fmtPct(d.cumulative_net_pct);
   $('s-pnl').className       = 'stat-val ' + pnlClass(d.cumulative_net_pct);
-  $('s-pnl-ctx').textContent = d.days_running + ' day' + (d.days_running === 1 ? '' : 's') + ' running · since ' + d.first_trade_date + ' — cumulative, not annualized';
+  if (d.cumulative_net_pct_adjusted != null) {
+    $('s-pnl-adj').innerHTML = '<span class="text-gray-600">adjusted:</span> <span class="font-semibold ' + pnlClass(d.cumulative_net_pct_adjusted) + '">' + fmtPct(d.cumulative_net_pct_adjusted) + '</span> <span class="text-gray-600">(n=' + d.adjusted_trades_n + '/' + d.total_trades + ' trades)</span>';
+  } else {
+    $('s-pnl-adj').textContent = 'adjusted: n/a';
+    $('s-pnl-adj').className = 'text-xs mt-1 text-gray-600';
+  }
+  $('s-pnl-ctx').textContent = d.days_running + ' day' + (d.days_running === 1 ? '' : 's') + ' running · since ' + d.first_trade_date + ' — dollar-weighted, not annualized';
+  $('s-pnl-note-trades').textContent = d.total_trades;
   $('s-dd').textContent      = '-' + d.max_drawdown_pct.toFixed(2) + 'pp';
-  $('s-dd-ctx').textContent  = 'peak-to-trough on pooled cumulative net %';
+  $('s-dd-ctx').textContent  = 'peak-to-trough $ drawdown, as % of total $ deployed';
   $('s-avg').textContent     = fmtPct(d.avg_trade_pct);
   $('s-avg').className       = 'stat-val ' + pnlClass(d.avg_trade_pct);
   $('s-best').textContent    = fmtPct(d.best_trade_pct);
@@ -310,7 +324,7 @@ async function load() {
   $('s-pairs').textContent   = d.pairs.length;
 
   $('eq-start').textContent   = d.first_trade_date;
-  $('eq-current').textContent = fmtPct(d.cumulative_net_pct);
+  $('eq-current').textContent = fmtDollar(d.total_dollar_pnl);
 
   // Risk metrics
   $('risk-ctx').textContent = d.days_running + ' days · ' + d.total_trades + ' round-trips — cumulative, not annualized';
@@ -319,7 +333,7 @@ async function load() {
   $('rm-sortino').textContent     = d.sortino != null ? d.sortino : 'n/a — sample too small';
   $('rm-sortino-ctx').textContent = 'n=' + d.risk_sample_n + ' trades';
   $('rm-dd').textContent          = '-' + d.max_drawdown_pct.toFixed(2) + 'pp';
-  $('rm-dd-ctx').textContent      = 'pooled cumulative net %';
+  $('rm-dd-ctx').textContent      = '$ drawdown as % of total $ deployed';
   $('rm-consec').textContent      = d.max_consecutive_losses;
   $('rm-consec-ctx').textContent  = 'out of ' + d.total_trades + ' total trades';
 
@@ -333,8 +347,11 @@ async function load() {
       rightPriceScale: { borderColor: '#1f2937' },
       timeScale:       { borderColor: '#1f2937', timeVisible: true },
     });
-    const lineColor = d.cumulative_net_pct >= 0 ? '#22c55e' : '#ef4444';
-    const series = chart.addLineSeries({ color: lineColor, lineWidth: 2, priceFormat: { type: 'price', precision: 2, minMove: 0.01 } });
+    const lineColor = d.total_dollar_pnl >= 0 ? '#22c55e' : '#ef4444';
+    const series = chart.addLineSeries({
+      color: lineColor, lineWidth: 2,
+      priceFormat: { type: 'custom', minMove: 0.01, formatter: v => (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(2) },
+    });
     series.setData(d.equity_curve.map(p => ({ time: p.time, value: p.value })));
     series.createPriceLine({ price: 0, color: '#4b5563', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
     window.addEventListener('resize', () => chart.resize($('equity-chart').clientWidth, 240));
@@ -351,7 +368,12 @@ async function load() {
       <td class="px-3 py-2 text-right text-gray-400">${p.days_running}</td>
       <td class="px-3 py-2 text-right text-gray-300">${p.trades}</td>
       <td class="px-3 py-2 text-right text-gray-300">${p.win_rate != null ? p.win_rate + '%' : '—'}</td>
-      <td class="px-3 py-2 text-right font-semibold ${pnlClass(p.realized_pnl_pct)}">${fmtPct(p.realized_pnl_pct)}</td>
+      <td class="px-3 py-2 text-right">
+        <div class="font-semibold ${pnlClass(p.realized_pnl_pct)}">${fmtPct(p.realized_pnl_pct)}</div>
+        ${p.adjusted
+          ? `<div class="text-[11px] text-gray-500">adj. <span class="${pnlClass(p.adjusted.realized_pnl_pct_adjusted)}">${fmtPct(p.adjusted.realized_pnl_pct_adjusted)}</span></div>`
+          : `<div class="text-[11px] text-gray-700" title="${p.adjusted_note || ''}">adj. n/a</div>`}
+      </td>
       <td class="px-3 py-2 text-right text-green-400">${fmtPct(p.best_trade_pct)}</td>
       <td class="px-3 py-2 text-right text-red-400">${fmtPct(p.worst_trade_pct)}</td>
       <td class="px-3 py-2 text-center">${p.has_open_position ? '<span class="text-blue-400 text-xs font-semibold">open</span>' : '<span class="text-gray-700 text-xs">—</span>'}</td>
