@@ -15,8 +15,9 @@ import re
 from datetime import datetime, timezone
 
 RESEARCH_DATA_DIR = '/home/deploy/research/crypto_mm_mexc/data'
-STATE_FILE  = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_state.json')
-EVENTS_FILE = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_events.csv')
+STATE_FILE       = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_state.json')
+EVENTS_FILE      = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_events.csv')
+ADJUSTMENTS_FILE = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_adjustments.csv')
 
 PAIRS = ['MINAUSDT', 'SFPUSDT', 'XYOUSDT', 'GOATUSDT', 'XPRUSDT', 'PIPPINUSDT', 'SUSDT', 'NILUSDT']
 
@@ -175,6 +176,21 @@ def _instance_kind(key: str) -> str:
     return 'live'
 
 
+def _base_symbol(key: str) -> str:
+    """The bare pair symbol behind any instance key — a live pair key is
+    already bare, a cohort/matrix key ("MINAUSDT-0.9" / "MINAUSDT-0.9-1h")
+    carries it as the first capture group. Used to look up toxic-flow and
+    negative-control results, which are diagnostics run per-pair against
+    that pair's own historical bar series, not per-instance."""
+    m = _MATRIX_KEY_RE.match(key)
+    if m:
+        return m.group(1)
+    m = _COHORT_KEY_RE.match(key)
+    if m:
+        return m.group(1)
+    return key
+
+
 def _load_state() -> dict | None:
     try:
         with open(STATE_FILE) as f:
@@ -243,6 +259,7 @@ def _parse_trade(e: dict, taker_fee_pct: float) -> dict | None:
     )
 
     return {
+        'event_id':       e.get('event_id'),
         'direction':      direction,
         'entry_price':    float(e['fill_price']),
         'exit_price':     float(e['exit_price']) if e.get('exit_price') else None,
@@ -255,6 +272,8 @@ def _parse_trade(e: dict, taker_fee_pct: float) -> dict | None:
         'reason':         CLOSE_REASON_LABELS.get(e['event_type'], e['event_type']),
         'entry_time_utc': entry_dt.isoformat().replace('+00:00', 'Z'),
         'closed_time_utc': e['bar_open_utc'],
+        'net_pct_adjusted':       None,
+        'adjustment_confidence':  None,
     }
 
 
@@ -308,6 +327,50 @@ def _adjusted_totals(ps: dict) -> dict | None:
         'delta_pp':                  delta_pp,
         'confidence':                adjustment_model.get('confidence'),
     }
+
+
+def _load_adjustments() -> dict[str, dict]:
+    """Latest per-trade adjustment row per event_id from
+    paper_trade_adjustments.csv (crypto_mm_mexc's adjustment_model.py cron
+    output — see KILL_LOG.md 2026-08-25T20:05:12Z entry). The file is
+    append-only: the initial backfill run seeded every historical closed
+    trade (is_retroactive_seed=True), and each subsequent hourly cron run
+    appends one new row per trade closed since. The same event_id can
+    therefore appear multiple times with different run_utc — this keeps
+    only the most recent row per event_id. Newly-closed trades can lag
+    behind by up to one cron cycle before a row exists at all; callers
+    should treat a missing event_id as "not yet computed", not zero."""
+    try:
+        with open(ADJUSTMENTS_FILE) as f:
+            rows = list(csv.DictReader(f))
+    except OSError:
+        return {}
+    latest: dict[str, dict] = {}
+    for row in rows:
+        eid = row.get('event_id')
+        if not eid:
+            continue
+        prev = latest.get(eid)
+        if prev is None or row['run_utc'] > prev['run_utc']:
+            latest[eid] = row
+    return latest
+
+
+def _apply_trade_adjustments(trades: list[dict], adjustments: dict[str, dict]) -> None:
+    """Mutates each trade in place with net_pct_adjusted/adjustment_confidence
+    from the matching paper_trade_adjustments.csv row (fill-probability
+    weighting for COMPLETE_RT, depth-slippage for FORCED_CLOSE_*, per that
+    file's own adjustment_type column). Trades stay None/unadjusted when no
+    row exists yet — see _load_adjustments docstring."""
+    for t in trades:
+        row = adjustments.get(t['event_id'])
+        if row is None:
+            continue
+        try:
+            t['net_pct_adjusted'] = round(float(row['adj_net_pct']), 5)
+        except (KeyError, ValueError):
+            continue
+        t['adjustment_confidence'] = row.get('confidence') or None
 
 
 def _toxic_flow_entry(pair: str) -> dict:
@@ -531,11 +594,28 @@ def get_live_research_detail(key: str) -> dict | None:
     trades = [t for e in closed_events if (t := _parse_trade(e, taker_fee_pct))]
     totals = ps.get('totals', {})
 
+    base_symbol = _base_symbol(pair)
+    neg_control = _load_latest_negative_control()
+    nc_status = neg_control['results'].get(base_symbol)
+
+    _apply_trade_adjustments(trades, _load_adjustments())
+    adjustment_pending_count = sum(1 for t in trades if t['net_pct_adjusted'] is None)
+
     equity = [{'x': 'Start', 'y': 0.0}]
+    equity_adjusted = [{'x': 'Start', 'y': 0.0}]
     running = 0.0
+    running_adj = 0.0
     for t in trades:
         running = round(running + t['net_pct'], 4)
         equity.append({'x': t['closed_time_utc'][:16].replace('T', ' '), 'y': running})
+        # Carry the last known adjusted cumulative value forward rather than
+        # falling back to the raw net_pct — a trade with no adjustment row
+        # yet (see _load_adjustments) means "not yet computed", not "zero
+        # adjustment", so blending in a raw number here would misrepresent
+        # it as an adjusted one.
+        if t['net_pct_adjusted'] is not None:
+            running_adj = round(running_adj + t['net_pct_adjusted'], 4)
+        equity_adjusted.append({'x': t['closed_time_utc'][:16].replace('T', ' '), 'y': running_adj})
 
     durations = [t['duration_hours'] for t in trades]
     realized_pnl_pct = round(totals.get('realized_pnl_pct_sum', 0.0), 3)
@@ -561,6 +641,15 @@ def get_live_research_detail(key: str) -> dict | None:
         'worst_trade_pct':  round(min((t['net_pct'] for t in trades), default=0.0), 4),
         'avg_duration_hours': round(sum(durations) / len(durations), 1) if durations else 0,
         'equity':           equity,
+        'adjusted':         _adjusted_totals(ps),
+        'equity_adjusted':  equity_adjusted,
+        'adjustment_pending_count': adjustment_pending_count,
+        'adjusted_note':    None,
+        'toxic_flow':       _toxic_flow_entry(base_symbol),
+        'negative_control': (
+            {'status': nc_status, 'as_of_utc': neg_control['as_of_utc']}
+            if nc_status else None
+        ),
         'open_position':    _open_position(ps),
         'closed_trades':    list(reversed(trades)),
         'params':           params,

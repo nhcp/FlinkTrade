@@ -346,7 +346,7 @@ async function load() {
   const tbody = $('pairs-table');
   tbody.innerHTML = d.pairs.map(p => `
     <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
-      <td class="px-3 py-2 text-white font-semibold">${p.pair.replace('USDT','/USDT')}</td>
+      <td class="px-3 py-2"><a href="/performance/${p.pair}" class="text-white font-semibold hover:text-green-400 transition">${p.pair.replace('USDT','/USDT')}</a></td>
       <td class="px-3 py-2"><span class="status-tag ${p.exchange === 'MEXC' ? 'exch-mexc' : 'exch-weex'}">${p.exchange}</span></td>
       <td class="px-3 py-2 text-right text-gray-400">${p.days_running}</td>
       <td class="px-3 py-2 text-right text-gray-300">${p.trades}</td>

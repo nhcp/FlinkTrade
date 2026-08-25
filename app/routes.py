@@ -454,6 +454,35 @@ def api_performance():
     })
 
 
+@bp.route('/performance/<path:pair>')
+def performance_detail_page(pair):
+    """Public detail page for one of the 10 live market-making pairs listed
+    on /performance (8 MEXC + 2 WEEX). Reuses the exact same
+    get_live_research_detail() functions as the internal /strategy-lab
+    detail pages (app/live_research.py / app/live_research_weex.py) — same
+    data source, same per-trade adjustment-model wiring — just a public
+    template. Deliberately restricted to the 10 base live pairs (exact
+    match against PAIRS, not the flexible cohort/matrix key resolution the
+    internal pages support) since only bare pairs are linked from
+    /performance; those cohort/matrix instance pages stay internal-only."""
+    from app.live_research import get_live_research_detail as mexc_detail, PAIRS as MEXC_PAIRS
+    from app.live_research_weex import get_live_research_detail as weex_detail, PAIRS as WEEX_PAIRS
+    import json as _json
+
+    key = pair.strip().upper()
+    if key in MEXC_PAIRS:
+        detail = mexc_detail(key)
+    elif key in WEEX_PAIRS:
+        detail = weex_detail(key)
+    else:
+        detail = None
+    if not detail:
+        return redirect('/performance')
+    return render_template('performance_detail.html', pair=detail,
+                           equity_json=_json.dumps(detail['equity']),
+                           equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []))
+
+
 # ── Pages ─────────────────────────────────────
 @bp.route('/')
 def home():
@@ -1081,7 +1110,8 @@ def live_research_detail_page(pair):
     if not detail:
         return redirect('/strategy-lab')
     return render_template('live_research_detail.html',
-                           pair=detail, equity_json=_json.dumps(detail['equity']))
+                           pair=detail, equity_json=_json.dumps(detail['equity']),
+                           equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []))
 
 @bp.route('/api/strategy-lab/live-research/<path:pair>/detail')
 @login_required
@@ -1134,7 +1164,8 @@ def live_research_weex_detail_page(pair):
     if not detail:
         return redirect('/strategy-lab')
     return render_template('live_research_detail.html',
-                           pair=detail, equity_json=_json.dumps(detail['equity']))
+                           pair=detail, equity_json=_json.dumps(detail['equity']),
+                           equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []))
 
 @bp.route('/api/strategy-lab/live-research-weex/<path:pair>/detail')
 @login_required

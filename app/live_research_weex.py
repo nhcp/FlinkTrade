@@ -208,6 +208,10 @@ def _parse_trade(e: dict, maker_fee_pct: float, taker_fee_pct: float) -> dict | 
         'reason':         CLOSE_REASON_LABELS.get(e['event_type'], e['event_type']),
         'entry_time_utc': entry_dt.isoformat().replace('+00:00', 'Z'),
         'closed_time_utc': e['bar_open_utc'],
+        # crypto_mm_weex has no adjustment_model.py equivalent — see
+        # ADJUSTED_UNAVAILABLE_NOTE below. Always None here, never fabricated.
+        'net_pct_adjusted':       None,
+        'adjustment_confidence':  None,
     }
 
 
@@ -441,6 +445,10 @@ def get_live_research_detail(key: str) -> dict | None:
         'worst_trade_pct':  round(min((t['net_pct'] for t in trades), default=0.0), 4),
         'avg_duration_hours': round(sum(durations) / len(durations), 1) if durations else 0,
         'equity':           equity,
+        'adjusted':         None,
+        'equity_adjusted':  None,
+        'adjustment_pending_count': None,
+        'adjusted_note':    ADJUSTED_UNAVAILABLE_NOTE,
         'open_position':    _open_position(ps),
         'closed_trades':    list(reversed(trades)),
         'params':           params,
