@@ -112,6 +112,20 @@ CLOSE_REASON_LABELS = {
 # any totals from the source system.
 DIAGNOSTIC_SLIPPAGE_PCT = 0.05
 
+# crypto_mm_weex has no adjustment_model.py equivalent — the fill-probability
+# / depth-slippage adjustment work (app/live_research.py's `_adjusted_totals`,
+# ported from crypto_mm_mexc's adjustment_model.py, KILL_LOG.md
+# 2026-08-25T20:05:12Z entry) was built for MEXC only and has not been
+# ported here. paper_trade_state.json in this repo has no `totals_adjusted`
+# / `adjustment_model` keys, confirmed by inspection. Every pair below
+# carries this fixed note rather than a computed value.
+ADJUSTED_UNAVAILABLE_NOTE = (
+    "Adjusted P&L not available for WEEX pairs yet — the fill-probability/"
+    "slippage adjustment model (adjustment_model.py) was only built for "
+    "crypto_mm_mexc and hasn't been ported to crypto_mm_weex. Numbers shown "
+    "are raw, unadjusted realized_pnl_pct_sum."
+)
+
 
 def _load_state() -> dict | None:
     try:
@@ -233,6 +247,8 @@ def get_live_research_stats() -> list[dict]:
             'win_rate':        _win_rate(trades),
             'realized_pnl_pct': round(totals.get('realized_pnl_pct_sum', 0.0), 3),
             'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+            'adjusted':        None,
+            'adjusted_note':   ADJUSTED_UNAVAILABLE_NOTE,
         })
     return result
 

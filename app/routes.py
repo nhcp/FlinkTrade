@@ -284,6 +284,57 @@ def api_onboarding_complete():
     return jsonify({'ok': True})
 
 
+# ── Public performance page — risk-metric helpers ─────────────────────────
+# Read-only stats computed from existing trade records for /performance.
+# No trading logic, pair data, or clocks touched.
+
+def _days_running(first_iso):
+    """Whole days from an ISO UTC timestamp (with or without trailing 'Z')
+    to now. Never 0 once there's at least one trade, so the UI never
+    divides by zero."""
+    if not first_iso:
+        return 0
+    try:
+        first = datetime.fromisoformat(first_iso.replace('Z', '+00:00'))
+        now = datetime.now(first.tzinfo) if first.tzinfo else datetime.now()
+        return max(1, (now - first).days)
+    except Exception:
+        return 0
+
+
+def _max_consecutive_losses(returns):
+    worst = cur = 0
+    for r in returns:
+        if r < 0:
+            cur += 1
+            worst = max(worst, cur)
+        else:
+            cur = 0
+    return worst
+
+
+def _sharpe_sortino(trade_returns):
+    """Per-trade Sharpe/Sortino (mean / stdev of individual trade returns).
+    Deliberately NOT annualized: trades fire on signals, not on a fixed
+    interval, so scaling by sqrt(252) or similar would imply a precision
+    the sample doesn't support. Always paired with n in the response so
+    it's read next to its own sample size, not as a standalone figure."""
+    n = len(trade_returns)
+    if n < 5:
+        return {'sharpe': None, 'sortino': None, 'n': n}
+    mean = sum(trade_returns) / n
+    var  = sum((r - mean) ** 2 for r in trade_returns) / (n - 1)
+    std  = var ** 0.5
+    sharpe = round(mean / std, 2) if std > 0 else None
+    downside = [r for r in trade_returns if r < 0]
+    if len(downside) >= 2:
+        dstd = (sum(r ** 2 for r in downside) / len(downside)) ** 0.5
+        sortino = round(mean / dstd, 2) if dstd > 0 else None
+    else:
+        sortino = None
+    return {'sharpe': sharpe, 'sortino': sortino, 'n': n}
+
+
 # ── Public performance page ───────────────────
 @bp.route('/performance')
 def performance_page():
@@ -291,94 +342,115 @@ def performance_page():
 
 @bp.route('/api/performance')
 def api_performance():
-    """Public endpoint — aggregate stats from the platform demo account."""
-    import math
-    from collections import defaultdict
+    """Public endpoint — real paper-trading results for the market-making
+    cohort shown on /performance: 8 pairs on MEXC (app.live_research) plus
+    2 pairs on WEEX (app.live_research_weex). Those modules only read their
+    source systems' already-computed state files
+    (/home/deploy/research/crypto_mm_mexc and .../crypto_mm_weex) — this
+    route pools their per-trade results into one combined book. Distinct
+    from the DCA bot and Strategy Lab elsewhere in this app."""
+    from app.live_research import get_live_research_detail as mexc_detail, PAIRS as MEXC_PAIRS
+    from app.live_research_weex import get_live_research_detail as weex_detail, PAIRS as WEEX_PAIRS
 
-    state  = get_portfolio()           # uses default user_id=None
-    trades = get_trades(limit=10000)   # all trades, newest first
-    trades_asc = list(reversed(trades))
+    pair_details, pooled_trades, starts = [], [], []
 
-    if not trades_asc:
+    for pair in MEXC_PAIRS:
+        d = mexc_detail(pair)
+        if not d:
+            continue
+        pair_details.append(d)
+        pooled_trades.extend(d['closed_trades'])
+        if d.get('start_date_utc'):
+            starts.append(d['start_date_utc'])
+
+    for pair in WEEX_PAIRS:
+        d = weex_detail(pair)
+        if not d:
+            continue
+        pair_details.append(d)
+        pooled_trades.extend(d['closed_trades'])
+        if d.get('start_date_utc'):
+            starts.append(d['start_date_utc'])
+
+    if not pooled_trades:
         return jsonify({
-            'total_trades': 0, 'win_rate': 0, 'total_pnl': 0,
-            'total_pnl_pct': 0, 'max_drawdown': 0, 'max_drawdown_pct': 0,
-            'best_trade': 0, 'worst_trade': 0, 'avg_trade': 0,
-            'profit_factor': 0, 'version_a': {}, 'version_b': {},
-            'equity_curve': [], 'monthly_pnl': [], 'close_reasons': {},
+            'total_trades': 0, 'win_rate': 0, 'cumulative_net_pct': 0,
+            'avg_trade_pct': 0, 'best_trade_pct': 0, 'worst_trade_pct': 0,
+            'max_drawdown_pct': 0, 'sharpe': None, 'sortino': None,
+            'risk_sample_n': 0, 'max_consecutive_losses': 0,
+            'days_running': 0, 'first_trade_date': None,
+            'equity_curve': [], 'pairs': [], 'notional_usdt_per_fill': 50,
         })
 
-    # Equity curve + max drawdown
-    import config as cfg
-    balance  = cfg.STARTING_BALANCE
-    peak     = balance
-    max_dd   = 0.0
-    equity   = []
+    pooled_trades.sort(key=lambda t: t['closed_time_utc'])
 
-    for t in trades_asc:
-        balance += t.get('pnl', 0)
-        peak     = max(peak, balance)
-        dd       = peak - balance
-        max_dd   = max(max_dd, dd)
+    total_trades = len(pooled_trades)
+    wins = sum(1 for t in pooled_trades if t['net_pct'] > 0)
+    win_rate = round(wins / total_trades * 100, 1)
+    cumulative_net_pct = round(sum(t['net_pct'] for t in pooled_trades), 3)
+    avg_trade_pct  = round(cumulative_net_pct / total_trades, 4)
+    best_trade_pct  = round(max(t['net_pct'] for t in pooled_trades), 4)
+    worst_trade_pct = round(min(t['net_pct'] for t in pooled_trades), 4)
+
+    # Pooled equity curve — cumulative sum of per-trade net_pct in time
+    # order, in percentage points, NOT dollars. This cohort's source
+    # systems track a %-return-per-fixed-$50-notional-fill convention
+    # (see KILL_LOG.md's realized_pnl_pct_sum), not a scaling portfolio
+    # balance, so this is not comparable to a dollar equity curve.
+    equity = []
+    running = peak = 0.0
+    max_dd = 0.0
+    seen_ts = {}
+    for t in pooled_trades:
+        running = round(running + t['net_pct'], 4)
+        peak = max(peak, running)
+        max_dd = max(max_dd, peak - running)
         try:
-            from datetime import datetime
-            dt  = datetime.fromisoformat(t.get('exit_time', ''))
-            ts  = int(dt.timestamp())
-        except Exception:
-            ts  = 0
-        equity.append({'time': ts, 'value': round(balance, 2)})
-
-    # Remove duplicate timestamps (keep last)
-    seen = {}
-    for pt in equity:
-        seen[pt['time']] = pt
-    equity_clean = sorted(seen.values(), key=lambda x: x['time'])
-
-    # Version stats
-    ver_stats = get_version_stats()
-
-    # Monthly P&L
-    monthly = defaultdict(float)
-    for t in trades_asc:
-        try:
-            month = t['exit_time'][:7]   # "2025-01"
+            ts = int(datetime.fromisoformat(t['closed_time_utc'].replace('Z', '+00:00')).timestamp())
         except Exception:
             continue
-        monthly[month] += t.get('pnl', 0)
-    monthly_list = [{'month': k, 'pnl': round(v, 2)}
-                    for k, v in sorted(monthly.items())]
+        seen_ts[ts] = round(running, 4)   # keep latest value per timestamp
+    equity = [{'time': ts, 'value': v} for ts, v in sorted(seen_ts.items())]
 
-    # Close reasons
-    reasons = defaultdict(int)
-    for t in trades_asc:
-        reasons[t.get('close_reason', 'unknown')] += 1
+    trade_returns = [t['net_pct'] / 100 for t in pooled_trades]
+    risk = _sharpe_sortino(trade_returns)
+    max_consec = _max_consecutive_losses(trade_returns)
 
-    # Profit factor
-    gross_win  = sum(t.get('pnl', 0) for t in trades_asc if t.get('pnl', 0) > 0)
-    gross_loss = abs(sum(t.get('pnl', 0) for t in trades_asc if t.get('pnl', 0) < 0))
-    pf = round(gross_win / gross_loss, 2) if gross_loss else 0
+    first_start = min(starts) if starts else None
 
-    all_pnls = [t.get('pnl', 0) for t in trades_asc]
-    avg_trade = round(sum(all_pnls) / len(all_pnls), 2) if all_pnls else 0
+    pairs_out = [{
+        'pair':              d['pair'],
+        'exchange':          d['exchange'],
+        'suspended':         d['suspended'],
+        'days_running':      d['days_running'],
+        'trades':            d['complete_rts'] + d['forced_closes'],
+        'complete_rts':      d['complete_rts'],
+        'forced_closes':     d['forced_closes'],
+        'win_rate':          d['win_rate'],
+        'realized_pnl_pct':  d['realized_pnl_pct'],
+        'best_trade_pct':    d['best_trade_pct'],
+        'worst_trade_pct':   d['worst_trade_pct'],
+        'has_open_position': d['open_position'] is not None,
+        'risk_note':         d.get('risk_note'),
+    } for d in pair_details]
 
     return jsonify({
-        'total_trades':    state['total_trades'],
-        'win_rate':        state['win_rate'],
-        'total_pnl':       state['total_pnl'],
-        'total_pnl_pct':   state['total_pnl_pct'],
-        'max_drawdown':    round(max_dd, 2),
-        'max_drawdown_pct': round(max_dd / cfg.STARTING_BALANCE * 100, 2),
-        'best_trade':      state['best_trade'],
-        'worst_trade':     state['worst_trade'],
-        'avg_trade':       avg_trade,
-        'profit_factor':   pf,
-        'version_a':       ver_stats.get('A', {}),
-        'version_b':       ver_stats.get('B', {}),
-        'equity_curve':    equity_clean,
-        'monthly_pnl':     monthly_list,
-        'close_reasons':   dict(reasons),
-        'starting_balance': cfg.STARTING_BALANCE,
-        'current_balance':  state['balance'],
+        'total_trades':       total_trades,
+        'win_rate':           win_rate,
+        'cumulative_net_pct': cumulative_net_pct,
+        'avg_trade_pct':      avg_trade_pct,
+        'best_trade_pct':     best_trade_pct,
+        'worst_trade_pct':    worst_trade_pct,
+        'max_drawdown_pct':   round(max_dd, 4),
+        'sharpe':             risk['sharpe'],
+        'sortino':            risk['sortino'],
+        'risk_sample_n':      risk['n'],
+        'max_consecutive_losses': max_consec,
+        'days_running':       _days_running(first_start),
+        'first_trade_date':   first_start[:10] if first_start else None,
+        'equity_curve':       equity,
+        'pairs':              pairs_out,
+        'notional_usdt_per_fill': 50,
     })
 
 

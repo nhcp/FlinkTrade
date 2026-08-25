@@ -127,14 +127,25 @@
             <th class="text-right px-4 py-3">Round-Trips</th>
             <th class="text-right px-4 py-3">Win %</th>
             <th class="text-right px-4 py-3">Realized PnL %</th>
+            <th class="text-right px-4 py-3">Adjusted PnL %</th>
+            <th class="text-center px-4 py-3">Toxic-Flow</th>
+            <th class="text-center px-4 py-3">Neg. Control</th>
             <th class="text-center px-4 py-3">Open</th>
           </tr>
         </thead>
         <tbody id="live-research-table-body">
-          <tr><td colspan="8" class="text-center py-8 text-gray-600">Loading…</td></tr>
+          <tr><td colspan="11" class="text-center py-8 text-gray-600">Loading…</td></tr>
         </tbody>
       </table>
     </div>
+    <p class="text-gray-600 text-xs mt-2">
+      Adjusted PnL applies crypto_mm_mexc's fill-probability + depth-slippage model
+      (<code class="text-gray-500">adjustment_model.py</code>) on top of the raw realized number; confidence
+      chip reflects depth-snapshot count exactly as the source system's own <code class="text-gray-500">paper_trade.py --status</code>
+      reports it. Toxic-Flow is a one-time 2σ/3σ/5σ shock diagnostic (KILL_LOG.md, commit
+      <code class="text-gray-500">359defa</code>) — not run on a schedule. Neg. Control is the weekly random-entry/shuffled-price
+      re-check (Sunday 09:00 UTC cron); the date shown is when that run last executed, not today.
+    </p>
   </div>
 
   <!-- Live Research (WEEX) — separate exchange, separate system, own fee schedule, read-only -->
@@ -161,14 +172,20 @@
             <th class="text-right px-4 py-3">Round-Trips</th>
             <th class="text-right px-4 py-3">Win %</th>
             <th class="text-right px-4 py-3">Realized PnL %</th>
+            <th class="text-right px-4 py-3">Adjusted PnL %</th>
             <th class="text-center px-4 py-3">Open</th>
           </tr>
         </thead>
         <tbody id="live-research-weex-table-body">
-          <tr><td colspan="8" class="text-center py-8 text-gray-600">Loading…</td></tr>
+          <tr><td colspan="9" class="text-center py-8 text-gray-600">Loading…</td></tr>
         </tbody>
       </table>
     </div>
+    <p class="text-gray-600 text-xs mt-2">
+      No adjusted-P&L column data yet — crypto_mm_weex has no <code class="text-gray-500">adjustment_model.py</code>
+      equivalent of the MEXC fill-probability/depth-slippage model, so figures shown are raw
+      <code class="text-gray-500">realized_pnl_pct_sum</code> only.
+    </p>
   </div>
 
   <!-- Spread-Width Forward Test (MEXC) — 42-instance cohort, separate from Live Research above -->
@@ -618,6 +635,37 @@ function renderLiveResearch(pairs) {
     const flag = p.risk_note
       ? `<div class="mt-1 text-[11px] leading-snug px-1.5 py-0.5 rounded bg-yellow-900/50 text-yellow-400 border border-yellow-700/40 inline-block max-w-xs">⚠ ${p.risk_note}</div>`
       : '';
+
+    let adjustedCell = '<span class="text-gray-600 text-xs">—</span>';
+    if (p.adjusted) {
+      const a = p.adjusted;
+      const adjStr = (a.realized_pnl_pct_adjusted >= 0 ? '+' : '') + a.realized_pnl_pct_adjusted.toFixed(3) + '%';
+      const deltaStr = (a.delta_pp >= 0 ? '+' : '') + a.delta_pp.toFixed(2) + 'pp';
+      adjustedCell = `<span class="font-semibold ${pnlClass(a.realized_pnl_pct_adjusted)}">${adjStr}</span>
+        <div class="text-[11px] text-gray-500">Δ ${deltaStr} · ${a.confidence}</div>`;
+    }
+
+    let toxicCell = '<span class="text-gray-600 text-xs">n/a</span>';
+    if (p.toxic_flow) {
+      if (p.toxic_flow.available) {
+        const shocks = ['2sigma', '3sigma', '5sigma'].map(k => {
+          const pass = p.toxic_flow[k] === 'PASS';
+          return `<span class="text-[11px] px-1 rounded ${pass ? 'bg-green-900/40 text-green-400' : 'bg-red-900/40 text-red-400'}">${k.replace('sigma', 'σ')} ${pass ? '✓' : '✗'}</span>`;
+        }).join(' ');
+        toxicCell = `<div class="flex gap-0.5 justify-center flex-wrap">${shocks}</div>`;
+      } else {
+        toxicCell = `<span class="text-[11px] px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-400 border border-amber-700/40" title="${p.toxic_flow.note}">not run</span>`;
+      }
+    }
+
+    let ncCell = '<span class="text-gray-600 text-xs">—</span>';
+    if (p.negative_control) {
+      const pass = p.negative_control.status === 'PASS';
+      const asOf = p.negative_control.as_of_utc ? p.negative_control.as_of_utc.slice(0, 10) : '?';
+      ncCell = `<span class="text-[11px] px-1.5 py-0.5 rounded ${pass ? 'bg-green-900/40 text-green-400' : 'bg-red-900/40 text-red-400'}">${p.negative_control.status}</span>
+        <div class="text-[10px] text-gray-600">as of ${asOf}</div>`;
+    }
+
     return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${p.risk_note ? 'bg-yellow-950/10' : ''}">
       <td class="px-4 py-3">
         <a href="/strategy-lab/live-research/${p.pair}" class="text-white hover:text-purple-400 font-semibold text-sm transition">${p.pair}</a>
@@ -633,6 +681,9 @@ function renderLiveResearch(pairs) {
       <td class="px-4 py-3 text-right text-gray-300">${p.complete_rts}</td>
       <td class="px-4 py-3 text-right text-gray-300">${winStr}</td>
       <td class="px-4 py-3 text-right font-semibold ${pnlClass(p.realized_pnl_pct)}">${pnlStr}</td>
+      <td class="px-4 py-3 text-right">${adjustedCell}</td>
+      <td class="px-4 py-3 text-center">${toxicCell}</td>
+      <td class="px-4 py-3 text-center">${ncCell}</td>
       <td class="px-4 py-3 text-center">
         <span class="text-xs ${p.has_open_position ? 'text-blue-400 font-semibold' : 'text-gray-600'}">${p.has_open_position ? 'Open' : '—'}</span>
       </td>
@@ -672,6 +723,9 @@ function renderLiveResearchWeex(pairs) {
       <td class="px-4 py-3 text-right text-gray-300">${p.complete_rts}</td>
       <td class="px-4 py-3 text-right text-gray-300">${winStr}</td>
       <td class="px-4 py-3 text-right font-semibold ${pnlClass(p.realized_pnl_pct)}">${pnlStr}</td>
+      <td class="px-4 py-3 text-right">
+        <span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-500 border border-gray-700/40" title="${p.adjusted_note || ''}">n/a</span>
+      </td>
       <td class="px-4 py-3 text-center">
         <span class="text-xs ${p.has_open_position ? 'text-blue-400 font-semibold' : 'text-gray-600'}">${p.has_open_position ? 'Open' : '—'}</span>
       </td>
@@ -716,6 +770,14 @@ function renderCohort(instances) {
       const flag = r.risk_note
         ? `<div class="mt-1 text-[11px] leading-snug px-1.5 py-0.5 rounded bg-yellow-900/50 text-yellow-400 border border-yellow-700/40 inline-block max-w-xs">⚠ ${r.risk_note}</div>`
         : '';
+      let adjustedCell = '<span class="text-gray-600 text-xs">—</span>';
+      if (r.adjusted) {
+        const a = r.adjusted;
+        const adjStr = (a.realized_pnl_pct_adjusted >= 0 ? '+' : '') + a.realized_pnl_pct_adjusted.toFixed(3) + '%';
+        const deltaStr = (a.delta_pp >= 0 ? '+' : '') + a.delta_pp.toFixed(2) + 'pp';
+        adjustedCell = `<span class="font-semibold ${pnlClass(a.realized_pnl_pct_adjusted)}">${adjStr}</span>
+          <div class="text-[11px] text-gray-500">Δ ${deltaStr} · ${a.confidence}</div>`;
+      }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${r.risk_note ? 'bg-yellow-950/10' : ''}">
         <td class="px-4 py-2.5">
           <a href="/strategy-lab/live-research/${r.instance_id}" class="text-white hover:text-amber-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
@@ -732,6 +794,7 @@ function renderCohort(instances) {
         <td class="px-4 py-2.5 text-right text-gray-300">${r.forced_closes}</td>
         <td class="px-4 py-2.5 text-right text-gray-300">${winStr}</td>
         <td class="px-4 py-2.5 text-right font-semibold ${pnlClass(r.realized_pnl_pct)}">${pnlStr}</td>
+        <td class="px-4 py-2.5 text-right">${adjustedCell}</td>
       </tr>`;
     }).join('');
 
@@ -757,6 +820,7 @@ function renderCohort(instances) {
               <th class="text-right px-4 py-2">Forced</th>
               <th class="text-right px-4 py-2">Win %</th>
               <th class="text-right px-4 py-2">Realized PnL %</th>
+              <th class="text-right px-4 py-2">Adjusted PnL %</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -805,6 +869,14 @@ function renderHoldSpreadMatrix(instances) {
     const rowsHtml = sortedRows.map(r => {
       const winStr = r.win_rate === null || r.win_rate === undefined ? '—' : r.win_rate.toFixed(1) + '%';
       const pnlStr = (r.realized_pnl_pct >= 0 ? '+' : '') + r.realized_pnl_pct.toFixed(3) + '%';
+      let adjustedCell = '<span class="text-gray-600 text-xs">—</span>';
+      if (r.adjusted) {
+        const a = r.adjusted;
+        const adjStr = (a.realized_pnl_pct_adjusted >= 0 ? '+' : '') + a.realized_pnl_pct_adjusted.toFixed(3) + '%';
+        const deltaStr = (a.delta_pp >= 0 ? '+' : '') + a.delta_pp.toFixed(2) + 'pp';
+        adjustedCell = `<span class="font-semibold ${pnlClass(a.realized_pnl_pct_adjusted)}">${adjStr}</span>
+          <div class="text-[11px] text-gray-500">Δ ${deltaStr} · ${a.confidence}</div>`;
+      }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30">
         <td class="px-4 py-2.5">
           <a href="/strategy-lab/live-research/${r.instance_id}" class="text-white hover:text-sky-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
@@ -821,6 +893,7 @@ function renderHoldSpreadMatrix(instances) {
         <td class="px-4 py-2.5 text-right text-gray-300">${r.forced_closes}</td>
         <td class="px-4 py-2.5 text-right text-gray-300">${winStr}</td>
         <td class="px-4 py-2.5 text-right font-semibold ${pnlClass(r.realized_pnl_pct)}">${pnlStr}</td>
+        <td class="px-4 py-2.5 text-right">${adjustedCell}</td>
       </tr>`;
     }).join('');
 
@@ -847,6 +920,7 @@ function renderHoldSpreadMatrix(instances) {
               <th class="text-right px-4 py-2">Forced</th>
               <th class="text-right px-4 py-2">Win %</th>
               <th class="text-right px-4 py-2">Realized PnL %</th>
+              <th class="text-right px-4 py-2">Adjusted PnL %</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -893,6 +967,14 @@ function renderCohortGroups(instances, cfg) {
       const flag = r.risk_note
         ? `<div class="mt-1 text-[11px] leading-snug px-1.5 py-0.5 rounded bg-yellow-900/50 text-yellow-400 border border-yellow-700/40 inline-block max-w-xs">⚠ ${r.risk_note}</div>`
         : '';
+      let adjustedCell = '<span class="text-gray-600 text-xs">—</span>';
+      if (r.adjusted) {
+        const a = r.adjusted;
+        const adjStr = (a.realized_pnl_pct_adjusted >= 0 ? '+' : '') + a.realized_pnl_pct_adjusted.toFixed(3) + '%';
+        const deltaStr = (a.delta_pp >= 0 ? '+' : '') + a.delta_pp.toFixed(2) + 'pp';
+        adjustedCell = `<span class="font-semibold ${pnlClass(a.realized_pnl_pct_adjusted)}">${adjStr}</span>
+          <div class="text-[11px] text-gray-500">Δ ${deltaStr} · ${a.confidence}</div>`;
+      }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${r.risk_note ? 'bg-yellow-950/10' : ''}">
         <td class="px-4 py-2.5">
           <a href="${cfg.hrefPrefix}${r.instance_id}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
@@ -909,6 +991,7 @@ function renderCohortGroups(instances, cfg) {
         <td class="px-4 py-2.5 text-right text-gray-300">${r.forced_closes}</td>
         <td class="px-4 py-2.5 text-right text-gray-300">${winStr}</td>
         <td class="px-4 py-2.5 text-right font-semibold ${pnlClass(r.realized_pnl_pct)}">${pnlStr}</td>
+        <td class="px-4 py-2.5 text-right">${adjustedCell}</td>
       </tr>`;
     }).join('');
 
@@ -934,6 +1017,7 @@ function renderCohortGroups(instances, cfg) {
               <th class="text-right px-4 py-2">Forced</th>
               <th class="text-right px-4 py-2">Win %</th>
               <th class="text-right px-4 py-2">Realized PnL %</th>
+              <th class="text-right px-4 py-2">Adjusted PnL %</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -971,6 +1055,14 @@ function renderHoldSpreadGroups(instances, cfg) {
     const rowsHtml = sortedRows.map(r => {
       const winStr = r.win_rate === null || r.win_rate === undefined ? '—' : r.win_rate.toFixed(1) + '%';
       const pnlStr = (r.realized_pnl_pct >= 0 ? '+' : '') + r.realized_pnl_pct.toFixed(3) + '%';
+      let adjustedCell = '<span class="text-gray-600 text-xs">—</span>';
+      if (r.adjusted) {
+        const a = r.adjusted;
+        const adjStr = (a.realized_pnl_pct_adjusted >= 0 ? '+' : '') + a.realized_pnl_pct_adjusted.toFixed(3) + '%';
+        const deltaStr = (a.delta_pp >= 0 ? '+' : '') + a.delta_pp.toFixed(2) + 'pp';
+        adjustedCell = `<span class="font-semibold ${pnlClass(a.realized_pnl_pct_adjusted)}">${adjStr}</span>
+          <div class="text-[11px] text-gray-500">Δ ${deltaStr} · ${a.confidence}</div>`;
+      }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30">
         <td class="px-4 py-2.5">
           <a href="${cfg.hrefPrefix}${r.instance_id}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
@@ -987,6 +1079,7 @@ function renderHoldSpreadGroups(instances, cfg) {
         <td class="px-4 py-2.5 text-right text-gray-300">${r.forced_closes}</td>
         <td class="px-4 py-2.5 text-right text-gray-300">${winStr}</td>
         <td class="px-4 py-2.5 text-right font-semibold ${pnlClass(r.realized_pnl_pct)}">${pnlStr}</td>
+        <td class="px-4 py-2.5 text-right">${adjustedCell}</td>
       </tr>`;
     }).join('');
 
@@ -1013,6 +1106,7 @@ function renderHoldSpreadGroups(instances, cfg) {
               <th class="text-right px-4 py-2">Forced</th>
               <th class="text-right px-4 py-2">Win %</th>
               <th class="text-right px-4 py-2">Realized PnL %</th>
+              <th class="text-right px-4 py-2">Adjusted PnL %</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>

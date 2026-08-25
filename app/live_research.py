@@ -34,6 +34,34 @@ RISK_NOTES = {
                 '14 of 567 fills). Watch rate drift first.'),
 }
 
+# ── Toxic-flow stress test (one-time diagnostic, no cron — see KILL_LOG.md
+# 2026-08-25T19:51:55Z entry, commit 359defa) ───────────────────────────────
+# Synthetic 2σ/3σ/5σ permanent price-level shock injected into each pair's
+# own historical bar series, then checked for fill-adjusted-P&L-positive.
+# That run covered the original 7 live pairs only — NILUSDT onboarded
+# 2026-08-23, after the run, and has no separate toxic-flow diagnostic of
+# its own since. Deliberately absent from this dict rather than backfilled
+# with an assumed result; get_live_research_stats() flags it as
+# unavailable instead of silently omitting it.
+TOXIC_FLOW_SOURCE = 'KILL_LOG.md 2026-08-25T19:51:55Z (commit 359defa)'
+TOXIC_FLOW_RESULTS = {
+    'MINAUSDT':   {'2sigma': 'PASS', '3sigma': 'PASS', '5sigma': 'PASS'},
+    'SFPUSDT':    {'2sigma': 'PASS', '3sigma': 'PASS', '5sigma': 'PASS'},
+    'XYOUSDT':    {'2sigma': 'PASS', '3sigma': 'PASS', '5sigma': 'PASS'},
+    'GOATUSDT':   {'2sigma': 'PASS', '3sigma': 'PASS', '5sigma': 'PASS'},
+    'XPRUSDT':    {'2sigma': 'PASS', '3sigma': 'PASS', '5sigma': 'PASS'},
+    'PIPPINUSDT': {'2sigma': 'PASS', '3sigma': 'PASS', '5sigma': 'PASS'},
+    'SUSDT':      {'2sigma': 'PASS', '3sigma': 'PASS', '5sigma': 'PASS'},
+}
+
+# ── Weekly negative-control re-run (Sunday 09:00 UTC cron — see
+# negative_control_check.py) ────────────────────────────────────────────────
+NEGATIVE_CONTROL_FILE = os.path.join(
+    os.path.dirname(RESEARCH_DATA_DIR), 'docs', 'NEGATIVE_CONTROL_WEEKLY.md'
+)
+_NC_RUN_HEADER_RE = re.compile(r'^## (\S+) — weekly negative-control re-run', re.MULTILINE)
+_NC_PAIR_RE = re.compile(r'\*\*([A-Z0-9]+USDT)\*\*:.*?-> \*\*(PASS|FAIL)')
+
 CLOSE_REASON_LABELS = {
     'COMPLETE_RT':       'Round-trip complete (both legs filled)',
     'FORCED_CLOSE_BID':  'Forced close (max hold reached)',
@@ -237,6 +265,62 @@ def _win_rate(trades: list[dict]) -> float | None:
     return round(wins / len(trades) * 100, 1)
 
 
+def _load_latest_negative_control() -> dict:
+    """Parse the most recent run block from docs/NEGATIVE_CONTROL_WEEKLY.md
+    (append-only, one '## <timestamp> — weekly negative-control re-run'
+    block per cron run). Returns {'as_of_utc': <run timestamp or None>,
+    'results': {pair: 'PASS'/'FAIL'}} — empty results if the file is
+    missing/unparseable so a pair's chip just doesn't render rather than
+    showing a stale guess."""
+    try:
+        with open(NEGATIVE_CONTROL_FILE) as f:
+            text = f.read()
+    except OSError:
+        return {'as_of_utc': None, 'results': {}}
+
+    headers = list(_NC_RUN_HEADER_RE.finditer(text))
+    if not headers:
+        return {'as_of_utc': None, 'results': {}}
+    last = headers[-1]
+    next_header = _NC_RUN_HEADER_RE.search(text, last.end())
+    block = text[last.end():next_header.start() if next_header else len(text)]
+    results = {m.group(1): m.group(2) for m in _NC_PAIR_RE.finditer(block)}
+    return {'as_of_utc': last.group(1), 'results': results}
+
+
+def _adjusted_totals(ps: dict) -> dict | None:
+    """totals_adjusted + adjustment_model, as written by
+    crypto_mm_mexc/src/adjustment_model.py into paper_trade_state.json (see
+    KILL_LOG.md 2026-08-25T20:05:12Z entry). Confidence label is passed
+    through verbatim from the source system's own `paper_trade.py --status`
+    output ("thin (N snapshots)" / "robust (N snapshots)"), not
+    re-derived here."""
+    totals_adjusted = ps.get('totals_adjusted')
+    adjustment_model = ps.get('adjustment_model')
+    if not totals_adjusted or not adjustment_model:
+        return None
+    delta_pp = round(
+        totals_adjusted.get('slippage_adjustment_pct_sum', 0.0) +
+        totals_adjusted.get('fill_prob_adjustment_pct_sum', 0.0), 4
+    )
+    return {
+        'realized_pnl_pct_adjusted': round(totals_adjusted.get('realized_pnl_pct_sum_adjusted', 0.0), 3),
+        'delta_pp':                  delta_pp,
+        'confidence':                adjustment_model.get('confidence'),
+    }
+
+
+def _toxic_flow_entry(pair: str) -> dict:
+    result = TOXIC_FLOW_RESULTS.get(pair)
+    if result is None:
+        return {
+            'available': False,
+            'note': (f'No toxic-flow diagnostic recorded for {pair} — the '
+                      f'{TOXIC_FLOW_SOURCE} run covered the original 7 pairs only.'),
+        }
+    return {'available': True, 'source': TOXIC_FLOW_SOURCE, **result}
+
+
 def get_live_research_stats() -> list[dict]:
     state = _load_state()
     if state is None:
@@ -244,6 +328,7 @@ def get_live_research_stats() -> list[dict]:
     events = _load_events()
 
     taker_fee_pct = state.get('params', {}).get('taker_fee_pct', 0.05)
+    neg_control = _load_latest_negative_control()
 
     result = []
     for pair in PAIRS:
@@ -252,6 +337,7 @@ def get_live_research_stats() -> list[dict]:
             continue
         totals = ps.get('totals', {})
         trades = [t for e in _closed_events_for_pair(pair, events) if (t := _parse_trade(e, taker_fee_pct))]
+        nc_status = neg_control['results'].get(pair)
         result.append({
             'pair':            pair,
             'suspended':       bool(ps.get('suspended')),
@@ -263,6 +349,12 @@ def get_live_research_stats() -> list[dict]:
             'realized_pnl_pct': round(totals.get('realized_pnl_pct_sum', 0.0), 3),
             'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
             'risk_note':       RISK_NOTES.get(pair),
+            'adjusted':        _adjusted_totals(ps),
+            'toxic_flow':      _toxic_flow_entry(pair),
+            'negative_control': (
+                {'status': nc_status, 'as_of_utc': neg_control['as_of_utc']}
+                if nc_status else None
+            ),
         })
     return result
 
@@ -308,6 +400,7 @@ def get_cohort_stats(base_pairs: list[str] | None = None) -> list[dict]:
                 'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
                 'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
                 'risk_note':         COHORT_NOTES.get(symbol),
+                'adjusted':          _adjusted_totals(ps),
             })
     return result
 
@@ -353,6 +446,7 @@ def get_hold_spread_matrix_stats(base_pairs: list[str] | None = None) -> list[di
                     'win_rate':          _win_rate(trades),
                     'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
                     'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+                    'adjusted':          _adjusted_totals(ps),
                 })
     return result
 

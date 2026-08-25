@@ -831,7 +831,11 @@ trigger percentile (no sweep was pre-registered or run — re-parameterizing
 after this KILL would need a fresh pre-registration, not an edit to this
 one); or the other two forced-flow mechanisms named in the original task
 brief (liquidation cascades, index reconstitution), which remain
-unexplored.
+unexplored. **Liquidation cascades specifically: no collector has ever
+been built for this** — confirmed again by the 2026-08-24 recon pass
+below ("Liquidation-cascade momentum-following — informal recon" item
+4). Do not treat this mechanism as having live infrastructure or an
+in-progress data collection window until a collector actually exists.
 
 Full per-window metrics, negative-control distributions, and the
 condition-by-condition table: `research/KILL_LOG.md`
@@ -1307,3 +1311,177 @@ addressed by this result.
 
 Full per-variant, per-symbol metrics: `research/KILL_LOG.md`
 (`ts_momentum_weekly_v1` entry, 2026-08-21, commit `5fef6d34`).
+
+## Recon pass — four feasibility checks, MEXC S8 pairs (2026-08-24)
+
+**Not pre-registered gates — do not read any item below as a KILL.**
+Everything here is diagnostic/feasibility recon run against `crypto_mm_mexc`'s
+current live S8 pairs (`MINA, KAVA, SFP, XYO, GOAT, XPR, PIPPIN, S, NIL` —
+see that repo's `src/paper_trade.py` `PAIRS`), explicitly scoped to *not*
+build strategy logic or pre-register anything. Same category distinction as
+`ETHWUSDT`'s registration-gate rejection in that repo's docs: a "not viable"
+or "inconclusive" finding here means the idea didn't clear a feasibility
+bar before design work started, not that a registered strategy failed
+validation. Nothing here belongs in `research/KILL_LOG.md`.
+
+**1. Token unlock/vesting-cliff selling pressure — explored, partially
+viable (weak signal).** Usable aggregator coverage (tokenomist.ai,
+CryptoRank, DropsTab, DeFiLlama) varies sharply by token: **NIL and MINA**
+have real, currently-tracked vesting schedules and are worth a real look if
+this is pursued further — a spot-check of NIL's 2026-06-24 scheduled unlock
+against MEXC's own daily klines found that date was the sharpest single-day
+drop (-6.4%) in the surrounding two weeks, though on unremarkable volume and
+from a single event, so this is suggestive, not confirmatory. **KAVA, SFP,
+XYO** are stale — 2018/2019-era ICO/IEO tokens with no active 2026 unlock
+events found, plausibly already fully circulating. **GOAT, PIPPIN** are
+structurally inapplicable — both are pump.fun-style fair-launch meme coins,
+100% unlocked within a day of their 2024 launches, no vesting mechanism
+exists to test. **XPR** is inconclusive from a quick check — real project
+(Proton/XPR Network payments chain), but no dedicated vesting-schedule page
+turned up; would need a direct site check to resolve either way.
+
+**2. Funding-settlement microstructure — explored, not viable.** 7 of 9 S8
+pairs have MEXC perp contracts (XYO and XPR do not — no perp market exists
+for either, so items 2 and 3 don't apply to them). Compared 10 days of
+1-minute price action in ±15/30min windows around every funding settlement
+(4h or 8h cycle, pair-dependent) against a random-time baseline of matched
+size: no consistent sign or magnitude across pairs, and the random-time
+baseline matched or exceeded the settlement-anchored effect on several
+pairs (e.g. PIPPIN: settlement t=2.02 vs. random t=3.03) — the textbook
+signature of ambient noise, not a settlement-specific pattern. Separately,
+**historical open interest cannot be backtested at all** — MEXC's public
+futures API only exposes current OI (`holdVol` on the ticker endpoint), no
+historical OI series exists publicly. If this is ever revisited, OI can
+only be collected forward from whenever collection starts, never
+reconstructed after the fact.
+
+**3. Spot-perp basis convergence — explored, not viable via taker-crossing
+at visible depth, but flagged as a genuinely open sub-question.** Spot and
+perp books are both live for the same 7 perp-eligible pairs. A short live
+sample (10 snapshots, 15s apart) showed real, persistent per-pair basis —
+not zero-mean noise (e.g. MINA held a consistent ~-15 to -32bps perp
+discount; GOAT a consistent ~+13 to +31bps perp premium) — but the
+round-trip taker fee floor (~14bps: 5bps spot taker + 2bps perp taker,
+doubled for entry+exit) was cleared on only one snapshot, for one pair
+(GOAT, by ~5bps), and top-of-book depth was thin and asymmetric enough
+(single-digit-to-low-hundreds USDT notional on the thin side in several
+snapshots) to undercut even that. **What was not tested:** a maker-both-legs
+(0% fee both sides) execution path, and whether the observed basis actually
+mean-reverts — the sample only captured static divergence over ~2.5
+minutes, not convergence dynamics. A longer live sample would be needed to
+close this out either way; it is open, not closed.
+
+**4. Liquidation-cascade momentum-following variant — explored, not
+viable: no collector exists.** This is the important correction from this
+pass. An exhaustive search — every sibling repo (`FlinkTrade`,
+`c13-paper-trade`, `funding-logger`, `fx-research`, `rule-lab`,
+`crypto_mm_weex`, `crypto_mm_kcex_weex`), crontab, systemd services, and
+running processes on this host — found **no Binance forceOrder WebSocket
+collector anywhere**: no file, no service, no cron entry, no process.
+Nothing has ever been collecting liquidation-cascade data on this host, so
+**there is no 90-day (or any) backtest-unlock date pending** — any prior
+reference to one does not correspond to anything real and should not be
+treated as live infrastructure. This matches what this doc's own
+leveraged-token-rebalancing section already said above ("remain
+unexplored") — the difference is this pass confirmed it directly by
+searching the filesystem/cron/services rather than inferring it from the
+research thread. If this mechanism is wanted, a collector needs to be
+built and run forward from whenever that happens — there is no historical
+liquidation data sitting anywhere to backtest against today.
+
+**Process note.** Item 1 was initially delegated to a forked sub-agent,
+which got stuck after ~9 minutes / ~230K tokens echoing coordinator-style
+"waiting on the other items" status text instead of returning its actual
+research findings, across three separate completion notifications. It was
+abandoned and the research was redone directly in the main session. Worth
+remembering if forking sub-agents for parallel recon again: verify a fork's
+first real completion actually contains findings before trusting later
+notifications from the same agent to eventually deliver them.
+
+## Recon pass — four feasibility checks, all 10 live pairs across MEXC + WEEX (2026-08-24), Batch B
+
+**Not pre-registered gates — do not read any item below as a KILL.**
+Same category distinction as Batch A directly above: a "not viable" or
+"worth monitoring" finding here means a filter/gate idea didn't clear a
+feasibility bar, not that a registered strategy failed validation. This
+batch covers items 4/5/9/10 of the same 10-item backlog Batch A drew items
+1-4 from, run against `crypto_mm_mexc`'s 8 live pairs (MINA, SFP, XYO,
+GOAT, XPR, PIPPIN, S, NIL — KAVA excluded, suspended 2026-08-15; ETHW
+excluded, evaluated and rejected, neither is a live pair) plus
+`crypto_mm_weex`'s 2 live pairs (NODL, CAPINFRA). Nothing here belongs in
+either repo's `KILL_LOG.md`.
+
+**4. Weekend/off-hours liquidity-gap widening — explored, not viable as a
+filter.** Compared ask-fill AS@1h and forced-close severity, weekday vs.
+weekend and thin-liquidity vs. normal hours (thin hours defined empirically
+as the bottom quartile of pooled, per-pair-normalized hourly volume:
+00:00/03:00/04:00/20:00/22:00/23:00 UTC), across all 10 pairs. No real
+effect found: thin-hour ask-fill AS@1h was actually *better* (+0.0707%)
+than normal-hour (-0.0515%) — backwards from the liquidity-gap hypothesis.
+The pooled weekend-vs-weekday forced-close gap (-1.13% → -1.48%) doesn't
+hold sign consistently pair-to-pair (MINA's own weekday/weekend split runs
+the opposite direction) and is driven almost entirely by SFP's thin n=5
+weekend sample — every other pair's per-bucket forced-close n is 0-2.
+Live history is too short/noisy to support a weekend-suspend or
+thin-hour-widen rule today; revisit once weekend forced-close counts clear
+n≥20/pair.
+
+**5. Multi-level laddered quoting — explored, feasible but forward-looking
+only.** Neither repo places any real order today — both `crypto_mm_mexc`
+and `crypto_mm_weex` are pure public-kline paper simulations (no API keys,
+no request-signing code, no order-placement endpoint called anywhere in
+either `src/` tree). So this is a question about eventual real deployment,
+not a current constraint. **MEXC:** comfortable — 500 max open orders per
+account (not per-symbol), a batch endpoint up to 20 orders/request; the
+current 8-pair scale, laddered at e.g. 4 bid + 4 ask levels (64 resting
+orders), is 13% of the account cap. **WEEX:** likely fine at current
+2-pair scale but the max-open-orders ceiling isn't published anywhere in
+WEEX's docs — a genuine documentation gap, flagged rather than guessed at;
+should be pulled directly from `GET /api/v3/exchangeInfo` before anyone
+relies on it with real capital.
+
+**9. Volatility-of-volatility pool-wide screen — explored, real signal on
+one case, too fragile for a hard gate yet.** Verified the premise rather
+than assuming it: MINA's raw AS@1h first breached -0.15% at 2026-08-18
+15:00Z, and the rolling-20-fill G4 gate sustained breach from 2026-08-21
+10:00Z, deepening to -0.99% by 08-22 — a real regime shift, confirmed
+directly from `paper_trade_events.csv`, not inferred from any prior doc (no
+prior doc recorded it). A vol-of-vol metric (rolling std of rolling
+realized vol) on the same series shows elevation ~36h before the sustained
+breach, but with one false-start reset in between, and its dominant spike
+actually lands *after* the breach — a lagging confirmation more than a
+leading indicator on this single case. Applied pool-wide: GOAT and PIPPIN
+have both already posted higher peak vol-of-vol than MINA ever hit
+pre-breach, with no G4 failure on either — so a single fixed pool-wide
+threshold would false-positive on them today. If pursued further: a
+self-relative rule (flag at 1.5-2x a pair's own trailing mean, not a fixed
+pool-wide number) fits MINA's case without that false-positive problem.
+Status: worth cheap ongoing monitoring/logging, not worth automating into
+a gate off one confirmed case.
+
+**10. Cross-pair lead-lag on correlated microcap moves — explored, clean
+negative result.** No correlation matrix existed across these 10 pairs
+before this pass — built one fresh, pairwise-overlapping windows across all
+45 pair combinations (hourly log returns). Only 3 pairs clear |r| > 0.3:
+SUSDT-CAPINFRAUSDT (+0.41), MINAUSDT-SUSDT (+0.32), GOATUSDT-SUSDT (+0.30,
+borderline) — everything else in the 45-pair matrix is essentially
+uncorrelated. Cross-correlation at lags -6h to +6h on all three shows the
+peak sitting exactly at lag 0, with neighboring lags flat-to-negative-noise
+and no monotonic decay or secondary peak — contemporaneous shared-market
+co-movement (SUSDT is the common thread in all three; plausibly a generic
+higher-beta pair rather than something structurally linked to the other
+two specifically), not one pair's moves preceding another's. No exploitable
+lead-lag exists in current data — this is a negative result, not a
+"needs more data" placeholder.
+
+**Process note.** This batch ran as a second, parallel Claude Code session
+against the same two repos (`crypto_mm_mexc` session handling items
+4/5/9/10; a separate session handling items 1/2/3/6 of the same 10-item
+backlog, the source of Batch A above). A cross-session message flagged a
+possible duplicate-effort mixup mid-run; checked directly against both
+sessions' actual item lists and confirmed no overlap — the two sessions
+worked disjoint item sets throughout, no duplicate work occurred. Items
+4/9/10's data work was delegated to three parallel forked sub-agents
+(inheriting full session context, unlike Batch A's item-1 fork which
+started cold); all three returned real findings on their first
+completion notification, no repeat of Batch A's stuck-fork issue.
