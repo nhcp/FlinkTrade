@@ -16,8 +16,16 @@
     .status-paper   { background: rgba(59,130,246,0.15); color: #93c5fd; border: 1px solid rgba(59,130,246,0.35); }
     .status-stress  { background: rgba(234,179,8,0.15);  color: #fde047; border: 1px solid rgba(234,179,8,0.35); }
     .status-staged  { background: rgba(34,197,94,0.15);  color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
+    .status-full    { background: rgba(34,197,94,0.9);   color: #052e16; border: 1px solid rgba(34,197,94,0.9); }
     .exch-mexc { background: rgba(139,92,246,0.15); color: #c4b5fd; border: 1px solid rgba(139,92,246,0.35); }
     .exch-weex { background: rgba(6,182,212,0.15);  color: #67e8f9; border: 1px solid rgba(6,182,212,0.35); }
+    #pairs-table-head th.sortable { cursor: pointer; user-select: none; }
+    #pairs-table-head th.sortable:hover { color: #d1d5db; }
+    #pairs-table-head th.sort-active { color: #f9fafb; }
+    .sort-indicator { display: inline-block; width: 0.9em; margin-left: 0.15rem; color: #22c55e; }
+    @media (max-width: 480px) {
+      .stat-val { font-size: 1.5rem; }
+    }
   </style>
 </head>
 <body>
@@ -67,6 +75,9 @@
       <span class="status-tag status-paper">Paper validation</span>
     </div>
     <p class="text-gray-400 max-w-2xl text-sm sm:text-base">Real results from 10 live paper-trading market-making bots — 8 pairs on MEXC, 2 on WEEX — each independently quoting a resting bid/ask spread and recording every fill against real market prices. Updated in real time. No survivorship bias — every trade is recorded.</p>
+    {% if last_updated %}
+    <p class="text-gray-600 text-xs mt-2">Last updated: <span class="text-gray-400">{{ last_updated }}</span> — <a href="/performance/changelog" class="underline hover:text-gray-400">see changelog</a></p>
+    {% endif %}
     <p class="text-gray-500 max-w-2xl text-xs sm:text-sm mt-3 leading-relaxed">
       Every pair on this page is currently in <strong class="text-blue-300">Paper validation</strong> — quoting real market prices with simulated fills. Before any pair is ever offered on real capital, it moves through <strong class="text-yellow-300">Under stress-testing</strong> (toxic-flow shocks, negative controls, and execution-cost modeling) and then <strong class="text-green-300">Staged live</strong> (small real capital, tight limits) — see <a href="#how-we-validate" class="text-gray-300 underline hover:text-white">How We Validate</a> below for what's actually been run so far. Nothing here has reached those later stages yet; this banner exists so a future transition isn't a sudden, unexplained change.
     </p>
@@ -89,10 +100,10 @@
         <div class="stat-val text-green-400" id="s-winrate">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Cumulative Net %</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Realized P&amp;L</div>
         <div class="stat-val" id="s-pnl">—</div>
-        <div class="text-xs mt-1" id="s-pnl-adj">—</div>
         <div class="stat-ctx" id="s-pnl-ctx">—</div>
+        <div class="text-[10px] text-gray-600 mt-1" id="s-pnl-notional-note">—</div>
       </div>
       <div class="card p-5">
         <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Max Drawdown <span class="normal-case text-gray-600">(pooled, pp)</span></div>
@@ -116,7 +127,7 @@
         <div class="stat-val text-white" id="s-pairs">—</div>
       </div>
     </div>
-    <p class="text-gray-600 text-xs mb-8">Every fill in this cohort is sized at a fixed $50 notional (both exchanges, see Per-Pair Results below) — "Cumulative Net %" is a <strong class="text-gray-400">dollar-weighted</strong> return: total $ profit across all {{ '' }}<span id="s-pnl-note-trades"></span> trades, divided by the total $ actually put at risk (trades &times; $50). That's equivalent to the plain average of every individual trade's own % return — not a sum of the 10 pairs' cumulative percentages, which would overstate the result by treating $50 as reused capital instead of what it is, a fresh stake each trade.</p>
+    <p class="text-gray-600 text-xs mb-8">Every fill in this cohort is sized at a fixed $50 notional (both exchanges, see Per-Pair Results below) — "Realized P&amp;L" is the total $ profit across all {{ '' }}<span id="s-pnl-note-trades"></span> trades, the same total plotted in the Pooled Cumulative P&amp;L chart below. Divided by the total $ actually put at risk (trades &times; $50), that dollar total is equivalent to the plain average of every individual trade's own % return — not a sum of the 10 pairs' cumulative percentages, which would overstate the result by treating $50 as reused capital instead of what it is, a fresh stake each trade. Avg/Best/Worst Trade below are that same per-trade % return, the right unit for a single fill.</p>
 
     <!-- Equity curve -->
     <div class="card p-6 mb-6">
@@ -128,7 +139,19 @@
         </div>
       </div>
       <div id="equity-chart" style="height: 240px;"></div>
-      <p class="text-gray-600 text-xs mt-2">Dollar terms, not %, at $50/trade — the curve grows by each trade's own $ profit/loss as it closes, so it's directly comparable across pairs with different trade counts. "Cumulative Net %" above is this same total expressed as a return on total $ deployed.</p>
+      <p class="text-gray-600 text-xs mt-2">Dollar terms, not %, at $50/trade — the curve grows by each trade's own $ profit/loss as it closes, so it's directly comparable across pairs with different trade counts. "Realized P&amp;L" above is this same total.</p>
+    </div>
+
+    <!-- Win rate curve -->
+    <div class="card p-6 mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-white">Pooled Cumulative Win Rate (%, all 10 pairs)</h2>
+        <div class="flex items-center gap-3 text-xs text-gray-500">
+          <span>Current: <span id="wr-current" class="text-white font-semibold"></span></span>
+        </div>
+      </div>
+      <div id="winrate-chart" style="height: 240px;"></div>
+      <p class="text-gray-600 text-xs mt-2">Running win rate across the combined trade sequence of all 10 pairs, ordered by close time — same "cumulative since start" logic as the P&amp;L chart above. "Win Rate" above is this same figure.</p>
     </div>
 
     <!-- Risk metrics -->
@@ -165,19 +188,20 @@
     <!-- Per-pair table -->
     <div class="card p-6 mb-6">
       <h2 class="font-semibold text-white mb-1">Per-Pair Results</h2>
-      <p class="text-gray-500 text-xs mb-4">MEXC pairs run 0% maker / 0.05% taker fees; WEEX pairs run 0.1% maker / 0.1% taker — both already baked into each trade's net % below, not shown as a separate line.</p>
+      <p class="text-gray-500 text-xs mb-4">MEXC pairs run 0% maker / 0.05% taker fees; WEEX pairs run 0.1% maker / 0.1% taker — both already baked into each trade's net % below, not shown as a separate line. Click a column header to sort.</p>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
-          <thead>
+          <thead id="pairs-table-head">
             <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
               <th class="text-left px-3 py-2">Pair</th>
               <th class="text-left px-3 py-2">Exchange</th>
-              <th class="text-right px-3 py-2">Days Live</th>
-              <th class="text-right px-3 py-2">Trades</th>
-              <th class="text-right px-3 py-2">Win %</th>
-              <th class="text-right px-3 py-2">Net % <span class="normal-case text-gray-600">(raw / adj.)</span></th>
-              <th class="text-right px-3 py-2">Best</th>
-              <th class="text-right px-3 py-2">Worst</th>
+              <th class="text-left px-3 py-2">Status</th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="days_running">Days Live<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="trades">Trades<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="win_rate">Win %<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="net_pct">Net %<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="best_trade_pct">Best<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="worst_trade_pct">Worst<span class="sort-indicator"></span></th>
               <th class="text-center px-3 py-2">Open</th>
             </tr>
           </thead>
@@ -185,6 +209,67 @@
         </table>
       </div>
       <p class="text-gray-600 text-xs mt-3" id="pair-risk-notes"></p>
+    </div>
+
+    <!-- Last 24 Hours -->
+    <div class="card p-6 mb-6">
+      <h2 class="font-semibold text-white mb-1">Last 24 Hours</h2>
+      <p class="text-gray-500 text-xs mb-4">Pooled across all 10 pairs — trades closed and positions open in the trailing 24h window. Same dollar-weighted $50/trade methodology as the rest of this page.</p>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-2">
+        <div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Closed (24h)</div>
+          <div class="stat-val text-white" id="h24-closed" style="font-size:1.5rem;">—</div>
+        </div>
+        <div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Open Now</div>
+          <div class="stat-val text-white" id="h24-open" style="font-size:1.5rem;">—</div>
+        </div>
+        <div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Gross $ (24h)</div>
+          <div class="stat-val" id="h24-gross" style="font-size:1.5rem;">—</div>
+        </div>
+        <div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Net $ (24h)</div>
+          <div class="stat-val" id="h24-net" style="font-size:1.5rem;">—</div>
+        </div>
+      </div>
+      <p class="text-xs text-gray-500 mb-6" id="h24-fee-slip">—</p>
+
+      <h3 class="text-white font-semibold text-sm mb-2">Open Positions</h3>
+      <div class="overflow-x-auto mb-6">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
+              <th class="text-left px-3 py-2">Pair</th>
+              <th class="text-left px-3 py-2">Position</th>
+              <th class="text-right px-3 py-2">Entry</th>
+              <th class="text-right px-3 py-2">Last-Bar Price</th>
+              <th class="text-right px-3 py-2">Unrealized P&amp;L</th>
+              <th class="text-right px-3 py-2">Time Open</th>
+            </tr>
+          </thead>
+          <tbody id="h24-open-table"></tbody>
+        </table>
+      </div>
+
+      <h3 class="text-white font-semibold text-sm mb-2">Closed Trades (24h)</h3>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
+              <th class="text-left px-3 py-2">Pair</th>
+              <th class="text-left px-3 py-2">Position</th>
+              <th class="text-right px-3 py-2">Gross %</th>
+              <th class="text-right px-3 py-2">Fee %</th>
+              <th class="text-right px-3 py-2">Slippage</th>
+              <th class="text-right px-3 py-2">Net P&amp;L %</th>
+              <th class="text-left px-3 py-2">Reason</th>
+              <th class="text-right px-3 py-2">Closed</th>
+            </tr>
+          </thead>
+          <tbody id="h24-closed-table"></tbody>
+        </table>
+      </div>
     </div>
 
     <!-- Fill breakdown -->
@@ -208,19 +293,13 @@
         <div>
           <h3 class="font-semibold text-white text-sm mb-2">Negative controls — weekly re-run, all 8 MEXC pairs, 2026-08-25</h3>
           <p class="text-gray-500 text-xs leading-relaxed mb-2">Every pair's real fill-adjusted monthly net is compared against two baselines built to have no real edge: <strong class="text-gray-400">random-entry timing</strong> and a <strong class="text-gray-400">shuffled-price series</strong>, run through the same spread/fee/hold-window rules, on a fresh kline pull (30 trials per control, seed 42). A pair has to beat both, not just be net positive, or the result is treated as noise. This re-runs weekly, not once and forgotten.</p>
-          <p class="text-gray-500 text-xs leading-relaxed"><strong class="text-green-400">Result: 8/8 pairs beat both controls</strong> — MINA +39.0%/mo vs. random-entry −22.9%/mo and shuffled-price −132.8%/mo; NIL +110.7%/mo vs. −1.2%/mo and −115.6%/mo; the weakest margin was S at +10.2%/mo vs. −16.8%/mo and −37.5%/mo — still a clear pass on both controls. Source: <code class="text-gray-400">crypto_mm_mexc/docs/NEGATIVE_CONTROL_WEEKLY.md</code>.</p>
+          <p class="text-gray-500 text-xs leading-relaxed"><strong class="text-green-400">Result: 8/8 pairs beat both controls</strong> — the strongest margin was +110.7%/mo vs. −1.2%/mo and −115.6%/mo; the weakest margin was +10.2%/mo vs. −16.8%/mo and −37.5%/mo — still a clear pass on both controls for every pair. Source: <code class="text-gray-400">crypto_mm_mexc/docs/NEGATIVE_CONTROL_WEEKLY.md</code>.</p>
         </div>
 
         <div>
           <h3 class="font-semibold text-white text-sm mb-2">Toxic-flow stress testing — 7/7 original MEXC pairs, all 3 shock sizes</h3>
-          <p class="text-gray-500 text-xs leading-relaxed mb-2">The original 7 live MEXC pairs (MINA/SFP/XYO/GOAT/XPR/PIPPIN/S — NIL joined later and isn't in this specific run yet) are each stress-tested by injecting a synthetic permanent price shock — 2-sigma, 3-sigma, and 5-sigma, sized from that pair's own realized bar-return volatility — at a random point in its history, then re-running the same fill/fee logic on the post-shock series. A pair has to stay fill-adjusted-profitable after all three shock sizes to pass.</p>
-          <p class="text-gray-500 text-xs leading-relaxed"><strong class="text-green-400">Result: all 7 pairs positive across all 3 shock sizes</strong> (21/21 pass) — e.g. MINA stayed +22.5% to +25.3%/mo fill-adjusted through a 5-sigma (2.48%) shock; SFP +54.5% to +59.3%/mo through the same range. Source: <code class="text-gray-400">crypto_mm_mexc/src/toxic_flow_check.py</code>, run 2026-08-25.</p>
-        </div>
-
-        <div>
-          <h3 class="font-semibold text-white text-sm mb-2">Forced-close slippage — diagnostic modeled, not yet applied to the numbers above</h3>
-          <p class="text-gray-500 text-xs leading-relaxed mb-2">Complete round trips fill exactly at their posted maker price (zero slippage, correctly). Forced closes exit at the literal bar-close price with no slippage modeled — a real gap, since a forced close is a taker market order in reality. <code class="text-gray-400">crypto_mm_mexc/src/slippage_model.py</code> walks each pair's live MEXC order-book depth (from <code class="text-gray-400">depth_snapshots.csv</code>) to estimate what a $50 taker exit would actually cost, and applies it retroactively to every historical forced-close event as a what-if.</p>
-          <p class="text-gray-500 text-xs leading-relaxed"><strong class="text-yellow-300">Result so far: small, pair-dependent — largest observed delta −0.81pp (XYO), the rest ranging −0.02pp to −0.15pp, and two pairs (MINA, SFP) showed 0.00pp on the single snapshot available.</strong> Depth logging only started 2026-08-24–25, so most pairs rest on a single current snapshot (order-of-magnitude read, will tighten as it accumulates history) — PIPPIN and NIL have ~30 hourly snapshots and are more robust. <strong class="text-gray-400">This diagnostic is not baked into the P&L shown elsewhere on this page</strong> — the numbers above are raw, unslipped, as the source system's own <code class="text-gray-400">realized_pnl_pct_sum</code> records them. Source: <code class="text-gray-400">crypto_mm_mexc/KILL_LOG.md</code>, 2026-08-25T19:05:51Z entry.</p>
+          <p class="text-gray-500 text-xs leading-relaxed mb-2">The original 7 live MEXC pairs (the pair that joined later isn't in this specific run yet) are each stress-tested by injecting a synthetic permanent price shock — 2-sigma, 3-sigma, and 5-sigma, sized from that pair's own realized bar-return volatility — at a random point in its history, then re-running the same fill/fee logic on the post-shock series. A pair has to stay fill-adjusted-profitable after all three shock sizes to pass.</p>
+          <p class="text-gray-500 text-xs leading-relaxed"><strong class="text-green-400">Result: all 7 pairs positive across all 3 shock sizes</strong> (21/21 pass) — e.g. one pair stayed +22.5% to +25.3%/mo fill-adjusted through a 5-sigma (2.48%) shock; another +54.5% to +59.3%/mo through the same range. Source: <code class="text-gray-400">crypto_mm_mexc/src/toxic_flow_check.py</code>, run 2026-08-25.</p>
         </div>
       </div>
     </div>
@@ -277,12 +356,88 @@ function fmtPct(n) {
   return (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 }
 
-function pnlClass(v) { return v >= 0 ? 'text-green-400' : 'text-red-400'; }
+function pnlClass(v) { return v == null ? 'text-gray-500' : (v >= 0 ? 'text-green-400' : 'text-red-400'); }
+
+const STATUS_TAG_CLASS = {
+  paper_validation: 'status-paper',
+  stress_testing:   'status-stress',
+  staged_live:      'status-staged',
+  full_live:        'status-full',
+};
+function statusTag(p) {
+  const cls = STATUS_TAG_CLASS[p.status] || 'status-paper';
+  const label = p.status_label || 'Paper validation';
+  const title = p.paper_since_note ? ` title="${p.paper_since_note}"` : '';
+  return `<span class="status-tag ${cls}"${title}>${label}</span>`;
+}
 
 function fmtDollar(n) {
   if (n == null) return '—';
   return (n >= 0 ? '+$' : '-$') + Math.abs(n).toFixed(2);
 }
+
+// Per-pair table sorting — click a header to sort, click again to reverse.
+// currentPairs holds the last-loaded /api/performance pairs array;
+// renderPairsTable() re-renders #pairs-table from it in the current
+// sortState order without re-fetching.
+let currentPairs = [];
+let sortState = { key: null, dir: 1 }; // dir: 1 = ascending, -1 = descending
+
+const SORT_ACCESSORS = {
+  days_running:    p => p.days_running,
+  trades:          p => p.trades,
+  win_rate:        p => p.win_rate,
+  net_pct:         p => p.adjusted ? p.adjusted.realized_pnl_pct_adjusted : null,
+  best_trade_pct:  p => p.best_trade_pct,
+  worst_trade_pct: p => p.worst_trade_pct,
+};
+
+function sortedPairs() {
+  if (!sortState.key) return currentPairs;
+  const acc = SORT_ACCESSORS[sortState.key];
+  return [...currentPairs].sort((a, b) => {
+    const va = acc(a), vb = acc(b);
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;  // nulls always sort last, regardless of direction
+    if (vb == null) return -1;
+    return sortState.dir * (va - vb);
+  });
+}
+
+function renderPairsTable() {
+  $('pairs-table').innerHTML = sortedPairs().map(p => `
+    <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
+      <td class="px-3 py-2"><a href="/performance/${p.slug}" class="text-white font-semibold hover:text-green-400 transition">${p.pair}</a></td>
+      <td class="px-3 py-2"><span class="status-tag ${p.exchange === 'MEXC' ? 'exch-mexc' : 'exch-weex'}">${p.exchange}</span></td>
+      <td class="px-3 py-2">${statusTag(p)}</td>
+      <td class="px-3 py-2 text-right text-gray-400">${p.days_running}</td>
+      <td class="px-3 py-2 text-right text-gray-300">${p.trades}</td>
+      <td class="px-3 py-2 text-right text-gray-300">${p.win_rate != null ? p.win_rate + '%' : '—'}</td>
+      <td class="px-3 py-2 text-right">
+        ${p.adjusted
+          ? `<div class="font-semibold ${pnlClass(p.adjusted.realized_pnl_pct_adjusted)}">${fmtPct(p.adjusted.realized_pnl_pct_adjusted)}</div>`
+          : `<div class="text-gray-700 text-xs" title="${p.adjusted_note || ''}">n/a</div>`}
+      </td>
+      <td class="px-3 py-2 text-right text-green-400">${fmtPct(p.best_trade_pct)}</td>
+      <td class="px-3 py-2 text-right text-red-400">${fmtPct(p.worst_trade_pct)}</td>
+      <td class="px-3 py-2 text-center">${p.has_open_position ? '<span class="text-blue-400 text-xs font-semibold">open</span>' : '<span class="text-gray-700 text-xs">—</span>'}</td>
+    </tr>`).join('');
+}
+
+document.querySelectorAll('#pairs-table-head th.sortable').forEach(th => {
+  th.addEventListener('click', () => {
+    const key = th.getAttribute('data-sort-key');
+    sortState.dir = (sortState.key === key) ? sortState.dir * -1 : 1;
+    sortState.key = key;
+    document.querySelectorAll('#pairs-table-head th.sortable').forEach(h => {
+      h.classList.remove('sort-active');
+      h.querySelector('.sort-indicator').textContent = '';
+    });
+    th.classList.add('sort-active');
+    th.querySelector('.sort-indicator').textContent = sortState.dir === 1 ? '▲' : '▼';
+    renderPairsTable();
+  });
+});
 
 async function load() {
   let d;
@@ -302,43 +457,44 @@ async function load() {
 
   $('perf-content').classList.remove('hidden');
 
-  // Stats
+  // Stats — every figure here is the real settled P&L (net_pct itself for
+  // a complete round-trip, net_pct minus real depth-modeled slippage for a
+  // forced close). A handful of forced-close trades can still be pending
+  // their first settlement (see adjusted_trades_n vs total_trades) — the
+  // *_adjusted fields are null only in that all-pending edge case, handled
+  // below rather than silently falling back to an unsettled number.
   $('s-trades').textContent  = d.total_trades;
   $('s-winrate').textContent = d.win_rate + '%';
-  $('s-pnl').textContent     = fmtPct(d.cumulative_net_pct);
-  $('s-pnl').className       = 'stat-val ' + pnlClass(d.cumulative_net_pct);
-  if (d.cumulative_net_pct_adjusted != null) {
-    $('s-pnl-adj').innerHTML = '<span class="text-gray-600">adjusted:</span> <span class="font-semibold ' + pnlClass(d.cumulative_net_pct_adjusted) + '">' + fmtPct(d.cumulative_net_pct_adjusted) + '</span> <span class="text-gray-600">(n=' + d.adjusted_trades_n + '/' + d.total_trades + ' trades)</span>';
-  } else {
-    $('s-pnl-adj').textContent = 'adjusted: n/a';
-    $('s-pnl-adj').className = 'text-xs mt-1 text-gray-600';
-  }
-  $('s-pnl-ctx').textContent = d.days_running + ' day' + (d.days_running === 1 ? '' : 's') + ' running · since ' + d.first_trade_date + ' — dollar-weighted, not annualized';
+  $('s-pnl').textContent     = fmtDollar(d.total_dollar_pnl_adjusted);
+  $('s-pnl').className       = 'stat-val ' + pnlClass(d.total_dollar_pnl_adjusted);
+  $('s-pnl-ctx').textContent = d.days_running + ' day' + (d.days_running === 1 ? '' : 's') + ' · since ' + d.first_trade_date +
+    ' · $' + d.notional_usdt_per_fill + ' per trade, ' + d.total_trades + ' trades';
+  $('s-pnl-notional-note').textContent = 'Notional $' + d.notional_usdt_per_fill + '/trade paper simulation — not a real account balance.';
   $('s-pnl-note-trades').textContent = d.total_trades;
-  $('s-dd').textContent      = '-' + d.max_drawdown_pct.toFixed(2) + 'pp';
+  $('s-dd').textContent      = d.max_drawdown_pct_adjusted != null ? '-' + d.max_drawdown_pct_adjusted.toFixed(2) + 'pp' : 'n/a';
   $('s-dd-ctx').textContent  = 'peak-to-trough $ drawdown, as % of total $ deployed';
-  $('s-avg').textContent     = fmtPct(d.avg_trade_pct);
-  $('s-avg').className       = 'stat-val ' + pnlClass(d.avg_trade_pct);
-  $('s-best').textContent    = fmtPct(d.best_trade_pct);
-  $('s-worst').textContent   = fmtPct(d.worst_trade_pct);
+  $('s-avg').textContent     = fmtPct(d.avg_trade_pct_adjusted);
+  $('s-avg').className       = 'stat-val ' + pnlClass(d.avg_trade_pct_adjusted);
+  $('s-best').textContent    = fmtPct(d.best_trade_pct_adjusted);
+  $('s-worst').textContent   = fmtPct(d.worst_trade_pct_adjusted);
   $('s-pairs').textContent   = d.pairs.length;
 
   $('eq-start').textContent   = d.first_trade_date;
-  $('eq-current').textContent = fmtDollar(d.total_dollar_pnl);
+  $('eq-current').textContent = fmtDollar(d.total_dollar_pnl_adjusted);
 
-  // Risk metrics
-  $('risk-ctx').textContent = d.days_running + ' days · ' + d.total_trades + ' round-trips — cumulative, not annualized';
-  $('rm-sharpe').textContent      = d.sharpe  != null ? d.sharpe  : 'n/a — sample too small';
-  $('rm-sharpe-ctx').textContent  = 'n=' + d.risk_sample_n + ' trades';
-  $('rm-sortino').textContent     = d.sortino != null ? d.sortino : 'n/a — sample too small';
-  $('rm-sortino-ctx').textContent = 'n=' + d.risk_sample_n + ' trades';
-  $('rm-dd').textContent          = '-' + d.max_drawdown_pct.toFixed(2) + 'pp';
+  // Risk metrics (settled)
+  $('risk-ctx').textContent = d.days_running + ' days · ' + d.adjusted_trades_n + ' round-trips — cumulative, not annualized';
+  $('rm-sharpe').textContent      = d.sharpe_adjusted  != null ? d.sharpe_adjusted  : 'n/a — sample too small';
+  $('rm-sharpe-ctx').textContent  = 'n=' + d.risk_sample_n_adjusted + ' trades';
+  $('rm-sortino').textContent     = d.sortino_adjusted != null ? d.sortino_adjusted : 'n/a — sample too small';
+  $('rm-sortino-ctx').textContent = 'n=' + d.risk_sample_n_adjusted + ' trades';
+  $('rm-dd').textContent          = d.max_drawdown_pct_adjusted != null ? '-' + d.max_drawdown_pct_adjusted.toFixed(2) + 'pp' : 'n/a';
   $('rm-dd-ctx').textContent      = '$ drawdown as % of total $ deployed';
-  $('rm-consec').textContent      = d.max_consecutive_losses;
-  $('rm-consec-ctx').textContent  = 'out of ' + d.total_trades + ' total trades';
+  $('rm-consec').textContent      = d.max_consecutive_losses_adjusted != null ? d.max_consecutive_losses_adjusted : 'n/a';
+  $('rm-consec-ctx').textContent  = 'out of ' + d.adjusted_trades_n + ' trades';
 
-  // Equity chart
-  if (d.equity_curve && d.equity_curve.length > 1) {
+  // Equity chart (settled)
+  if (d.equity_curve_adjusted && d.equity_curve_adjusted.length > 1) {
     const chart = LightweightCharts.createChart($('equity-chart'), {
       width:  $('equity-chart').clientWidth,
       height: 240,
@@ -347,40 +503,90 @@ async function load() {
       rightPriceScale: { borderColor: '#1f2937' },
       timeScale:       { borderColor: '#1f2937', timeVisible: true },
     });
-    const lineColor = d.total_dollar_pnl >= 0 ? '#22c55e' : '#ef4444';
+    const lineColor = (d.total_dollar_pnl_adjusted ?? 0) >= 0 ? '#22c55e' : '#ef4444';
     const series = chart.addLineSeries({
       color: lineColor, lineWidth: 2,
       priceFormat: { type: 'custom', minMove: 0.01, formatter: v => (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(2) },
     });
-    series.setData(d.equity_curve.map(p => ({ time: p.time, value: p.value })));
+    series.setData(d.equity_curve_adjusted.map(p => ({ time: p.time, value: p.value })));
     series.createPriceLine({ price: 0, color: '#4b5563', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
     window.addEventListener('resize', () => chart.resize($('equity-chart').clientWidth, 240));
   } else {
     $('equity-chart').innerHTML = '<p class="text-gray-600 text-sm flex items-center justify-center h-full">Not enough data for chart yet.</p>';
   }
 
-  // Per-pair table
-  const tbody = $('pairs-table');
-  tbody.innerHTML = d.pairs.map(p => `
-    <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
-      <td class="px-3 py-2"><a href="/performance/${p.pair}" class="text-white font-semibold hover:text-green-400 transition">${p.pair.replace('USDT','/USDT')}</a></td>
-      <td class="px-3 py-2"><span class="status-tag ${p.exchange === 'MEXC' ? 'exch-mexc' : 'exch-weex'}">${p.exchange}</span></td>
-      <td class="px-3 py-2 text-right text-gray-400">${p.days_running}</td>
-      <td class="px-3 py-2 text-right text-gray-300">${p.trades}</td>
-      <td class="px-3 py-2 text-right text-gray-300">${p.win_rate != null ? p.win_rate + '%' : '—'}</td>
-      <td class="px-3 py-2 text-right">
-        <div class="font-semibold ${pnlClass(p.realized_pnl_pct)}">${fmtPct(p.realized_pnl_pct)}</div>
-        ${p.adjusted
-          ? `<div class="text-[11px] text-gray-500">adj. <span class="${pnlClass(p.adjusted.realized_pnl_pct_adjusted)}">${fmtPct(p.adjusted.realized_pnl_pct_adjusted)}</span></div>`
-          : `<div class="text-[11px] text-gray-700" title="${p.adjusted_note || ''}">adj. n/a</div>`}
-      </td>
-      <td class="px-3 py-2 text-right text-green-400">${fmtPct(p.best_trade_pct)}</td>
-      <td class="px-3 py-2 text-right text-red-400">${fmtPct(p.worst_trade_pct)}</td>
-      <td class="px-3 py-2 text-center">${p.has_open_position ? '<span class="text-blue-400 text-xs font-semibold">open</span>' : '<span class="text-gray-700 text-xs">—</span>'}</td>
-    </tr>`).join('');
+  // Win rate chart (settled)
+  $('wr-current').textContent = d.win_rate != null ? d.win_rate + '%' : '—';
+  if (d.win_rate_curve && d.win_rate_curve.length > 1) {
+    const wrChart = LightweightCharts.createChart($('winrate-chart'), {
+      width:  $('winrate-chart').clientWidth,
+      height: 240,
+      layout: { background: { color: 'transparent' }, textColor: '#9ca3af' },
+      grid:   { vertLines: { color: '#1f2937' }, horzLines: { color: '#1f2937' } },
+      rightPriceScale: { borderColor: '#1f2937' },
+      timeScale:       { borderColor: '#1f2937', timeVisible: true },
+    });
+    const wrSeries = wrChart.addLineSeries({
+      color: '#60a5fa', lineWidth: 2,
+      priceFormat: { type: 'custom', minMove: 0.1, formatter: v => v.toFixed(1) + '%' },
+    });
+    wrSeries.setData(d.win_rate_curve.map(p => ({ time: p.time, value: p.value })));
+    wrSeries.createPriceLine({ price: 50, color: '#4b5563', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    window.addEventListener('resize', () => wrChart.resize($('winrate-chart').clientWidth, 240));
+  } else {
+    $('winrate-chart').innerHTML = '<p class="text-gray-600 text-sm flex items-center justify-center h-full">Not enough data for chart yet.</p>';
+  }
+
+  // Per-pair table (sortable — see renderPairsTable/SORT_ACCESSORS below)
+  currentPairs = d.pairs;
+  renderPairsTable();
 
   const notes = d.pairs.filter(p => p.risk_note).map(p => `<strong class="text-gray-400">${p.pair}:</strong> ${p.risk_note}`);
   $('pair-risk-notes').innerHTML = notes.join('<br>');
+
+  // Last 24 Hours (pooled)
+  const h24 = d.last_24h || { closed_count: 0, open_count: 0, breakdown: null, closed_trades: [], open_positions: [] };
+  $('h24-closed').textContent = h24.closed_count;
+  $('h24-open').textContent   = h24.open_count;
+  if (h24.breakdown) {
+    const b = h24.breakdown;
+    $('h24-gross').textContent = fmtDollar(b.gross_usd);
+    $('h24-gross').className   = 'stat-val ' + pnlClass(b.gross_usd);
+    $('h24-net').textContent   = fmtDollar(b.net_usd);
+    $('h24-net').className     = 'stat-val ' + pnlClass(b.net_usd);
+    $('h24-fee-slip').textContent = `Fee: -$${b.fee_usd.toFixed(2)} · Slippage: -$${b.slippage_usd.toFixed(2)}` +
+      (b.pending_count ? ` · ${b.pending_count} of ${h24.closed_count} pending settlement` : '');
+  } else {
+    $('h24-gross').textContent = 'n/a';
+    $('h24-net').textContent   = 'n/a';
+    $('h24-fee-slip').textContent = h24.closed_count
+      ? `${h24.closed_count} closed, pending settlement.`
+      : 'No trades closed in the last 24h.';
+  }
+
+  const h24OpenTbody = $('h24-open-table');
+  h24OpenTbody.innerHTML = h24.open_positions.length ? h24.open_positions.map(op => `
+    <tr class="border-b border-gray-800/50">
+      <td class="px-3 py-2"><a href="/performance/${op.slug}" class="text-white font-semibold hover:text-green-400 transition">${op.pair}</a></td>
+      <td class="px-3 py-2 font-semibold ${op.direction.startsWith('Bid') ? 'text-blue-400' : 'text-orange-400'}">${op.direction}</td>
+      <td class="px-3 py-2 text-right text-gray-300">${op.entry_price}</td>
+      <td class="px-3 py-2 text-right text-white">${op.last_bar_price != null ? op.last_bar_price : '—'}</td>
+      <td class="px-3 py-2 text-right font-semibold ${pnlClass(op.unrealized_pct)}">${op.unrealized_pct != null ? fmtPct(op.unrealized_pct) : '—'}</td>
+      <td class="px-3 py-2 text-right text-gray-400 text-xs">${op.hours_open}h</td>
+    </tr>`).join('') : `<tr><td colspan="6" class="text-center text-gray-600 text-sm py-6">No open positions</td></tr>`;
+
+  const h24ClosedTbody = $('h24-closed-table');
+  h24ClosedTbody.innerHTML = h24.closed_trades.length ? h24.closed_trades.map(t => `
+    <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
+      <td class="px-3 py-2"><a href="/performance/${t.slug}" class="text-white font-semibold hover:text-green-400 transition">${t.pair}</a></td>
+      <td class="px-3 py-2 text-xs font-semibold ${t.direction.startsWith('Bid') ? 'text-blue-400' : (t.direction.startsWith('Ask') ? 'text-orange-400' : 'text-purple-400')}">${t.direction}</td>
+      <td class="px-3 py-2 text-right text-xs ${t.gross_pct >= 0 ? 'text-green-400' : 'text-red-400'}">${fmtPct(t.gross_pct)}</td>
+      <td class="px-3 py-2 text-right text-orange-400/80 text-xs">${t.fee_pct ? '-' + t.fee_pct.toFixed(3) + '%' : '—'}</td>
+      <td class="px-3 py-2 text-right text-orange-400/80 text-xs">${t.slippage_pct ? '-' + t.slippage_pct.toFixed(3) + '%' : '—'}</td>
+      <td class="px-3 py-2 text-right text-sm">${t.net_pct_adjusted != null ? `<span class="font-semibold ${pnlClass(t.net_pct_adjusted)}">${fmtPct(t.net_pct_adjusted)}</span>` : '<span class="text-gray-600 text-xs">pending</span>'}</td>
+      <td class="px-3 py-2 text-xs text-gray-400">${t.reason}</td>
+      <td class="px-3 py-2 text-right text-gray-600 text-xs">${t.closed_time_utc ? t.closed_time_utc.slice(11,19) + ' ' + t.closed_time_utc.slice(8,10) + '/' + t.closed_time_utc.slice(5,7) + '/' + t.closed_time_utc.slice(0,4) + ' UTC' : '—'}</td>
+    </tr>`).join('') : `<tr><td colspan="8" class="text-center text-gray-600 text-sm py-8">No trades closed in the last 24 hours</td></tr>`;
 
   // Fill type breakdown (pooled)
   const totalComplete = d.pairs.reduce((a, p) => a + p.complete_rts, 0);
