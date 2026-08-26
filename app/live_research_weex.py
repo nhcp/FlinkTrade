@@ -28,8 +28,9 @@ import re
 from datetime import datetime, timezone
 
 RESEARCH_DATA_DIR = '/home/deploy/research/crypto_mm_weex/data'
-STATE_FILE  = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_state.json')
-EVENTS_FILE = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_events.csv')
+STATE_FILE       = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_state.json')
+EVENTS_FILE      = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_events.csv')
+ADJUSTMENTS_FILE = os.path.join(RESEARCH_DATA_DIR, 'paper_trade_adjustments.csv')
 
 PAIRS = ['NODLUSDT', 'CAPINFRAUSDT']
 
@@ -96,35 +97,71 @@ def _instance_kind(key: str) -> str:
         return 'cohort'
     return 'live'
 
+
+def _base_symbol(key: str) -> str:
+    """The bare pair symbol behind any instance key — same helper as
+    app/live_research.py's MEXC version."""
+    m = _MATRIX_KEY_RE.match(key)
+    if m:
+        return m.group(1)
+    m = _COHORT_KEY_RE.match(key)
+    if m:
+        return m.group(1)
+    return key
+
+
+# ── Paper-to-real status framework — see app/live_research.py's MEXC
+# version for the full rationale (same logic, duplicated per this module's
+# own no-cross-import design). A display/data-model preview only — NOT
+# real trading or anything risk-bearing. Both WEEX pairs are
+# 'paper_validation' today.
+STATUS_LABELS = {
+    'paper_validation': 'Paper validation',
+    'stress_testing':   'Under stress-testing',
+    'staged_live':       'Staged live',
+    'full_live':         'Full live',
+}
+
+PAIR_STATUS = {
+    # 'NODLUSDT': 'staged_live',   # example of a future entry
+}
+
+PAIR_LIVE_SINCE = {
+    # 'NODLUSDT': '2026-09-15',
+}
+
+
+def _status_for(symbol: str) -> tuple[str, str | None]:
+    return PAIR_STATUS.get(symbol, 'paper_validation'), PAIR_LIVE_SINCE.get(symbol)
+
+
+def _paper_since_note(start_date_utc: str | None, live_since_utc: str | None) -> str | None:
+    if live_since_utc:
+        days_paper = None
+        if start_date_utc:
+            try:
+                start = datetime.fromisoformat(start_date_utc.replace('Z', '+00:00'))
+                live = datetime.fromisoformat(live_since_utc.replace('Z', '+00:00'))
+                days_paper = max((live - start).days, 0)
+            except ValueError:
+                days_paper = None
+        suffix = f' · {days_paper} days of paper validation preceding' if days_paper is not None else ''
+        return f'Live since {live_since_utc[:10]}{suffix}'
+    if start_date_utc:
+        return f'Paper trading since {start_date_utc[:10]}'
+    return None
+
+
 CLOSE_REASON_LABELS = {
     'COMPLETE_RT':       'Round-trip complete (both legs filled)',
     'FORCED_CLOSE_BID':  'Forced close (max hold reached)',
     'FORCED_CLOSE_ASK':  'Forced close (max hold reached)',
 }
 
-# Diagnostic-only slippage estimate for forced-close exit legs (taker market
-# orders in reality) — same constant and same "what-if" purpose as
-# app/live_research.py's DIAGNOSTIC_SLIPPAGE_PCT (FlinkTrade DCA Bot's
-# per-leg SLIPPAGE_RATE, app/strategy_lab.py:25). This system's paper-trade
-# runner (crypto_mm_weex/src/paper_trade.py) also does not model or log any
-# slippage — forced closes exit at the exact bar close price — so the same
-# labeled comparison applies here. NOT applied to realized_pnl_pct_sum or
-# any totals from the source system.
-DIAGNOSTIC_SLIPPAGE_PCT = 0.05
-
-# crypto_mm_weex has no adjustment_model.py equivalent — the fill-probability
-# / depth-slippage adjustment work (app/live_research.py's `_adjusted_totals`,
-# ported from crypto_mm_mexc's adjustment_model.py, KILL_LOG.md
-# 2026-08-25T20:05:12Z entry) was built for MEXC only and has not been
-# ported here. paper_trade_state.json in this repo has no `totals_adjusted`
-# / `adjustment_model` keys, confirmed by inspection. Every pair below
-# carries this fixed note rather than a computed value.
-ADJUSTED_UNAVAILABLE_NOTE = (
-    "Adjusted P&L not available for WEEX pairs yet — the fill-probability/"
-    "slippage adjustment model (adjustment_model.py) was only built for "
-    "crypto_mm_mexc and hasn't been ported to crypto_mm_weex. Numbers shown "
-    "are raw, unadjusted realized_pnl_pct_sum."
-)
+# Note shown wherever a trade or pair/instance has no real settled P&L yet
+# (a forced close closed since the last adjustment_model.py cron run — see
+# _apply_settlement below). Never a blanket "unavailable".
+SETTLEMENT_PENDING_NOTE = "P&L not yet finalized for this pair — pending the next hourly update."
 
 
 def _load_state() -> dict | None:
@@ -187,39 +224,97 @@ def _parse_trade(e: dict, maker_fee_pct: float, taker_fee_pct: float) -> dict | 
     fee_pct = round(maker_fee_pct + taker_fee_pct, 5) if is_forced else round(maker_fee_pct * 2, 5)
     gross_pct = round(net_pct + fee_pct, 5)
 
-    # Diagnostic only — see DIAGNOSTIC_SLIPPAGE_PCT docstring above. Not part
-    # of net_pct/gross_pct/realized_pnl_pct_sum; not applied to complete RTs
-    # (resting maker limit fills genuinely have zero slippage).
-    slippage_diagnostic_pct = DIAGNOSTIC_SLIPPAGE_PCT if is_forced else None
-    net_pct_with_diagnostic_slippage = (
-        round(net_pct - DIAGNOSTIC_SLIPPAGE_PCT, 5) if is_forced else net_pct
-    )
-
     return {
+        'event_id':       e.get('event_id'),
+        'is_forced':      is_forced,
         'direction':      direction,
         'entry_price':    float(e['fill_price']),
         'exit_price':     float(e['exit_price']) if e.get('exit_price') else None,
         'net_pct':        net_pct,
         'fee_pct':        fee_pct,
         'gross_pct':      gross_pct,
-        'slippage_diagnostic_pct': slippage_diagnostic_pct,
-        'net_pct_with_diagnostic_slippage': net_pct_with_diagnostic_slippage,
         'duration_hours': hold_bars,
         'reason':         CLOSE_REASON_LABELS.get(e['event_type'], e['event_type']),
         'entry_time_utc': entry_dt.isoformat().replace('+00:00', 'Z'),
         'closed_time_utc': e['bar_open_utc'],
-        # crypto_mm_weex has no adjustment_model.py equivalent — see
-        # ADJUSTED_UNAVAILABLE_NOTE below. Always None here, never fabricated.
-        'net_pct_adjusted':       None,
-        'adjustment_confidence':  None,
+        # Filled in by _apply_settlement: the single real settled P&L number
+        # and the real slippage behind it. None/pending until then.
+        'net_pct_adjusted': None,
+        'slippage_pct':     None,
     }
 
 
 def _win_rate(trades: list[dict]) -> float | None:
-    if not trades:
+    """Win rate off each trade's real settled Net P&L % — see
+    app/live_research.py's MEXC version for the full rationale (same
+    logic, duplicated per this module's own no-cross-import design).
+    Callers must run _apply_settlement on trades first."""
+    settled = [t for t in trades if t['net_pct_adjusted'] is not None]
+    if not settled:
         return None
-    wins = sum(1 for t in trades if t['net_pct'] > 0)
-    return round(wins / len(trades) * 100, 1)
+    wins = sum(1 for t in settled if t['net_pct_adjusted'] > 0)
+    return round(wins / len(settled) * 100, 1)
+
+
+def _settled_totals(trades: list[dict]) -> dict | None:
+    """Pooled real settled P&L across a set of trades — see
+    app/live_research.py's MEXC version (same logic, duplicated per this
+    module's own no-cross-import design)."""
+    vals = [t['net_pct_adjusted'] for t in trades if t['net_pct_adjusted'] is not None]
+    if not vals:
+        return None
+    return {
+        'realized_pnl_pct_adjusted': round(sum(vals), 3),
+        'pending_count': sum(1 for t in trades if t['net_pct_adjusted'] is None),
+    }
+
+
+def _load_adjustments() -> dict[str, dict]:
+    """Latest per-trade adjustment row per event_id from
+    paper_trade_adjustments.csv (crypto_mm_weex's adjustment_model.py cron
+    output). The file is append-only: the initial backfill run seeded every
+    historical closed trade (is_retroactive_seed=True), and each subsequent
+    hourly cron run appends one new row per trade closed since. The same
+    event_id can therefore appear multiple times with different run_utc —
+    this keeps only the most recent row per event_id. Newly-closed trades
+    can lag behind by up to one cron cycle before a row exists at all;
+    callers should treat a missing event_id as "not yet computed", not
+    zero."""
+    try:
+        with open(ADJUSTMENTS_FILE) as f:
+            rows = list(csv.DictReader(f))
+    except OSError:
+        return {}
+    latest: dict[str, dict] = {}
+    for row in rows:
+        eid = row.get('event_id')
+        if not eid:
+            continue
+        prev = latest.get(eid)
+        if prev is None or row['run_utc'] > prev['run_utc']:
+            latest[eid] = row
+    return latest
+
+
+def _apply_settlement(trades: list[dict], adjustments: dict[str, dict]) -> None:
+    """Fills in each trade's real settled P&L (net_pct_adjusted) and the
+    real cost behind it (slippage_pct) — see app/live_research.py's MEXC
+    version for the full rationale (same logic, duplicated per this
+    module's own no-cross-import design)."""
+    for t in trades:
+        if not t['is_forced']:
+            t['net_pct_adjusted'] = t['net_pct']
+            t['slippage_pct'] = None
+            continue
+        row = adjustments.get(t['event_id'])
+        if row is None or row.get('adjustment_type') != 'slippage':
+            continue
+        try:
+            adj = round(float(row['adj_net_pct']), 5)
+        except (KeyError, ValueError):
+            continue
+        t['net_pct_adjusted'] = adj
+        t['slippage_pct'] = round(t['net_pct'] - adj, 5)
 
 
 def get_live_research_stats() -> list[dict]:
@@ -231,6 +326,7 @@ def get_live_research_stats() -> list[dict]:
     params = state.get('params', {})
     maker_fee_pct = params.get('maker_fee_pct', 0.1)
     taker_fee_pct = params.get('taker_fee_pct', 0.1)
+    adjustments = _load_adjustments()
 
     result = []
     for pair in PAIRS:
@@ -240,6 +336,9 @@ def get_live_research_stats() -> list[dict]:
         totals = ps.get('totals', {})
         trades = [t for e in _closed_events_for_pair(pair, events)
                   if (t := _parse_trade(e, maker_fee_pct, taker_fee_pct))]
+        _apply_settlement(trades, adjustments)
+        settled = _settled_totals(trades)
+        status, live_since_utc = _status_for(pair)
         result.append({
             'pair':            pair,
             'exchange':        'WEEX',
@@ -251,8 +350,12 @@ def get_live_research_stats() -> list[dict]:
             'win_rate':        _win_rate(trades),
             'realized_pnl_pct': round(totals.get('realized_pnl_pct_sum', 0.0), 3),
             'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
-            'adjusted':        None,
-            'adjusted_note':   ADJUSTED_UNAVAILABLE_NOTE,
+            'adjusted':        settled,
+            'adjusted_note':   None if settled else SETTLEMENT_PENDING_NOTE,
+            'status':          status,
+            'status_label':    STATUS_LABELS[status],
+            'live_since_utc':  live_since_utc,
+            'paper_since_note': _paper_since_note(ps.get('start_date_utc'), live_since_utc),
         })
     return result
 
@@ -274,6 +377,7 @@ def get_cohort_stats(base_pairs: list[str] | None = None) -> list[dict]:
     params = state.get('params', {})
     maker_fee_pct = params.get('maker_fee_pct', 0.1)
     taker_fee_pct = params.get('taker_fee_pct', 0.1)
+    adjustments = _load_adjustments()
 
     result = []
     for symbol in base_pairs:
@@ -285,6 +389,9 @@ def get_cohort_stats(base_pairs: list[str] | None = None) -> list[dict]:
             totals = ps.get('totals', {})
             trades = [t for e in _closed_events_for_pair(iid, events)
                       if (t := _parse_trade(e, maker_fee_pct, taker_fee_pct))]
+            _apply_settlement(trades, adjustments)
+            settled = _settled_totals(trades)
+            status, live_since_utc = _status_for(symbol)
             result.append({
                 'instance_id':       iid,
                 'symbol':            symbol,
@@ -299,6 +406,12 @@ def get_cohort_stats(base_pairs: list[str] | None = None) -> list[dict]:
                 'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
                 'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
                 'risk_note':         None,
+                'adjusted':          settled,
+                'adjusted_note':     None if settled else SETTLEMENT_PENDING_NOTE,
+                'status':            status,
+                'status_label':      STATUS_LABELS[status],
+                'live_since_utc':    live_since_utc,
+                'paper_since_note':  _paper_since_note(ps.get('start_date_utc'), live_since_utc),
             })
     return result
 
@@ -319,6 +432,7 @@ def get_hold_spread_matrix_stats(base_pairs: list[str] | None = None) -> list[di
     params = state.get('params', {})
     maker_fee_pct = params.get('maker_fee_pct', 0.1)
     taker_fee_pct = params.get('taker_fee_pct', 0.1)
+    adjustments = _load_adjustments()
 
     result = []
     for symbol in base_pairs:
@@ -331,6 +445,9 @@ def get_hold_spread_matrix_stats(base_pairs: list[str] | None = None) -> list[di
                 totals = ps.get('totals', {})
                 trades = [t for e in _closed_events_for_pair(iid, events)
                           if (t := _parse_trade(e, maker_fee_pct, taker_fee_pct))]
+                _apply_settlement(trades, adjustments)
+                settled = _settled_totals(trades)
+                status, live_since_utc = _status_for(symbol)
                 result.append({
                     'instance_id':       iid,
                     'symbol':            symbol,
@@ -344,6 +461,12 @@ def get_hold_spread_matrix_stats(base_pairs: list[str] | None = None) -> list[di
                     'win_rate':          _win_rate(trades),
                     'realized_pnl_pct':  round(totals.get('realized_pnl_pct_sum', 0.0), 3),
                     'has_open_position': bool(ps.get('pending_bid') or ps.get('pending_ask')),
+                    'adjusted':          settled,
+                    'adjusted_note':     None if settled else SETTLEMENT_PENDING_NOTE,
+                    'status':            status,
+                    'status_label':      STATUS_LABELS[status],
+                    'live_since_utc':    live_since_utc,
+                    'paper_since_note':  _paper_since_note(ps.get('start_date_utc'), live_since_utc),
                 })
     return result
 
@@ -415,17 +538,44 @@ def get_live_research_detail(key: str) -> dict | None:
     trades = [t for e in closed_events if (t := _parse_trade(e, maker_fee_pct, taker_fee_pct))]
     totals = ps.get('totals', {})
 
+    _apply_settlement(trades, _load_adjustments())
+    adjustment_pending_count = sum(1 for t in trades if t['net_pct_adjusted'] is None)
+
     equity = [{'x': 'Start', 'y': 0.0}]
+    equity_adjusted = [{'x': 'Start', 'y': 0.0}]
+    # Cumulative win rate over time — see app/live_research.py's MEXC
+    # version for the full rationale (same logic, duplicated per this
+    # module's own no-cross-import design).
+    win_rate_curve = []
     running = 0.0
+    running_adj = 0.0
+    wins_so_far = 0
+    settled_so_far = 0
     for t in trades:
         running = round(running + t['net_pct'], 4)
         equity.append({'x': t['closed_time_utc'][:16].replace('T', ' '), 'y': running})
+        # Carry the last known adjusted cumulative value forward rather than
+        # falling back to the raw net_pct — a trade with no adjustment row
+        # yet (see _load_adjustments) means "not yet computed", not "zero
+        # adjustment", so blending in a raw number here would misrepresent
+        # it as an adjusted one.
+        if t['net_pct_adjusted'] is not None:
+            running_adj = round(running_adj + t['net_pct_adjusted'], 4)
+            settled_so_far += 1
+            if t['net_pct_adjusted'] > 0:
+                wins_so_far += 1
+            win_rate_curve.append({
+                'x': t['closed_time_utc'][:16].replace('T', ' '),
+                'y': round(wins_so_far / settled_so_far * 100, 1),
+            })
+        equity_adjusted.append({'x': t['closed_time_utc'][:16].replace('T', ' '), 'y': running_adj})
 
     durations = [t['duration_hours'] for t in trades]
     realized_pnl_pct = round(totals.get('realized_pnl_pct_sum', 0.0), 3)
-    realized_pnl_pct_with_diagnostic_slippage = round(
-        sum(t['net_pct_with_diagnostic_slippage'] for t in trades), 3
-    )
+    settled = _settled_totals(trades)
+    adjusted_trade_vals = [t['net_pct_adjusted'] for t in trades if t['net_pct_adjusted'] is not None]
+    base_symbol = _base_symbol(pair)
+    status, live_since_utc = _status_for(base_symbol)
 
     return {
         'pair':             pair,
@@ -434,21 +584,27 @@ def get_live_research_detail(key: str) -> dict | None:
         'risk_note':        None,
         'suspended':        bool(ps.get('suspended')),
         'start_date_utc':   ps.get('start_date_utc'),
+        'status':           status,
+        'status_label':     STATUS_LABELS[status],
+        'live_since_utc':   live_since_utc,
+        'paper_since_note': _paper_since_note(ps.get('start_date_utc'), live_since_utc),
         'days_running':     round(_elapsed_days(ps.get('start_date_utc')), 1),
         'fills':            totals.get('fills', 0),
         'complete_rts':     totals.get('complete_rts', 0),
         'forced_closes':    totals.get('forced_closes', 0),
         'win_rate':         _win_rate(trades),
         'realized_pnl_pct': realized_pnl_pct,
-        'realized_pnl_pct_with_diagnostic_slippage': realized_pnl_pct_with_diagnostic_slippage,
         'best_trade_pct':   round(max((t['net_pct'] for t in trades), default=0.0), 4),
         'worst_trade_pct':  round(min((t['net_pct'] for t in trades), default=0.0), 4),
+        'best_trade_pct_adjusted':  round(max(adjusted_trade_vals), 4) if adjusted_trade_vals else None,
+        'worst_trade_pct_adjusted': round(min(adjusted_trade_vals), 4) if adjusted_trade_vals else None,
         'avg_duration_hours': round(sum(durations) / len(durations), 1) if durations else 0,
         'equity':           equity,
-        'adjusted':         None,
-        'equity_adjusted':  None,
-        'adjustment_pending_count': None,
-        'adjusted_note':    ADJUSTED_UNAVAILABLE_NOTE,
+        'adjusted':         settled,
+        'equity_adjusted':  equity_adjusted,
+        'win_rate_curve':   win_rate_curve,
+        'adjustment_pending_count': adjustment_pending_count,
+        'adjusted_note':    None if settled else SETTLEMENT_PENDING_NOTE,
         'open_position':    _open_position(ps),
         'closed_trades':    list(reversed(trades)),
         'params':           params,
