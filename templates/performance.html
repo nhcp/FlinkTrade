@@ -66,9 +66,13 @@
 
   <!-- Header -->
   <div class="mb-10">
-    <div class="flex items-center gap-3 mb-2">
-      <span class="w-2.5 h-2.5 bg-green-400 rounded-full animate-pulse"></span>
-      <span class="text-xs text-green-400 font-semibold uppercase tracking-wider">Live Paper Trading Results</span>
+    <!-- Live status banner — first thing a visitor's eye should catch -->
+    <div class="flex items-center gap-3 bg-green-500 rounded-xl px-4 py-3 mb-5 shadow-lg shadow-green-500/20">
+      <span class="relative flex h-3 w-3 flex-shrink-0">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-3 w-3 bg-white"></span>
+      </span>
+      <span class="text-sm sm:text-base font-black text-black uppercase tracking-wide">Live — Real-Time Paper Trading Data</span>
     </div>
     <div class="flex items-center gap-2 mb-3">
       <h1 class="text-3xl sm:text-4xl font-black text-white">Market-Making Cohort Performance</h1>
@@ -406,8 +410,13 @@ function sortedPairs() {
 
 function renderPairsTable() {
   $('pairs-table').innerHTML = sortedPairs().map(p => `
-    <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
-      <td class="px-3 py-2"><a href="/performance/${p.slug}" class="text-white font-semibold hover:text-green-400 transition">${p.pair}</a></td>
+    <tr class="border-b border-gray-800/50 hover:bg-gray-800/40 transition">
+      <td class="px-3 py-2">
+        <a href="/performance/${p.slug}" class="group inline-flex items-center gap-1.5 text-green-400 font-semibold hover:text-green-300 transition">
+          ${p.pair}
+          <svg class="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+        </a>
+      </td>
       <td class="px-3 py-2"><span class="status-tag ${p.exchange === 'MEXC' ? 'exch-mexc' : 'exch-weex'}">${p.exchange}</span></td>
       <td class="px-3 py-2">${statusTag(p)}</td>
       <td class="px-3 py-2 text-right text-gray-400">${p.days_running}</td>
