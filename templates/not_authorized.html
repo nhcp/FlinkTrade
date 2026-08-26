@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Not Authorized — flinktrade.com</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 1rem; }
+  </style>
+</head>
+<body>
+
+<div class="min-h-screen flex items-center justify-center px-4">
+  <div class="card p-8 max-w-md w-full text-center">
+    <div class="w-12 h-12 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto mb-4">
+      <svg class="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+    </div>
+    <h1 class="text-lg font-bold text-white mb-2">Not authorized</h1>
+    <p class="text-gray-400 text-sm leading-relaxed mb-6">
+      Your account is signed in, but Strategy Lab is restricted to a specific allowlist of accounts and yours
+      isn't on it. This isn't an error — if you believe you should have access, contact the account that manages
+      this allowlist.
+    </p>
+    <a href="/" class="inline-block bg-gray-800 hover:bg-gray-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition">
+      Back to Dashboard
+    </a>
+  </div>
+</div>
+
+</body>
+</html>

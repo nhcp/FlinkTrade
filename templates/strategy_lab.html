@@ -112,7 +112,7 @@
       <span class="text-xs px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-700/40">read-only</span>
     </div>
     <p class="text-gray-500 text-xs mb-4">
-      8 pairs trade in a separate research system — MEXC spot, market-making /
+      MINA, SFP, XYO, GOAT, XPR, PIPPIN and S trade in a separate research system — MEXC spot, market-making /
       spread-capture (not directional), own independent codebase. Not part of the 58 Kraken
       paper strategies above; shown here for visibility only, with no controls.
     </p>
@@ -155,7 +155,7 @@
       <span class="text-xs px-2 py-0.5 rounded-full bg-teal-900/40 text-teal-300 border border-teal-700/40">read-only</span>
     </div>
     <p class="text-gray-500 text-xs mb-4">
-      2 pairs trade in a separate research system — WEEX spot, market-making / spread-capture
+      NODL and CAPINFRA trade in a separate research system — WEEX spot, market-making / spread-capture
       (not directional), own independent codebase (<code class="text-gray-400">crypto_mm_weex</code>), a
       different exchange from the MEXC pairs above. Real WEEX fee is 0.1% maker / 0.1% taker — unlike MEXC's
       0% maker, a complete round-trip here pays fee on both legs. Not part of the 58 Kraken paper strategies
@@ -236,56 +236,56 @@
     </div>
   </div>
 
-  <!-- Additional-Pair Spread-Width Forward Test (MEXC) — 6-instance cohort, single pair -->
+  <!-- NILUSDT Spread-Width Forward Test (MEXC) — 6-instance cohort, NIL-only -->
   <style>
-    #solo-cohort-groups details > summary { list-style: none; }
-    #solo-cohort-groups details > summary::-webkit-details-marker { display: none; }
-    #solo-cohort-groups details .solo-cohort-chevron { transition: transform 0.15s ease; display: inline-block; }
-    #solo-cohort-groups details[open] .solo-cohort-chevron { transform: rotate(90deg); }
+    #nil-cohort-groups details > summary { list-style: none; }
+    #nil-cohort-groups details > summary::-webkit-details-marker { display: none; }
+    #nil-cohort-groups details .nil-cohort-chevron { transition: transform 0.15s ease; display: inline-block; }
+    #nil-cohort-groups details[open] .nil-cohort-chevron { transform: rotate(90deg); }
   </style>
-  <div id="solo-cohort-section" class="hidden mt-8">
+  <div id="nil-cohort-section" class="hidden mt-8">
     <div class="flex items-center gap-2 mb-1">
-      <h2 class="text-base font-bold text-rose-300">Additional-Pair Spread-Width Forward Test (MEXC)</h2>
+      <h2 class="text-base font-bold text-rose-300">NILUSDT Spread-Width Forward Test (MEXC)</h2>
       <span class="text-xs px-2 py-0.5 rounded-full bg-rose-900/40 text-rose-300 border border-rose-700/40">read-only</span>
     </div>
     <p class="text-gray-500 text-xs mb-3 max-w-3xl">
-      A forward-validation cohort testing spread-width parameters on the pair that joined after the 7-pair cohort
-      above launched — <strong class="text-gray-400">not</strong> an extension of that Spread-Width Forward Test. It
-      was never part of that experiment; this is its own separate group with its own clock,
+      A forward-validation cohort testing spread-width parameters on NILUSDT only — <strong class="text-gray-400">not</strong>
+      an extension of the 7-pair Spread-Width Forward Test above. NIL joined live paper trade the day after that
+      cohort launched, so it was never part of that experiment; this is its own separate group with its own clock,
       to avoid contaminating the original 7-pair comparison. 1 pair × 6 widths (0.5%–0.9% + a fresh 1.0% control),
       all started 2026-08-23. Planned re-check: <span class="text-gray-300 font-medium">2026-09-15 – 2026-09-22</span>.
     </p>
-    <div id="solo-cohort-groups" class="space-y-2">
+    <div id="nil-cohort-groups" class="space-y-2">
       <div class="text-center py-6 text-gray-600 text-sm">Loading…</div>
     </div>
   </div>
 
-  <!-- Additional-Pair Hold-Window Forward Test (MEXC) — 10-instance matrix, single pair -->
+  <!-- NILUSDT Hold-Window Forward Test (MEXC) — 10-instance matrix, NIL-only -->
   <style>
-    #solo-hold-spread-groups details > summary { list-style: none; }
-    #solo-hold-spread-groups details > summary::-webkit-details-marker { display: none; }
-    #solo-hold-spread-groups details .solo-hs-chevron { transition: transform 0.15s ease; display: inline-block; }
-    #solo-hold-spread-groups details[open] .solo-hs-chevron { transform: rotate(90deg); }
+    #nil-hold-spread-groups details > summary { list-style: none; }
+    #nil-hold-spread-groups details > summary::-webkit-details-marker { display: none; }
+    #nil-hold-spread-groups details .nil-hs-chevron { transition: transform 0.15s ease; display: inline-block; }
+    #nil-hold-spread-groups details[open] .nil-hs-chevron { transform: rotate(90deg); }
   </style>
-  <div id="solo-hold-spread-section" class="hidden mt-8">
+  <div id="nil-hold-spread-section" class="hidden mt-8">
     <div class="flex items-center gap-2 mb-1">
-      <h2 class="text-base font-bold text-fuchsia-300">Additional-Pair Hold-Window Forward Test (MEXC)</h2>
+      <h2 class="text-base font-bold text-fuchsia-300">NILUSDT Hold-Window Forward Test (MEXC)</h2>
       <span class="text-xs px-2 py-0.5 rounded-full bg-fuchsia-900/40 text-fuchsia-300 border border-fuchsia-700/40">read-only</span>
     </div>
     <p class="text-gray-500 text-xs mb-3 max-w-3xl">
-      A forward-validation matrix testing max-hold-window sensitivity crossed with spread width on that same
-      additional pair — <strong class="text-gray-400">not</strong> an extension of the 7-pair Hold-Window x
-      Spread-Width matrix above, and independent of this pair's own spread-width cohort above it. It wasn't part of
-      the original matrix's pair list for the same reason it wasn't in the original cohort. 1 pair × 5 hold windows
-      (1h/2h/3h/4h/6h) × 2 widths (1.0% baseline / 0.9%), all started 2026-08-23. Planned re-check:
+      A forward-validation matrix testing max-hold-window sensitivity crossed with spread width on NILUSDT only —
+      <strong class="text-gray-400">not</strong> an extension of the 7-pair Hold-Window x Spread-Width matrix above,
+      and independent of NIL's own spread-width cohort above it. NIL wasn't part of the original matrix's pair list
+      for the same reason it wasn't in the original cohort. 1 pair × 5 hold windows (1h/2h/3h/4h/6h) × 2 widths
+      (1.0% baseline / 0.9%), all started 2026-08-23. Planned re-check:
       <span class="text-gray-300 font-medium">2026-09-12 – 2026-09-22</span>.
     </p>
-    <div id="solo-hold-spread-groups" class="space-y-2">
+    <div id="nil-hold-spread-groups" class="space-y-2">
       <div class="text-center py-6 text-gray-600 text-sm">Loading…</div>
     </div>
   </div>
 
-  <!-- Spread-Width Forward Test (WEEX) — 12-instance cohort -->
+  <!-- NODLUSDT/CAPINFRAUSDT Spread-Width Forward Test (WEEX) — 12-instance cohort -->
   <style>
     #weex-cohort-groups details > summary { list-style: none; }
     #weex-cohort-groups details > summary::-webkit-details-marker { display: none; }
@@ -294,11 +294,11 @@
   </style>
   <div id="weex-cohort-section" class="hidden mt-8">
     <div class="flex items-center gap-2 mb-1">
-      <h2 class="text-base font-bold text-lime-300">Spread-Width Forward Test (WEEX)</h2>
+      <h2 class="text-base font-bold text-lime-300">NODLUSDT/CAPINFRAUSDT Spread-Width Forward Test (WEEX)</h2>
       <span class="text-xs px-2 py-0.5 rounded-full bg-lime-900/40 text-lime-300 border border-lime-700/40">read-only</span>
     </div>
     <p class="text-gray-500 text-xs mb-3 max-w-3xl">
-      A forward-validation cohort testing spread-width parameters on the 2 pairs above — separate research system
+      A forward-validation cohort testing spread-width parameters on NODL and CAPINFRA — separate research system
       from the MEXC cohorts above (own independent codebase, real WEEX 0.1% maker / 0.1% taker fee on
       <strong class="text-gray-400">both</strong> legs of every complete round-trip, unlike MEXC's 0% maker). 2 pairs
       × 6 widths (0.5%–0.9% + a fresh 1.0% control), all started 2026-08-23. Planned re-check:
@@ -309,7 +309,7 @@
     </div>
   </div>
 
-  <!-- Hold-Window Forward Test (WEEX) — 20-instance matrix -->
+  <!-- NODLUSDT/CAPINFRAUSDT Hold-Window Forward Test (WEEX) — 20-instance matrix -->
   <style>
     #weex-hold-spread-groups details > summary { list-style: none; }
     #weex-hold-spread-groups details > summary::-webkit-details-marker { display: none; }
@@ -318,12 +318,12 @@
   </style>
   <div id="weex-hold-spread-section" class="hidden mt-8">
     <div class="flex items-center gap-2 mb-1">
-      <h2 class="text-base font-bold text-cyan-300">Hold-Window Forward Test (WEEX)</h2>
+      <h2 class="text-base font-bold text-cyan-300">NODLUSDT/CAPINFRAUSDT Hold-Window Forward Test (WEEX)</h2>
       <span class="text-xs px-2 py-0.5 rounded-full bg-cyan-900/40 text-cyan-300 border border-cyan-700/40">read-only</span>
     </div>
     <p class="text-gray-500 text-xs mb-3 max-w-3xl">
-      A forward-validation matrix testing max-hold-window sensitivity crossed with spread width on the 2 pairs
-      above — same WEEX research system as the cohort above it, independent of it. 2 pairs × 5 hold windows
+      A forward-validation matrix testing max-hold-window sensitivity crossed with spread width on NODL and
+      CAPINFRA — same WEEX research system as the cohort above it, independent of it. 2 pairs × 5 hold windows
       (1h/2h/3h/4h/6h) × 2 widths (1.0% baseline / 0.9%), all started 2026-08-23. Planned re-check:
       <span class="text-gray-300 font-medium">2026-09-15 – 2026-09-22</span>.
     </p>
@@ -665,7 +665,7 @@ function renderLiveResearch(pairs) {
 
     return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${p.risk_note ? 'bg-yellow-950/10' : ''}">
       <td class="px-4 py-3">
-        <a href="/strategy-lab/live-research/${p.slug}" class="text-white hover:text-purple-400 font-semibold text-sm transition">${p.pair}</a>
+        <a href="/strategy-lab/live-research/${p.pair}" class="text-white hover:text-purple-400 font-semibold text-sm transition">${p.pair}</a>
         ${flag}
       </td>
       <td class="px-4 py-3 text-center">
@@ -713,7 +713,7 @@ function renderLiveResearchWeex(pairs) {
 
     return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30">
       <td class="px-4 py-3">
-        <a href="/strategy-lab/live-research-weex/${p.slug}" class="text-white hover:text-teal-400 font-semibold text-sm transition">${p.pair}</a>
+        <a href="/strategy-lab/live-research-weex/${p.pair}" class="text-white hover:text-teal-400 font-semibold text-sm transition">${p.pair}</a>
       </td>
       <td class="px-4 py-3 text-center">
         <span class="text-xs px-2 py-0.5 rounded-full ${p.suspended ? 'bg-gray-800 text-gray-500' : 'bg-teal-900/40 text-teal-300'}">
@@ -803,7 +803,7 @@ function renderCohort(instances) {
       }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${r.risk_note ? 'bg-yellow-950/10' : ''}">
         <td class="px-4 py-2.5">
-          <a href="/strategy-lab/live-research/${r.instance_slug}" class="text-white hover:text-amber-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
+          <a href="/strategy-lab/live-research/${r.instance_id}" class="text-white hover:text-amber-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
           ${flag}
         </td>
         <td class="px-4 py-2.5 text-center">
@@ -896,7 +896,7 @@ function renderHoldSpreadMatrix(instances) {
       }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30">
         <td class="px-4 py-2.5">
-          <a href="/strategy-lab/live-research/${r.instance_slug}" class="text-white hover:text-sky-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
+          <a href="/strategy-lab/live-research/${r.instance_id}" class="text-white hover:text-sky-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
         </td>
         <td class="px-4 py-2.5 text-right text-gray-400 font-mono text-xs">${r.width.toFixed(1)}%</td>
         <td class="px-4 py-2.5 text-center">
@@ -952,7 +952,7 @@ async function refreshHoldSpreadMatrix() {
   } catch {}
 }
 
-// ── Pair-specific cohorts (the solo additional pair / the 2 WEEX pairs) — same grouping pattern as
+// ── Pair-specific cohorts (NIL / NODL+CAPINFRA) — same grouping pattern as
 // the 7-pair cohorts above, parameterized so each pair-specific section
 // doesn't duplicate the whole render function. ──────────────────────────────
 function renderCohortGroups(instances, cfg) {
@@ -988,7 +988,7 @@ function renderCohortGroups(instances, cfg) {
       }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30 ${r.risk_note ? 'bg-yellow-950/10' : ''}">
         <td class="px-4 py-2.5">
-          <a href="${cfg.hrefPrefix}${r.instance_slug}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
+          <a href="${cfg.hrefPrefix}${r.instance_id}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
           ${flag}
         </td>
         <td class="px-4 py-2.5 text-center">
@@ -1070,7 +1070,7 @@ function renderHoldSpreadGroups(instances, cfg) {
       }
       return `<tr class="border-b border-gray-800/50 hover:bg-gray-800/30">
         <td class="px-4 py-2.5">
-          <a href="${cfg.hrefPrefix}${r.instance_slug}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
+          <a href="${cfg.hrefPrefix}${r.instance_id}" class="text-white hover:text-${cfg.accent}-400 font-semibold text-sm font-mono transition">${r.instance_id}</a>
         </td>
         <td class="px-4 py-2.5 text-right text-gray-400 font-mono text-xs">${r.width.toFixed(1)}%</td>
         <td class="px-4 py-2.5 text-center">
@@ -1119,13 +1119,13 @@ function renderHoldSpreadGroups(instances, cfg) {
   }).join('');
 }
 
-const SOLO_COHORT_CFG = {
-  sectionId: 'solo-cohort-section', containerId: 'solo-cohort-groups',
-  hrefPrefix: '/strategy-lab/live-research/', accent: 'rose', chevronClass: 'solo-cohort-chevron',
+const NIL_COHORT_CFG = {
+  sectionId: 'nil-cohort-section', containerId: 'nil-cohort-groups',
+  hrefPrefix: '/strategy-lab/live-research/', accent: 'rose', chevronClass: 'nil-cohort-chevron',
 };
-const SOLO_HOLD_SPREAD_CFG = {
-  sectionId: 'solo-hold-spread-section', containerId: 'solo-hold-spread-groups',
-  hrefPrefix: '/strategy-lab/live-research/', accent: 'fuchsia', chevronClass: 'solo-hs-chevron',
+const NIL_HOLD_SPREAD_CFG = {
+  sectionId: 'nil-hold-spread-section', containerId: 'nil-hold-spread-groups',
+  hrefPrefix: '/strategy-lab/live-research/', accent: 'fuchsia', chevronClass: 'nil-hs-chevron',
 };
 const WEEX_COHORT_CFG = {
   sectionId: 'weex-cohort-section', containerId: 'weex-cohort-groups',
@@ -1136,17 +1136,17 @@ const WEEX_HOLD_SPREAD_CFG = {
   hrefPrefix: '/strategy-lab/live-research-weex/', accent: 'cyan', chevronClass: 'weex-hs-chevron',
 };
 
-async function refreshSoloCohort() {
+async function refreshNilCohort() {
   try {
-    const data = await fetch('/api/strategy-lab/live-research-solo-cohort').then(r => r.json());
-    renderCohortGroups(data, SOLO_COHORT_CFG);
+    const data = await fetch('/api/strategy-lab/live-research-nil-cohort').then(r => r.json());
+    renderCohortGroups(data, NIL_COHORT_CFG);
   } catch {}
 }
 
-async function refreshSoloHoldSpread() {
+async function refreshNilHoldSpread() {
   try {
-    const data = await fetch('/api/strategy-lab/live-research-solo-hold-spread-matrix').then(r => r.json());
-    renderHoldSpreadGroups(data, SOLO_HOLD_SPREAD_CFG);
+    const data = await fetch('/api/strategy-lab/live-research-nil-hold-spread-matrix').then(r => r.json());
+    renderHoldSpreadGroups(data, NIL_HOLD_SPREAD_CFG);
   } catch {}
 }
 
@@ -1171,8 +1171,8 @@ refreshLiveResearch();
 refreshLiveResearchWeex();
 refreshCohort();
 refreshHoldSpreadMatrix();
-refreshSoloCohort();
-refreshSoloHoldSpread();
+refreshNilCohort();
+refreshNilHoldSpread();
 refreshWeexCohort();
 refreshWeexHoldSpread();
 setInterval(refreshStats, 30000);
@@ -1182,8 +1182,8 @@ setInterval(refreshLiveResearch, 30000);
 setInterval(refreshLiveResearchWeex, 30000);
 setInterval(refreshCohort, 30000);
 setInterval(refreshHoldSpreadMatrix, 30000);
-setInterval(refreshSoloCohort, 30000);
-setInterval(refreshSoloHoldSpread, 30000);
+setInterval(refreshNilCohort, 30000);
+setInterval(refreshNilHoldSpread, 30000);
 setInterval(refreshWeexCohort, 30000);
 setInterval(refreshWeexHoldSpread, 30000);
 </script>

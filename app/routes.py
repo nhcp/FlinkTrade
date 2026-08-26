@@ -44,6 +44,34 @@ def login_required(f):
         return resp
     return decorated
 
+def strategy_lab_required(f):
+    """Like login_required, but additionally requires the account's email to
+    be on the Strategy Lab allowlist (app/strategy_lab_allowlist.py).
+    Strategy Lab exposes internal trading-strategy performance data that
+    isn't meant for every signed-up account — signup stays open; this only
+    gates access to strategy-lab pages/APIs once logged in. A logged-in,
+    non-allowlisted account gets an explicit 403 (page or JSON, matching
+    login_required's split), not a silent redirect."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not session.get('user_id'):
+            if request.path.startswith('/api/'):
+                return jsonify({'error': 'Not authenticated'}), 401
+            return redirect('/login')
+        from app.auth import get_user
+        from app.strategy_lab_allowlist import is_allowed
+        user = get_user(session['user_id'])
+        if not user or not is_allowed(user.get('email')):
+            if request.path.startswith('/api/'):
+                return jsonify({'error': 'Not authorized for Strategy Lab'}), 403
+            return render_template('not_authorized.html'), 403
+        from flask import make_response
+        resp = make_response(f(*args, **kwargs))
+        resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        resp.headers['Pragma'] = 'no-cache'
+        return resp
+    return decorated
+
 def current_user_id():
     return session.get('user_id')
 
@@ -998,11 +1026,18 @@ def api_version_stats():
 @login_required
 def api_risk_status():
     data = get_risk_status(user_id=current_user_id())
-    try:
-        from app.strategy_lab import get_lab_risk_status
-        data['lab'] = get_lab_risk_status()
-    except Exception:
-        pass
+    # 'lab' carries per-strategy Strategy Lab P&L/drawdown data — only attach
+    # it for allowlisted accounts, same gate as /strategy-lab itself, since
+    # this route is otherwise general-purpose and not under strategy_lab_required.
+    from app.auth import get_user
+    from app.strategy_lab_allowlist import is_allowed
+    user = get_user(session['user_id']) if session.get('user_id') else None
+    if user and is_allowed(user.get('email')):
+        try:
+            from app.strategy_lab import get_lab_risk_status
+            data['lab'] = get_lab_risk_status()
+        except Exception:
+            pass
     return jsonify(data)
 
 
@@ -1275,20 +1310,12 @@ def api_news():
 
 
 # ── Strategy Lab ──────────────────────────────
-def _anon_list(rows, id_key='pair'):
-    """Add a URL slug (from the real id_key value) to every row, then scrub
-    every real ticker symbol out of the response. Used for every
-    live-research/cohort/matrix API list so /performance and /strategy-lab
-    never expose a real pair symbol — see app/pair_anonymizer.py."""
-    from app.pair_anonymizer import slug_for_key, scrub
-    slug_field = 'instance_slug' if id_key == 'instance_id' else 'slug'
-    for row in rows:
-        row[slug_field] = slug_for_key(row[id_key])
-    return scrub(rows)
-
-
+# Real ticker names are shown as-is here, not anonymized — this whole
+# section sits behind strategy_lab_required (email allowlist), unlike
+# /performance below which is public and stays anonymized (see
+# app/pair_anonymizer.py, still used there).
 @bp.route('/strategy-lab')
-@login_required
+@strategy_lab_required
 def strategy_lab_page():
     return render_template('strategy_lab.html')
 
@@ -1299,160 +1326,148 @@ def api_strategy_lab_public_stats():
     return jsonify(get_all_stats())
 
 @bp.route('/api/strategy-lab/stats')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_stats():
     from app.strategy_lab import get_all_stats
     return jsonify(get_all_stats())
 
 @bp.route('/api/strategy-lab/regime')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_regime():
     from app.strategy_lab import get_regime
     return jsonify(get_regime())
 
 @bp.route('/api/strategy-lab/live-research')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research():
-    """Read-only stats for the 8 base pairs — separate MEXC market-making
-    research system. Pair identity is anonymized (see app/pair_anonymizer.py)
-    before it ever leaves this route."""
+    """Read-only stats for MINA/SFP/XYO/GOAT/XPR/PIPPIN/S/NIL — separate MEXC market-making research system."""
     from app.live_research import get_live_research_stats
-    return jsonify(_anon_list(get_live_research_stats(), 'pair'))
+    return jsonify(get_live_research_stats())
 
 @bp.route('/api/strategy-lab/live-research-cohort')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research_cohort():
     """Read-only stats for the 42-instance spread-width forward-test cohort
     (7 pairs x 6 widths, started 2026-08-22) — same source system as
     live-research above, disjoint set of state keys."""
     from app.live_research import get_cohort_stats
-    return jsonify(_anon_list(get_cohort_stats(), 'instance_id'))
+    return jsonify(get_cohort_stats())
 
 @bp.route('/api/strategy-lab/live-research-hold-spread-matrix')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research_hold_spread_matrix():
     """Read-only stats for the 70-instance hold-window x spread-width
     forward-test matrix (7 pairs x 5 hold windows x 2 widths, started
     2026-08-23) — same source system as live-research above, disjoint set
     of state keys from both the live pairs and the spread-width cohort."""
     from app.live_research import get_hold_spread_matrix_stats
-    return jsonify(_anon_list(get_hold_spread_matrix_stats(), 'instance_id'))
+    return jsonify(get_hold_spread_matrix_stats())
 
-@bp.route('/api/strategy-lab/live-research-solo-cohort')
-@login_required
-def api_strategy_lab_live_research_solo_cohort():
-    """Read-only stats for the one pair that joined after the original
-    7-pair cohort launched, and got its own 6-instance spread-width cohort
+@bp.route('/api/strategy-lab/live-research-nil-cohort')
+@strategy_lab_required
+def api_strategy_lab_live_research_nil_cohort():
+    """Read-only stats for NILUSDT's own 6-instance spread-width cohort
     (started 2026-08-23) — same source system as live-research above,
-    disjoint set of state keys from the original 42-instance cohort."""
+    disjoint set of state keys from the original 42-instance cohort (NIL
+    is not one of that cohort's 7 pairs)."""
     from app.live_research import get_nil_cohort_stats
-    return jsonify(_anon_list(get_nil_cohort_stats(), 'instance_id'))
+    return jsonify(get_nil_cohort_stats())
 
-@bp.route('/api/strategy-lab/live-research-solo-hold-spread-matrix')
-@login_required
-def api_strategy_lab_live_research_solo_hold_spread_matrix():
-    """Read-only stats for that same pair's own 10-instance hold-window x
+@bp.route('/api/strategy-lab/live-research-nil-hold-spread-matrix')
+@strategy_lab_required
+def api_strategy_lab_live_research_nil_hold_spread_matrix():
+    """Read-only stats for NILUSDT's own 10-instance hold-window x
     spread-width matrix (started 2026-08-23) — disjoint set of state keys
-    from the original 70-instance matrix."""
+    from the original 70-instance matrix (NIL is not one of that matrix's
+    7 pairs)."""
     from app.live_research import get_nil_hold_spread_matrix_stats
-    return jsonify(_anon_list(get_nil_hold_spread_matrix_stats(), 'instance_id'))
+    return jsonify(get_nil_hold_spread_matrix_stats())
 
 @bp.route('/strategy-lab/live-research/<path:pair>')
-@login_required
+@strategy_lab_required
 def live_research_detail_page(pair):
-    """Detail page for any live-research instance key. <pair> in the URL is
-    a generic slug ('pair-a', 'pair-a-0.9', 'pair-a-0.9-1h') — never the
-    real ticker — resolved back to the real state-file key server-side (see
-    app/pair_anonymizer.py). A raw ticker in this position no longer
-    resolves to anything, by design."""
+    """Detail page for any live-research instance key — a bare pair
+    ("MINAUSDT"), a spread-width cohort instance ("MINAUSDT-0.9"), or a
+    hold/spread matrix instance ("MINAUSDT-0.9-1h"). <path:pair> (rather
+    than the default string converter) so no instance key format is at risk
+    of being misrouted. Real ticker in the URL — this page is behind
+    strategy_lab_required, unlike the public /performance equivalent."""
     from app.live_research import get_live_research_detail
-    from app.pair_anonymizer import resolve_slug, scrub
     import json as _json
-    key = resolve_slug(pair)
-    detail = get_live_research_detail(key) if key else None
+    detail = get_live_research_detail(pair)
     if not detail:
         return redirect('/strategy-lab')
-    detail = scrub(detail)
     return render_template('live_research_detail.html',
                            pair=detail, equity_json=_json.dumps(detail['equity']),
                            equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []),
                            win_rate_curve_json=_json.dumps(detail.get('win_rate_curve') or []))
 
 @bp.route('/api/strategy-lab/live-research/<path:pair>/detail')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research_detail(pair):
     from app.live_research import get_live_research_detail
-    from app.pair_anonymizer import resolve_slug, scrub
-    key = resolve_slug(pair)
-    detail = get_live_research_detail(key) if key else None
+    detail = get_live_research_detail(pair)
     if not detail:
         return jsonify({'error': 'Not found'}), 404
-    return jsonify(scrub(detail))
+    return jsonify(detail)
 
 @bp.route('/api/strategy-lab/live-research-weex')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research_weex():
-    """Read-only stats for the 2 WEEX pairs — separate WEEX spot
+    """Read-only stats for NODLUSDT/CAPINFRAUSDT — separate WEEX spot
     market-making research system (different exchange, different fee
-    schedule than the MEXC live-research above; see app/live_research_weex.py).
-    Pair identity is anonymized (see app/pair_anonymizer.py) before it ever
-    leaves this route."""
+    schedule than the MEXC live-research above; see app/live_research_weex.py)."""
     from app.live_research_weex import get_live_research_stats
-    return jsonify(_anon_list(get_live_research_stats(), 'pair'))
+    return jsonify(get_live_research_stats())
 
 @bp.route('/api/strategy-lab/live-research-weex-cohort')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research_weex_cohort():
-    """Read-only stats for the 12-instance WEEX-pairs spread-width
-    forward-test cohort (started 2026-08-23) — same WEEX source system as
-    live-research-weex above, disjoint set of state keys."""
+    """Read-only stats for the 12-instance NODLUSDT/CAPINFRAUSDT
+    spread-width forward-test cohort (started 2026-08-23) — same WEEX
+    source system as live-research-weex above, disjoint set of state
+    keys."""
     from app.live_research_weex import get_cohort_stats
-    return jsonify(_anon_list(get_cohort_stats(), 'instance_id'))
+    return jsonify(get_cohort_stats())
 
 @bp.route('/api/strategy-lab/live-research-weex-hold-spread-matrix')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research_weex_hold_spread_matrix():
-    """Read-only stats for the 20-instance WEEX-pairs hold-window x
-    spread-width forward-test matrix (started 2026-08-23) —
+    """Read-only stats for the 20-instance NODLUSDT/CAPINFRAUSDT
+    hold-window x spread-width forward-test matrix (started 2026-08-23) —
     same WEEX source system, disjoint set of state keys from both the live
     pairs and the spread-width cohort."""
     from app.live_research_weex import get_hold_spread_matrix_stats
-    return jsonify(_anon_list(get_hold_spread_matrix_stats(), 'instance_id'))
+    return jsonify(get_hold_spread_matrix_stats())
 
 @bp.route('/strategy-lab/live-research-weex/<path:pair>')
-@login_required
+@strategy_lab_required
 def live_research_weex_detail_page(pair):
-    """Detail page for a WEEX live-research pair. Separate route from
-    live_research_detail_page (MEXC) since the two systems' pair symbols
-    aren't guaranteed disjoint long-term and the fee/params come from a
-    different source file. <pair> is a generic slug, same convention as the
-    MEXC route above — see app/pair_anonymizer.py."""
+    """Detail page for a WEEX live-research pair (NODLUSDT / CAPINFRAUSDT).
+    Separate route from live_research_detail_page (MEXC) since the two
+    systems' pair symbols aren't guaranteed disjoint long-term and the
+    fee/params come from a different source file."""
     from app.live_research_weex import get_live_research_detail
-    from app.pair_anonymizer import resolve_slug, scrub
     import json as _json
-    key = resolve_slug(pair)
-    detail = get_live_research_detail(key) if key else None
+    detail = get_live_research_detail(pair)
     if not detail:
         return redirect('/strategy-lab')
-    detail = scrub(detail)
     return render_template('live_research_detail.html',
                            pair=detail, equity_json=_json.dumps(detail['equity']),
                            equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []),
                            win_rate_curve_json=_json.dumps(detail.get('win_rate_curve') or []))
 
 @bp.route('/api/strategy-lab/live-research-weex/<path:pair>/detail')
-@login_required
+@strategy_lab_required
 def api_strategy_lab_live_research_weex_detail(pair):
     from app.live_research_weex import get_live_research_detail
-    from app.pair_anonymizer import resolve_slug, scrub
-    key = resolve_slug(pair)
-    detail = get_live_research_detail(key) if key else None
+    detail = get_live_research_detail(pair)
     if not detail:
         return jsonify({'error': 'Not found'}), 404
-    return jsonify(scrub(detail))
+    return jsonify(detail)
 
 @bp.route('/api/strategy-lab/toggle/<int:strategy_id>', methods=['POST'])
-@login_required
+@strategy_lab_required
 def api_strategy_lab_toggle(strategy_id):
     from app.strategy_lab import toggle_strategy
     result = toggle_strategy(strategy_id)
@@ -1461,7 +1476,7 @@ def api_strategy_lab_toggle(strategy_id):
     return jsonify({'ok': True, 'is_active': result})
 
 @bp.route('/api/strategy-lab/reset/<int:strategy_id>', methods=['POST'])
-@login_required
+@strategy_lab_required
 def api_strategy_lab_reset(strategy_id):
     from app.strategy_lab import reset_strategy
     ok = reset_strategy(strategy_id)
@@ -1469,14 +1484,14 @@ def api_strategy_lab_reset(strategy_id):
 
 
 @bp.route('/api/strategy-lab/volatile-pause/toggle', methods=['POST'])
-@login_required
+@strategy_lab_required
 def api_lab_volatile_pause_toggle():
     from app.strategy_lab import toggle_volatile_pause
     return jsonify(toggle_volatile_pause())
 
 
 @bp.route('/api/strategy-lab/volatile-pause/hours', methods=['POST'])
-@login_required
+@strategy_lab_required
 def api_lab_volatile_pause_hours():
     from app.strategy_lab import set_volatile_pause_hours
     hours = request.get_json(silent=True, force=True) or {}
@@ -1484,7 +1499,7 @@ def api_lab_volatile_pause_hours():
 
 
 @bp.route('/api/strategy-lab/drawdown-threshold', methods=['POST'])
-@login_required
+@strategy_lab_required
 def api_lab_global_drawdown_threshold():
     from app.strategy_lab import set_global_drawdown_threshold
     body = request.get_json(silent=True, force=True) or {}
@@ -1492,7 +1507,7 @@ def api_lab_global_drawdown_threshold():
 
 
 @bp.route('/strategy-lab/<int:strategy_id>')
-@login_required
+@strategy_lab_required
 def strategy_detail_page(strategy_id):
     from app.strategy_lab import get_strategy_detail
     import json as _json
@@ -1504,7 +1519,7 @@ def strategy_detail_page(strategy_id):
                            equity_json=_json.dumps(detail['equity']))
 
 @bp.route('/api/strategy-lab/<int:strategy_id>/detail')
-@login_required
+@strategy_lab_required
 def api_strategy_detail(strategy_id):
     from app.strategy_lab import get_strategy_detail
     from app.fetcher import get_current_price
