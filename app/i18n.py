@@ -68,25 +68,87 @@ LEGAL_PLACEHOLDER_DISCLOSURE = (
     "results. FlinkTrade does not provide investment advice."
 )
 LEGAL_PLACEHOLDER_FAQ_ANSWER = "This section is being finalized — check back soon."
+# /performance's "Important Disclaimer" body paragraph — same treatment as
+# the two placeholders above (see their comments): the template's own
+# TODO(legal) comment already marks it provisional pending real
+# CFTC-language legal review, so it stays this one English string in both
+# locales rather than becoming two separately-drifting placeholder texts.
+LEGAL_PLACEHOLDER_PERFORMANCE_DISCLAIMER = (
+    "All results shown are from paper-trading systems using real market "
+    "prices but no real money and no live orders placed on any exchange. "
+    "Past performance is not indicative of future results. Trading "
+    "cryptocurrency involves significant risk of loss, and thin, low-cap "
+    "pairs like the ones on this page can have material differences "
+    "between simulated and real execution."
+)
 
 
 def page_urls(lang: str) -> dict:
     """Lang-aware hrefs for the addressable in-scope pages (performance-
-    detail needs a pair slug so callers build its URL themselves). English
-    is unprefixed (default); German is /de/-prefixed."""
+    detail and email verification need extra path segments so callers
+    build those URLs themselves). English is unprefixed (default); German
+    is /de/-prefixed."""
     prefix = '/de' if lang == 'de' else ''
     return {
-        'home':        prefix or '/',
-        'pricing':     f'{prefix}/pricing',
-        'faq':         f'{prefix}/faq',
-        'methodology': f'{prefix}/methodology',
-        'signup':      f'{prefix}/signup',
-        'broker_keys': f'{prefix}/broker-keys',
+        'home':                  prefix or '/',
+        'pricing':               f'{prefix}/pricing',
+        'faq':                   f'{prefix}/faq',
+        'methodology':           f'{prefix}/methodology',
+        'signup':                f'{prefix}/signup',
+        'broker_keys':           f'{prefix}/broker-keys',
+        'login':                 f'{prefix}/login',
+        'contact':               f'{prefix}/contact',
+        'how_it_works':          f'{prefix}/how-it-works',
+        'performance':           f'{prefix}/performance',
+        'performance_changelog': f'{prefix}/performance/changelog',
+        'twofa_verify':          f'{prefix}/2fa-verify',
     }
 
 
 def resolve_lang(path: str) -> str:
     return 'de' if (path == '/de' or path.startswith('/de/')) else 'en'
+
+
+def path_lang_prefix(path: str) -> str | None:
+    """'de' / 'en' if the path is explicitly prefixed, else None (a bare,
+    unprefixed path — its language is ambiguous from the URL alone; see
+    the before_request hook in app/__init__.py, which is the only other
+    caller)."""
+    if path == '/de' or path.startswith('/de/'):
+        return 'de'
+    if path == '/en' or path.startswith('/en/'):
+        return 'en'
+    return None
+
+
+def de_equivalent_path(app, path: str) -> str | None:
+    """If `path` (a bare, unprefixed path) has a registered German
+    equivalent, return it ('/de' + path, '/de' alone for the homepage);
+    else None. Looks the candidate up against the app's real url_map
+    rather than a hand-maintained list, so it can never drift out of sync
+    with whichever pages actually have /de/ routes registered."""
+    candidate = '/de' if path == '/' else '/de' + path
+    try:
+        app.url_map.bind('').match(candidate, method='GET')
+        return candidate
+    except Exception:
+        return None
+
+
+def toggle_urls(en_bare_path: str, de_path: str) -> dict:
+    """Build the language TOGGLE's hrefs. Unlike ordinary same-language
+    navigation links (page_urls()'s bare English / /de/-prefixed German),
+    toggle targets must be explicit on BOTH sides — including English —
+    even though page_urls('en') normally returns a bare path. If the
+    toggle's English link were left bare, clicking "EN" while a 'de'
+    language preference is stored in the session would immediately get
+    redirected straight back to German by the preference-sync
+    before_request hook (app/__init__.py) — the bare path alone can't
+    signal "the user just explicitly chose English," only an explicit
+    /en/ prefix can. de_path is already always prefixed by page_urls(),
+    so only the English side needs forcing here."""
+    en_prefixed = '/en' if en_bare_path == '/' else '/en' + en_bare_path
+    return {'en': en_prefixed, 'de': de_path}
 
 
 NAV = {
@@ -666,14 +728,482 @@ BROKER_KEYS = {
     },
 }
 
+LOGIN = {
+    'en': {
+        'title':          'Login — FlinkTrade',
+        'h1':             'Welcome back',
+        'subhead':        'Sign in to your trading account',
+        'label_email':    'Email',
+        'label_password': 'Password',
+        'unverified':     'Email not verified.',
+        'btn_resend':     'Resend link',
+        'resent_ok':      'Sent!',
+        'btn_sign_in':    'Sign In',
+        'btn_signing_in': 'Signing in...',
+        'no_account':     "Don't have an account?",
+        'sign_up':        'Sign up',
+        # NOTE: this line predates broker-keys (live trading via a connected
+        # MEXC/WEEX account now exists) — translated faithfully as-is, not
+        # rewritten; flagged to the user as a possible copy inconsistency,
+        # not something an i18n pass should silently "fix".
+        'paper_note':     'Paper trading only — no real money involved',
+        'err_fill_fields':  'Please fill in all fields',
+        'err_login_failed': 'Login failed',
+        'err_connection':   'Connection error — is the server running?',
+    },
+    'de': {
+        'title':          'Anmelden — FlinkTrade',
+        'h1':             'Willkommen zurück',
+        'subhead':        'Melden Sie sich bei Ihrem Trading-Konto an',
+        'label_email':    'E-Mail',
+        'label_password': 'Passwort',
+        'unverified':     'E-Mail nicht bestätigt.',
+        'btn_resend':     'Link erneut senden',
+        'resent_ok':      'Gesendet!',
+        'btn_sign_in':    'Anmelden',
+        'btn_signing_in': 'Anmeldung läuft...',
+        'no_account':     'Noch kein Konto?',
+        'sign_up':        'Registrieren',
+        'paper_note':     'Nur Paper-Trading — kein echtes Geld im Einsatz',
+        'err_fill_fields':  'Bitte füllen Sie alle Felder aus',
+        'err_login_failed': 'Anmeldung fehlgeschlagen',
+        'err_connection':   'Verbindungsfehler — läuft der Server?',
+    },
+}
+
+CONTACT = {
+    'en': {
+        'title':         'Contact — FlinkTrade',
+        'sign_in':       'Sign In',
+        'h1':            'Get in Touch',
+        'subhead':       "Have a question or need support? We'll get back to you as soon as possible.",
+        'success_title': 'Message sent!',
+        'success_body':  "Thanks for reaching out. We'll reply to your email shortly.",
+        'back_home':     'Back to Home',
+        'label_name':    'Name',
+        'ph_name':       'Your name',
+        'label_email':   'Email',
+        'label_subject': 'Subject',
+        'ph_subject':    "What's this about?",
+        'label_message': 'Message',
+        'ph_message':    'Write your message here...',
+        'btn_send':      'Send Message',
+        'btn_sending':   'Sending…',
+        'or_email':      'Or email us directly at',
+        'err_name':      'Please enter your name.',
+        'err_email':     'Please enter your email.',
+        'err_message':   'Please enter a message.',
+        'err_generic':   'Something went wrong. Please try again.',
+        'err_connection':'Connection error. Please try again.',
+    },
+    'de': {
+        'title':         'Kontakt — FlinkTrade',
+        'sign_in':       'Anmelden',
+        'h1':            'Kontaktieren Sie uns',
+        'subhead':       'Haben Sie eine Frage oder brauchen Sie Unterstützung? Wir melden uns so schnell wie möglich bei Ihnen.',
+        'success_title': 'Nachricht gesendet!',
+        'success_body':  'Danke für Ihre Nachricht. Wir antworten in Kürze per E-Mail.',
+        'back_home':     'Zurück zur Startseite',
+        'label_name':    'Name',
+        'ph_name':       'Ihr Name',
+        'label_email':   'E-Mail',
+        'label_subject': 'Betreff',
+        'ph_subject':    'Worum geht es?',
+        'label_message': 'Nachricht',
+        'ph_message':    'Schreiben Sie hier Ihre Nachricht ...',
+        'btn_send':      'Nachricht senden',
+        'btn_sending':   'Wird gesendet …',
+        'or_email':      'Oder schreiben Sie uns direkt an',
+        'err_name':      'Bitte geben Sie Ihren Namen ein.',
+        'err_email':     'Bitte geben Sie Ihre E-Mail-Adresse ein.',
+        'err_message':   'Bitte geben Sie eine Nachricht ein.',
+        'err_generic':   'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.',
+        'err_connection':'Verbindungsfehler. Bitte versuchen Sie es erneut.',
+    },
+}
+
+VERIFY_EMAIL = {
+    'en': {
+        'title':              'Email Verification — FlinkTrade',
+        'success_title':      'Email verified!',
+        'success_body_named': 'Welcome, {name}! Your account is now active. You can sign in.',
+        'success_body_anon':  'Your account is now active. You can sign in.',
+        'btn_sign_in':        'Sign In',
+        'expired_title':      'Link expired',
+        'expired_body':       'Verification links are valid for 24 hours. Request a new one below.',
+        'btn_resend':         'Resend Verification Email',
+        'sending':            'Sending...',
+        'resent_msg':         'Sent! Check your inbox (and spam folder).',
+        'sent':               'Sent',
+        'invalid_title':      'Invalid link',
+        'invalid_body':       'This verification link is not valid or has already been used.',
+        'btn_back_login':     'Back to Login',
+    },
+    'de': {
+        'title':              'E-Mail-Bestätigung — FlinkTrade',
+        'success_title':      'E-Mail bestätigt!',
+        'success_body_named': 'Willkommen, {name}! Ihr Konto ist jetzt aktiv. Sie können sich anmelden.',
+        'success_body_anon':  'Ihr Konto ist jetzt aktiv. Sie können sich anmelden.',
+        'btn_sign_in':        'Anmelden',
+        'expired_title':      'Link abgelaufen',
+        'expired_body':       'Bestätigungslinks sind 24 Stunden gültig. Fordern Sie unten einen neuen an.',
+        'btn_resend':         'Bestätigungs-E-Mail erneut senden',
+        'sending':            'Wird gesendet...',
+        'resent_msg':         'Gesendet! Prüfen Sie Ihren Posteingang (und den Spam-Ordner).',
+        'sent':               'Gesendet',
+        'invalid_title':      'Ungültiger Link',
+        'invalid_body':       'Dieser Bestätigungslink ist ungültig oder wurde bereits verwendet.',
+        'btn_back_login':     'Zurück zum Login',
+    },
+}
+
+TWOFA_VERIFY = {
+    'en': {
+        'title':          'Two-Factor Authentication — FlinkTrade',
+        'h1':             'Two-Factor Authentication',
+        'subhead':        'Enter the 6-digit code from your authenticator app',
+        'btn_verify':     'Verify &amp; Sign In',
+        'back_to_login':  '← Back to login',
+        'err_incomplete': 'Please enter all 6 digits.',
+        'err_invalid':    'Invalid code',
+    },
+    'de': {
+        'title':          'Zwei-Faktor-Authentifizierung — FlinkTrade',
+        'h1':             'Zwei-Faktor-Authentifizierung',
+        'subhead':        'Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein',
+        'btn_verify':     'Verifizieren &amp; Anmelden',
+        'back_to_login':  '← Zurück zum Login',
+        'err_incomplete': 'Bitte geben Sie alle 6 Ziffern ein.',
+        'err_invalid':    'Ungültiger Code',
+    },
+}
+
+HOW_IT_WORKS = {
+    'en': {
+        'title':          'How It Works — FlinkTrade',
+        'h1':             'How FlinkTrade Works',
+        'subhead':        'From what each bot does to how you connect your account — everything explained.',
+        's1_title':       '1. What each bot actually does',
+        's1_body':        'Each of our 10 bots is a market maker — it independently quotes a resting bid and a resting ask on one pair (8 on MEXC, 2 on WEEX), aiming to capture the small difference between them as both sides fill. Every fill is recorded, including exchange fees and any slippage on a forced close, and the real, settled result for every bot is public on <a href="/performance" class="text-green-400 underline hover:text-green-300">/performance</a> — nothing is held back after the fact.',
+        's2_title':       '2. Getting started',
+        's2_step1_title': 'Sign up and review our live performance page',
+        's2_step1_body':  "Every bot's real history — win rate, fees, drawdown, worst trade — is public before you create an account.",
+        's2_step2_title': 'Choose a bot (or several) that fits your goals',
+        's2_step2_body':  'Each pair has its own independent track record — pick the ones matching your own risk tolerance.',
+        's2_step3_title': 'Connect your exchange account via a trade-only API key',
+        's2_step3_body':  'We walk you through the exact permissions needed on MEXC or WEEX — withdrawal access is never required, and we warn you if your key has it enabled.',
+        's2_step4_title': 'Track your real results on your personal dashboard',
+        's2_step4_body':  'See your own account\'s live results, with reports whenever you want them.',
+        's3_title':       '3. Your funds stay yours',
+        's3_body':        'You connect your own MEXC or WEEX account with a trade-only API key. We can place and manage orders on your behalf — we cannot withdraw funds, and never ask for withdrawal permission. You can disconnect at any time from your dashboard, which immediately removes your stored credentials from our systems.',
+        's4_title':       '4. How we get paid',
+        's4_body':        'We charge 50% of net profit, calculated monthly, after fees and costs. If a bot doesn\'t make you money in a given month, you owe nothing that month. See full details on <a href="/pricing" class="text-green-400 underline hover:text-green-300">Pricing</a>.',
+        's5_title':       '5. How each bot is validated before you see it',
+        's5_body':        'Every bot goes through paper validation, stress testing, negative controls, and staged live testing before it\'s offered at full size — and we show every bot that\'s gone through this process, including the ones with weaker results. Read the full <a href="/methodology" class="text-green-400 underline hover:text-green-300">Methodology</a>.',
+        'cta_title':      'Ready to get started?',
+        'cta_body':       "Review live performance, then create a free account when you're ready.",
+        'cta_btn':        'Create Free Account',
+        'cta_risk_link':  'Read risk disclaimer',
+        'cta_risk_post':  'before connecting a bot to live funds.',
+    },
+    'de': {
+        'title':          "So funktioniert's — FlinkTrade",
+        'h1':             'So funktioniert FlinkTrade',
+        'subhead':        'Von dem, was jeder Bot tut, bis zur Kontoverbindung — alles erklärt.',
+        's1_title':       '1. Was jeder Bot tatsächlich tut',
+        's1_body':        'Jeder unserer 10 Bots ist ein Market Maker — er stellt unabhängig ein Geld- und ein Briefgebot für ein Paar (8 auf MEXC, 2 auf WEEX) und versucht, die kleine Differenz zwischen beiden zu erfassen, sobald beide Seiten gefüllt werden. Jede Ausführung wird erfasst, einschließlich Exchange-Gebühren und etwaigem Slippage bei einer erzwungenen Schließung, und das echte, abgerechnete Ergebnis jedes Bots ist öffentlich auf <a href="/performance" class="text-green-400 underline hover:text-green-300">/performance</a> einsehbar — nachträglich wird nichts zurückgehalten.',
+        's2_title':       '2. Erste Schritte',
+        's2_step1_title': 'Registrieren und unsere Live-Performance-Seite prüfen',
+        's2_step1_body':  'Die echte Historie jedes Bots — Gewinnrate, Gebühren, Drawdown, schlechtester Trade — ist öffentlich einsehbar, bevor Sie ein Konto erstellen.',
+        's2_step2_title': 'Einen Bot (oder mehrere) wählen, der zu Ihren Zielen passt',
+        's2_step2_body':  'Jedes Paar hat seinen eigenen, unabhängigen Track Record — wählen Sie die, die zu Ihrer Risikobereitschaft passen.',
+        's2_step3_title': 'Ihr Exchange-Konto über einen reinen Handels-API-Schlüssel verbinden',
+        's2_step3_body':  'Wir erklären Ihnen genau, welche Berechtigungen auf MEXC oder WEEX nötig sind — Auszahlungszugriff wird nie benötigt, und wir warnen Sie, falls Ihr Schlüssel diesen aktiviert hat.',
+        's2_step4_title': 'Ihre echten Ergebnisse im persönlichen Dashboard verfolgen',
+        's2_step4_body':  'Sehen Sie die Live-Ergebnisse Ihres eigenen Kontos, mit Reports, wann immer Sie sie wollen.',
+        's3_title':       '3. Ihr Guthaben bleibt Ihres',
+        's3_body':        'Sie verbinden Ihr eigenes MEXC- oder WEEX-Konto mit einem reinen Handels-API-Schlüssel. Wir können in Ihrem Namen Orders platzieren und verwalten — wir können kein Guthaben abheben und fragen niemals nach Auszahlungsberechtigung. Sie können die Verbindung jederzeit über Ihr Dashboard trennen, wodurch Ihre gespeicherten Zugangsdaten sofort aus unseren Systemen entfernt werden.',
+        's4_title':       '4. Wie wir bezahlt werden',
+        's4_body':        'Wir berechnen 50 % des Nettogewinns, monatlich ermittelt, nach Gebühren und Kosten. Erwirtschaftet ein Bot in einem Monat kein Geld für Sie, zahlen Sie in diesem Monat nichts. Alle Details finden Sie unter <a href="/pricing" class="text-green-400 underline hover:text-green-300">Preise</a>.',
+        's5_title':       '5. Wie jeder Bot validiert wird, bevor Sie ihn sehen',
+        's5_body':        'Jeder Bot durchläuft Paper-Trading-Validierung, Stresstests, Negativkontrollen und gestuftes Live-Testing, bevor er in voller Größe angeboten wird — und wir zeigen jeden Bot, der diesen Prozess durchlaufen hat, auch die mit schwächeren Ergebnissen. Lesen Sie die vollständige <a href="/methodology" class="text-green-400 underline hover:text-green-300">Methodik</a>.',
+        'cta_title':      'Bereit loszulegen?',
+        'cta_body':       'Sehen Sie sich die Live-Performance an und erstellen Sie dann ein kostenloses Konto, wenn Sie bereit sind.',
+        'cta_btn':        'Kostenloses Konto erstellen',
+        'cta_risk_link':  'Risikohinweise lesen',
+        'cta_risk_post':  'bevor Sie einen Bot mit echtem Guthaben verbinden.',
+    },
+}
+
+PERFORMANCE_CHANGELOG = {
+    'en': {
+        'title':     'Changelog — Live Performance — flinktrade.com',
+        'back_link': 'Performance',
+        'h1':        'Methodology Changelog',
+        'subhead':   'Real calculation/methodology changes to <a href="/performance" class="text-gray-300 underline hover:text-white">/performance</a>, in plain language, newest first. UI-only changes aren\'t listed here — only things that changed what a number on that page means or how it\'s computed.',
+        'empty':     'No changes logged yet.',
+        'commit':    'commit',
+    },
+    'de': {
+        'title':     'Changelog — Live-Performance — flinktrade.com',
+        'back_link': 'Performance',
+        'h1':        'Methodik-Changelog',
+        'subhead':   'Echte Berechnungs-/Methodikänderungen an <a href="/performance" class="text-gray-300 underline hover:text-white">/performance</a>, in einfacher Sprache, neueste zuerst. Rein optische Änderungen werden hier nicht aufgeführt — nur Dinge, die verändert haben, was eine Zahl auf dieser Seite bedeutet oder wie sie berechnet wird.',
+        'empty':     'Noch keine Änderungen protokolliert.',
+        'commit':    'Commit',
+    },
+}
+
+# Main /performance leaderboard. Per explicit instruction: translate static
+# UI labels/headers/prose only — never touch data-fetching (fetch('/api/
+# performance') is untouched) and numbers must render identically in both
+# languages. Most of this page is JS-rendered (load() in the <script>
+# block), so — same as broker_keys.html — this dict travels to the client
+# via `const T = {{ t | tojson }};` and a fmt() helper for {token}
+# substitution; only the entry point (fetch + number formatting) is
+# unchanged Python/JS logic, never duplicated per language.
+#
+# The "How We Validate" section's two results write-ups (negative
+# controls, toxic-flow stress test) are translated as ordinary prose —
+# they're already-published, dated, sourced findings (like methodology.html's
+# validation-stage descriptions), not the open-ended backend-authored
+# strings performance_detail.html excludes (risk_note et al). Numbers,
+# dates, and source file paths inside them are preserved exactly.
+#
+# "Important Disclaimer"'s body paragraph is treated like the FAQ/footer
+# legal placeholders (see LEGAL_PLACEHOLDER_PERFORMANCE_DISCLAIMER below)
+# — the template's own TODO(legal) comment already flags that paragraph as
+# provisional pending real CFTC-language legal review, so translating it
+# now would just create a second piece of legal text to reconcile later.
+PERFORMANCE = {
+    'en': {
+        'nav_get_started_free': 'Get Started Free →',
+        'live_banner':      'Live — Real-Time Paper Trading Data',
+        'h1':                'Market-Making Cohort Performance',
+        'status_paper':      'Paper validation',
+        'subhead':           'Real results from 10 live paper-trading market-making bots — 8 pairs on MEXC, 2 on WEEX — each independently quoting a resting bid/ask spread and recording every fill against real market prices. Updated in real time. No survivorship bias — every trade is recorded.',
+        'last_updated_label':'Last updated:',
+        'see_changelog':     'see changelog',
+        'stages_paragraph':  'Every pair on this page is currently in <strong class="text-blue-300">Paper validation</strong> — quoting real market prices with simulated fills. Before any pair is ever offered on real capital, it moves through <strong class="text-yellow-300">Under stress-testing</strong> (toxic-flow shocks, negative controls, and execution-cost modeling) and then <strong class="text-green-300">Staged live</strong> (small real capital, tight limits) — see <a href="#how-we-validate" class="text-gray-300 underline hover:text-white">How We Validate</a> below for what\'s actually been run so far. Nothing here has reached those later stages yet; this banner exists so a future transition isn\'t a sudden, unexplained change.',
+        'loading':           'Loading performance data…',
+        'stat_total_rt':     'Total Round Trips',
+        'stat_win_rate':     'Win Rate',
+        'stat_realized_pnl': 'Realized P&amp;L',
+        'stat_max_dd':       'Max Drawdown',
+        'stat_max_dd_suffix':'(pooled, pp)',
+        'stat_avg_trade':    'Avg Trade',
+        'stat_best_trade':   'Best Trade',
+        'stat_worst_trade':  'Worst Trade',
+        'stat_pairs_live':   'Pairs Live',
+        'stats_footnote_pre':  'Every fill in this cohort is sized at a fixed $50 notional (both exchanges, see Per-Pair Results below) — "Realized P&amp;L" is the total $ profit across all ',
+        'stats_footnote_post': ' trades, the same total plotted in the Pooled Cumulative P&amp;L chart below. Divided by the total $ actually put at risk (trades &times; $50), that dollar total is equivalent to the plain average of every individual trade\'s own % return — not a sum of the 10 pairs\' cumulative percentages, which would overstate the result by treating $50 as reused capital instead of what it is, a fresh stake each trade. Avg/Best/Worst Trade below are that same per-trade % return, the right unit for a single fill.',
+        'eq_h2':             'Pooled Cumulative P&amp;L ($, all 10 pairs)',
+        'eq_since':          'Since:',
+        'eq_total':          'Total:',
+        'eq_footnote':       'Dollar terms, not %, at $50/trade — the curve grows by each trade\'s own $ profit/loss as it closes, so it\'s directly comparable across pairs with different trade counts. "Realized P&amp;L" above is this same total.',
+        'wr_h2':             'Pooled Cumulative Win Rate (%, all 10 pairs)',
+        'wr_current_label':  'Current:',
+        'wr_footnote':       'Running win rate across the combined trade sequence of all 10 pairs, ordered by close time — same "cumulative since start" logic as the P&amp;L chart above. "Win Rate" above is this same figure.',
+        'chart_no_data':     'Not enough data for chart yet.',
+        'risk_h2':           'Risk Metrics',
+        'risk_footnote':     'Sharpe and Sortino below are computed per-trade (mean ÷ stdev of individual trade % returns, pooled across all 10 pairs) and are <strong class="text-gray-400">not annualized</strong> — trades fire on fills, not on a fixed schedule, so scaling to an "annual" number here would imply false precision. Read them next to the sample size shown, not as a standalone number.',
+        'rm_sharpe':         'Sharpe (per-trade)',
+        'rm_sortino':        'Sortino (per-trade)',
+        'rm_max_dd':         'Max Drawdown',
+        'rm_max_consec':     'Max Consecutive Losses',
+        'rm_sample_small':   'n/a — sample too small',
+        'rm_n_trades':       'n={n} trades',
+        'rm_dd_ctx':         '$ drawdown as % of total $ deployed',
+        'rm_consec_ctx':     'out of {n} trades',
+        'risk_ctx':          '{days} days · {n} round-trips — cumulative, not annualized',
+        'pp_h2':             'Per-Pair Results',
+        'pp_footnote':       'MEXC pairs run 0% maker / 0.05% taker fees; WEEX pairs run 0.1% maker / 0.1% taker — both already baked into each trade\'s net % below, not shown as a separate line. Click a column header to sort.',
+        'th_pair':           'Pair',
+        'th_exchange':       'Exchange',
+        'th_status':         'Status',
+        'th_days_live':      'Days Live',
+        'th_trades':         'Trades',
+        'th_win_pct':        'Win %',
+        'th_net_pct':        'Net %',
+        'th_best':           'Best',
+        'th_worst':          'Worst',
+        'th_open':           'Open',
+        'open_tag':          'open',
+        'h24_h2':            'Last 24 Hours',
+        'h24_footnote':      'Pooled across all 10 pairs — trades closed and positions open in the trailing 24h window. Same dollar-weighted $50/trade methodology as the rest of this page.',
+        'h24_closed':        'Closed (24h)',
+        'h24_open_now':      'Open Now',
+        'h24_gross':         'Gross $ (24h)',
+        'h24_net':           'Net $ (24h)',
+        'h24_fee_slip':      'Fee: -${fee} · Slippage: -${slip}',
+        'h24_pending_suffix':' · {n} of {m} pending settlement',
+        'h24_pending_only':  '{n} closed, pending settlement.',
+        'h24_none_closed':   'No trades closed in the last 24h.',
+        'open_positions_h3': 'Open Positions',
+        'th_position':       'Position',
+        'th_entry':          'Entry',
+        'th_last_bar':       'Last-Bar Price',
+        'th_unrealized':     'Unrealized P&amp;L',
+        'th_time_open':      'Time Open',
+        'no_open_positions': 'No open positions',
+        'closed_24h_h3':     'Closed Trades (24h)',
+        'th_gross_pct':      'Gross %',
+        'th_fee_pct':        'Fee %',
+        'th_slippage':       'Slippage',
+        'th_net_pnl_pct':    'Net P&amp;L %',
+        'th_reason':         'Reason',
+        'th_closed':         'Closed',
+        'none_closed_24h_full': 'No trades closed in the last 24 hours',
+        'pending':           'pending',
+        'fill_h2':           'Fill Type Breakdown (pooled)',
+        'fill_footnote':     'Complete round trips are both legs resting as maker limit orders (they fill exactly at the posted price, or not at all — zero slippage by construction). Forced closes are the max-hold-window exit, a real taker market order — see the slippage note in How We Validate below.',
+        'reason_complete':   'Complete round trip (maker/maker)',
+        'reason_forced':     'Forced close (max hold reached)',
+        'trades_count_pct':  '{n} trades · {pct}%',
+        'hwv_h2':            'How We Validate',
+        'hwv_intro':         'Before a pair gets a slot on this page — and long before it would ever touch real capital — it goes through the same methodology every time. Everything below is a specific, already-run diagnostic against this cohort\'s own source systems (<code class="text-gray-400">crypto_mm_mexc</code> / <code class="text-gray-400">crypto_mm_weex</code>), not a description of a process we intend to run someday. See <a href="/methodology" class="text-gray-300 underline hover:text-white">Methodology</a> for the plain-language overview of these same stages.',
+        'hwv_gates_title':   'Pre-registered gates',
+        'hwv_gates_body':    'Pass/fail thresholds — minimum fill count, win-rate floor, forced-close severity ceiling — are written down in each source repo\'s <code class="text-gray-400">GATE.md</code> before a pair is added to live paper trading, not chosen afterward to fit whatever result came back. If a pair misses a gate, that\'s a recorded kill in that repo\'s <code class="text-gray-400">KILL_LOG.md</code>, not a reason to move the goalposts.',
+        'hwv_negctl_title':  'Negative controls — weekly re-run, all 8 MEXC pairs, 2026-08-25',
+        'hwv_negctl_body1':  'Every pair\'s real fill-adjusted monthly net is compared against two baselines built to have no real edge: <strong class="text-gray-400">random-entry timing</strong> and a <strong class="text-gray-400">shuffled-price series</strong>, run through the same spread/fee/hold-window rules, on a fresh kline pull (30 trials per control, seed 42). A pair has to beat both, not just be net positive, or the result is treated as noise. This re-runs weekly, not once and forgotten.',
+        'hwv_negctl_body2':  'Result: <strong class="text-green-400">8/8 pairs beat both controls</strong> — the strongest margin was +110.7%/mo vs. −1.2%/mo and −115.6%/mo; the weakest margin was +10.2%/mo vs. −16.8%/mo and −37.5%/mo — still a clear pass on both controls for every pair. Source: <code class="text-gray-400">crypto_mm_mexc/docs/NEGATIVE_CONTROL_WEEKLY.md</code>.',
+        'hwv_toxic_title':   'Toxic-flow stress testing — 7/7 original MEXC pairs, all 3 shock sizes',
+        'hwv_toxic_body1':   'The original 7 live MEXC pairs (the pair that joined later isn\'t in this specific run yet) are each stress-tested by injecting a synthetic permanent price shock — 2-sigma, 3-sigma, and 5-sigma, sized from that pair\'s own realized bar-return volatility — at a random point in its history, then re-running the same fill/fee logic on the post-shock series. A pair has to stay fill-adjusted-profitable after all three shock sizes to pass.',
+        'hwv_toxic_body2':   'Result: <strong class="text-green-400">all 7 pairs positive across all 3 shock sizes</strong> (21/21 pass) — e.g. one pair stayed +22.5% to +25.3%/mo fill-adjusted through a 5-sigma (2.48%) shock; another +54.5% to +59.3%/mo through the same range. Source: <code class="text-gray-400">crypto_mm_mexc/src/toxic_flow_check.py</code>, run 2026-08-25.',
+        'disclaimer_h2':     'Important Disclaimer',
+        # disclaimer body is LEGAL_PLACEHOLDER_PERFORMANCE_DISCLAIMER, not part of this dict
+        'cta_get_started':   'Get Started →',
+        'no_trades_title':   'No trades yet',
+        'no_trades_body':    "The cohort hasn't recorded any trades yet. Check back soon.",
+        'failed_to_load':    'Failed to load data.',
+        'day_singular':      'day',
+        'day_plural':        'days',
+        'pnl_ctx':           '{days} {dayword} · since {date} · ${notional} per trade, {trades} trades',
+        'pnl_notional_note': 'Notional ${n}/trade paper simulation — not a real account balance.',
+        'locale':            'en-US',
+    },
+    'de': {
+        'nav_get_started_free': 'Kostenlos starten →',
+        'live_banner':      'Live — Echtzeit-Paper-Trading-Daten',
+        'h1':                'Market-Making-Kohorten-Performance',
+        'status_paper':      'Paper-Trading-Validierung',
+        'subhead':           'Echte Ergebnisse von 10 live laufenden Paper-Trading-Market-Making-Bots — 8 Paare auf MEXC, 2 auf WEEX — jeder stellt unabhängig einen Geld-/Brief-Spread und erfasst jede Ausführung gegen echte Marktpreise. In Echtzeit aktualisiert. Kein Survivorship-Bias — jeder Trade wird erfasst.',
+        'last_updated_label':'Zuletzt aktualisiert:',
+        'see_changelog':     'Changelog ansehen',
+        'stages_paragraph':  'Jedes Paar auf dieser Seite befindet sich aktuell in der <strong class="text-blue-300">Paper-Trading-Validierung</strong> — es werden echte Marktpreise mit simulierten Ausführungen gestellt. Bevor ein Paar jemals mit echtem Kapital angeboten wird, durchläuft es <strong class="text-yellow-300">Stresstests</strong> (Toxic-Flow-Schocks, Negativkontrollen und Modellierung der Ausführungskosten) und dann <strong class="text-green-300">Gestuftes Live</strong> (kleines echtes Kapital, enge Limits) — siehe <a href="#how-we-validate" class="text-gray-300 underline hover:text-white">Wie wir validieren</a> unten für das, was tatsächlich bisher durchgeführt wurde. Nichts hier hat diese späteren Stufen bereits erreicht; dieser Hinweis existiert, damit ein zukünftiger Übergang keine plötzliche, unerklärte Änderung ist.',
+        'loading':           'Performance-Daten werden geladen…',
+        'stat_total_rt':     'Round Trips gesamt',
+        'stat_win_rate':     'Gewinnrate',
+        'stat_realized_pnl': 'Realisierter P&amp;L',
+        'stat_max_dd':       'Max. Drawdown',
+        'stat_max_dd_suffix':'(gepoolt, pp)',
+        'stat_avg_trade':    'Ø Trade',
+        'stat_best_trade':   'Bester Trade',
+        'stat_worst_trade':  'Schlechtester Trade',
+        'stat_pairs_live':   'Paare live',
+        'stats_footnote_pre':  'Jede Ausführung in dieser Kohorte ist mit einem festen Nominalwert von $50 bemessen (beide Exchanges, siehe Ergebnisse pro Paar unten) — „Realisierter P&amp;L" ist der gesamte $-Gewinn über alle ',
+        'stats_footnote_post': ' Trades, dieselbe Summe, die im Diagramm „Gepoolter kumulierter P&amp;L" unten dargestellt wird. Geteilt durch den tatsächlich riskierten Gesamt-$-Betrag (Trades &times; $50) entspricht diese Dollarsumme dem einfachen Durchschnitt der eigenen %-Rendite jedes einzelnen Trades — keiner Summe der kumulierten Prozentsätze der 10 Paare, was das Ergebnis überzeichnen würde, da $50 dann als wiederverwendetes statt als das behandelt würde, was es ist: ein frischer Einsatz pro Trade. Ø/Bester/Schlechtester Trade unten sind dieselbe %-Rendite pro Trade, die richtige Einheit für eine einzelne Ausführung.',
+        'eq_h2':             'Gepoolter kumulierter P&amp;L ($, alle 10 Paare)',
+        'eq_since':          'Seit:',
+        'eq_total':          'Gesamt:',
+        'eq_footnote':       'In Dollar, nicht in %, bei $50/Trade — die Kurve wächst um den eigenen $-Gewinn/Verlust jedes Trades beim Schließen, sodass sie über Paare mit unterschiedlicher Trade-Anzahl direkt vergleichbar ist. „Realisierter P&amp;L" oben ist genau diese Summe.',
+        'wr_h2':             'Gepoolte kumulierte Gewinnrate (%, alle 10 Paare)',
+        'wr_current_label':  'Aktuell:',
+        'wr_footnote':       'Laufende Gewinnrate über die kombinierte Trade-Sequenz aller 10 Paare, sortiert nach Schließzeit — gleiche „kumuliert seit Start"-Logik wie beim P&amp;L-Chart oben. „Gewinnrate" oben ist genau diese Zahl.',
+        'chart_no_data':     'Noch nicht genug Daten für ein Diagramm.',
+        'risk_h2':           'Risikokennzahlen',
+        'risk_footnote':     'Sharpe und Sortino unten werden pro Trade berechnet (Mittelwert ÷ Standardabweichung der einzelnen Trade-%-Renditen, gepoolt über alle 10 Paare) und sind <strong class="text-gray-400">nicht annualisiert</strong> — Trades entstehen durch Ausführungen, nicht nach einem festen Zeitplan, daher würde eine Hochrechnung auf einen „Jahreswert" hier eine falsche Genauigkeit vortäuschen. Lesen Sie sie zusammen mit der angegebenen Stichprobengröße, nicht als eigenständige Zahl.',
+        'rm_sharpe':         'Sharpe (pro Trade)',
+        'rm_sortino':        'Sortino (pro Trade)',
+        'rm_max_dd':         'Max. Drawdown',
+        'rm_max_consec':     'Max. aufeinanderfolgende Verluste',
+        'rm_sample_small':   'n/a — Stichprobe zu klein',
+        'rm_n_trades':       'n={n} Trades',
+        'rm_dd_ctx':         '$-Drawdown als % des gesamten eingesetzten $-Betrags',
+        'rm_consec_ctx':     'von {n} Trades',
+        'risk_ctx':          '{days} Tage · {n} Round Trips — kumuliert, nicht annualisiert',
+        'pp_h2':             'Ergebnisse pro Paar',
+        'pp_footnote':       'MEXC-Paare laufen mit 0 % Maker / 0,05 % Taker-Gebühren; WEEX-Paare mit 0,1 % Maker / 0,1 % Taker — beides ist bereits in der Netto-% jedes Trades unten enthalten, nicht als separate Zeile ausgewiesen. Klicken Sie auf eine Spaltenüberschrift zum Sortieren.',
+        'th_pair':           'Paar',
+        'th_exchange':       'Exchange',
+        'th_status':         'Status',
+        'th_days_live':      'Tage live',
+        'th_trades':         'Trades',
+        'th_win_pct':        'Gewinn %',
+        'th_net_pct':        'Netto %',
+        'th_best':           'Bester',
+        'th_worst':          'Schlechtester',
+        'th_open':           'Offen',
+        'open_tag':          'offen',
+        'h24_h2':            'Letzte 24 Stunden',
+        'h24_footnote':      'Gepoolt über alle 10 Paare — geschlossene Trades und offene Positionen im rollierenden 24h-Fenster. Gleiche dollar-gewichtete $50/Trade-Methodik wie der Rest dieser Seite.',
+        'h24_closed':        'Geschlossen (24h)',
+        'h24_open_now':      'Aktuell offen',
+        'h24_gross':         'Brutto $ (24h)',
+        'h24_net':           'Netto $ (24h)',
+        'h24_fee_slip':      'Gebühr: -${fee} · Slippage: -${slip}',
+        'h24_pending_suffix':' · {n} von {m} Abrechnung ausstehend',
+        'h24_pending_only':  '{n} geschlossen, Abrechnung ausstehend.',
+        'h24_none_closed':   'Keine Trades in den letzten 24h geschlossen.',
+        'open_positions_h3': 'Offene Positionen',
+        'th_position':       'Position',
+        'th_entry':          'Einstieg',
+        'th_last_bar':       'Preis (letzte Bar)',
+        'th_unrealized':     'Unrealisierter P&amp;L',
+        'th_time_open':      'Offen seit',
+        'no_open_positions': 'Keine offenen Positionen',
+        'closed_24h_h3':     'Geschlossene Trades (24h)',
+        'th_gross_pct':      'Brutto %',
+        'th_fee_pct':        'Gebühr %',
+        'th_slippage':       'Slippage',
+        'th_net_pnl_pct':    'Netto-P&amp;L %',
+        'th_reason':         'Grund',
+        'th_closed':         'Geschlossen',
+        'none_closed_24h_full': 'Keine Trades in den letzten 24 Stunden geschlossen',
+        'pending':           'ausstehend',
+        'fill_h2':           'Ausführungstyp-Verteilung (gepoolt)',
+        'fill_footnote':     'Bei vollständigen Round Trips liegen beide Seiten als Maker-Limit-Orders (sie werden exakt zum gestellten Preis ausgeführt oder gar nicht — konstruktionsbedingt null Slippage). Erzwungene Schließungen sind der Ausstieg beim maximalen Haltefenster, eine echte Taker-Market-Order — siehe den Slippage-Hinweis unter Wie wir validieren unten.',
+        'reason_complete':   'Vollständiger Round Trip (Maker/Maker)',
+        'reason_forced':     'Erzwungene Schließung (max. Haltezeit erreicht)',
+        'trades_count_pct':  '{n} Trades · {pct}%',
+        'hwv_h2':            'Wie wir validieren',
+        'hwv_intro':         'Bevor ein Paar einen Platz auf dieser Seite bekommt — und lange bevor es je echtes Kapital berührt — durchläuft es jedes Mal dieselbe Methodik. Alles unten ist eine konkrete, bereits durchgeführte Diagnose an den eigenen Quellsystemen dieser Kohorte (<code class="text-gray-400">crypto_mm_mexc</code> / <code class="text-gray-400">crypto_mm_weex</code>), keine Beschreibung eines Prozesses, den wir irgendwann durchführen wollen. Siehe <a href="/methodology" class="text-gray-300 underline hover:text-white">Methodik</a> für die allgemeinverständliche Übersicht dieser gleichen Stufen.',
+        'hwv_gates_title':   'Vorregistrierte Gates',
+        'hwv_gates_body':    'Bestehen/Nichtbestehen-Schwellenwerte — Mindestanzahl an Ausführungen, Gewinnraten-Untergrenze, Obergrenze für die Schwere erzwungener Schließungen — werden in der <code class="text-gray-400">GATE.md</code> des jeweiligen Quell-Repos festgehalten, bevor ein Paar zum Live-Paper-Trading hinzugefügt wird, nicht nachträglich gewählt, um zu einem beliebigen Ergebnis zu passen. Verfehlt ein Paar ein Gate, ist das ein protokollierter Kill in der <code class="text-gray-400">KILL_LOG.md</code> dieses Repos, kein Grund, die Torpfosten zu verschieben.',
+        'hwv_negctl_title':  'Negativkontrollen — wöchentlicher erneuter Lauf, alle 8 MEXC-Paare, 25.08.2026',
+        'hwv_negctl_body1':  'Der echte, ausführungsbereinigte monatliche Nettowert jedes Paares wird mit zwei Baselines verglichen, die absichtlich keinen echten Vorteil haben: <strong class="text-gray-400">zufälliges Entry-Timing</strong> und eine <strong class="text-gray-400">durchmischte Preisreihe</strong>, durch dieselben Spread-/Gebühren-/Haltefenster-Regeln laufen gelassen, auf einem frischen Kline-Abruf (30 Durchläufe pro Kontrolle, Seed 42). Ein Paar muss beide schlagen, nicht nur netto positiv sein, sonst gilt das Ergebnis als Rauschen. Dieser Lauf wiederholt sich wöchentlich, nicht nur einmalig.',
+        'hwv_negctl_body2':  'Ergebnis: <strong class="text-green-400">8/8 Paare schlagen beide Kontrollen</strong> — die stärkste Marge war +110,7 %/Monat gegenüber −1,2 %/Monat und −115,6 %/Monat; die schwächste Marge war +10,2 %/Monat gegenüber −16,8 %/Monat und −37,5 %/Monat — bei jedem Paar weiterhin ein klarer Erfolg bei beiden Kontrollen. Quelle: <code class="text-gray-400">crypto_mm_mexc/docs/NEGATIVE_CONTROL_WEEKLY.md</code>.',
+        'hwv_toxic_title':   'Toxic-Flow-Stresstests — 7/7 ursprüngliche MEXC-Paare, alle 3 Schockgrößen',
+        'hwv_toxic_body1':   'Die ursprünglichen 7 Live-MEXC-Paare (das später hinzugekommene Paar ist in diesem spezifischen Lauf noch nicht enthalten) werden jeweils stressgetestet, indem ein synthetischer, dauerhafter Preisschock injiziert wird — 2-Sigma, 3-Sigma und 5-Sigma, bemessen an der eigenen realisierten Bar-Rendite-Volatilität des Paares — an einem zufälligen Punkt seiner Historie, gefolgt von einem erneuten Lauf derselben Ausführungs-/Gebührenlogik auf der Post-Schock-Serie. Ein Paar muss nach allen drei Schockgrößen ausführungsbereinigt profitabel bleiben, um zu bestehen.',
+        'hwv_toxic_body2':   'Ergebnis: <strong class="text-green-400">alle 7 Paare positiv über alle 3 Schockgrößen</strong> (21/21 bestanden) — z. B. blieb ein Paar ausführungsbereinigt bei +22,5 % bis +25,3 %/Monat durch einen 5-Sigma-Schock (2,48 %); ein anderes bei +54,5 % bis +59,3 %/Monat über denselben Bereich. Quelle: <code class="text-gray-400">crypto_mm_mexc/src/toxic_flow_check.py</code>, Lauf vom 25.08.2026.',
+        'disclaimer_h2':     'Wichtiger Hinweis',
+        'cta_get_started':   'Jetzt starten →',
+        'no_trades_title':   'Noch keine Trades',
+        'no_trades_body':    'Für diese Kohorte wurden noch keine Trades erfasst. Schauen Sie bald wieder vorbei.',
+        'failed_to_load':    'Daten konnten nicht geladen werden.',
+        'day_singular':      'Tag',
+        'day_plural':        'Tage',
+        'pnl_ctx':           '{days} {dayword} · seit {date} · ${notional} pro Trade, {trades} Trades',
+        'pnl_notional_note': 'Nominal ${n}/Trade Paper-Simulation — kein echtes Kontoguthaben.',
+        'locale':            'de-DE',
+    },
+}
+
 _PAGES = {
-    'landing':             LANDING,
-    'pricing':             PRICING,
-    'faq':                 FAQ,
-    'methodology':         METHODOLOGY,
-    'signup':              SIGNUP,
-    'performance_detail':  PERFORMANCE_DETAIL,
-    'broker_keys':         BROKER_KEYS,
+    'landing':               LANDING,
+    'pricing':                PRICING,
+    'faq':                    FAQ,
+    'methodology':             METHODOLOGY,
+    'signup':                  SIGNUP,
+    'performance_detail':      PERFORMANCE_DETAIL,
+    'broker_keys':             BROKER_KEYS,
+    'login':                   LOGIN,
+    'contact':                 CONTACT,
+    'verify_email':            VERIFY_EMAIL,
+    'twofa_verify':            TWOFA_VERIFY,
+    'how_it_works':            HOW_IT_WORKS,
+    'performance_changelog':   PERFORMANCE_CHANGELOG,
+    'performance':             PERFORMANCE,
 }
 
 

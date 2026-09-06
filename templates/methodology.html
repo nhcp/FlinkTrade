@@ -21,7 +21,7 @@
     <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
   </a>
   <div class="flex items-center gap-4 text-sm text-gray-400">
-    <a href="/performance"  class="hover:text-white transition">{{ nav.performance }}</a>
+    <a href="{{ urls.performance }}"  class="hover:text-white transition">{{ nav.performance }}</a>
     <a href="{{ urls.signup }}"       class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">{{ nav.get_started }}</a>
     <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
       <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
@@ -67,7 +67,7 @@
   </div>
 
   <p class="text-center mb-12">
-    <a href="/performance/changelog" class="text-green-400 hover:text-green-300 underline font-semibold text-sm sm:text-base">{{ t.changelog_link }}</a>
+    <a href="{{ urls.performance_changelog }}" class="text-green-400 hover:text-green-300 underline font-semibold text-sm sm:text-base">{{ t.changelog_link }}</a>
   </p>
 
   <div class="card p-6 sm:p-8 text-center">
@@ -87,13 +87,13 @@
     <span>FlinkTrade</span>
     <div class="flex flex-wrap gap-5">
       <a href="{{ urls.home }}"  class="hover:text-gray-400">{{ nav.home }}</a>
-      <a href="/performance"     class="hover:text-gray-400">{{ nav.performance }}</a>
-      <a href="/how-it-works"    class="hover:text-gray-400">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.performance }}"     class="hover:text-gray-400">{{ nav.performance }}</a>
+      <a href="{{ urls.how_it_works }}"    class="hover:text-gray-400">{{ nav.how_it_works }}</a>
       <a href="{{ urls.pricing }}"     class="hover:text-gray-400">{{ nav.pricing }}</a>
       <a href="{{ urls.faq }}"         class="hover:text-gray-400">{{ nav.faq }}</a>
       <a href="/legal/terms"     class="hover:text-gray-400">{{ nav.terms }}</a>
       <a href="/legal/risk"      class="hover:text-gray-400">{{ nav.risk }}</a>
-      <a href="/contact"         class="hover:text-gray-400">{{ nav.contact }}</a>
+      <a href="{{ urls.contact }}"         class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
   </div>
   <!--

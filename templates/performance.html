@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
-  <title>Live Performance — flinktrade.com</title>
+  <title>{{ t.h1 }} — flinktrade.com</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lightweight-charts@3.8.0/dist/lightweight-charts.standalone.production.js"></script>
   <style>
@@ -33,21 +33,29 @@
 <!-- Nav -->
 <nav class="max-w-6xl mx-auto px-4 sm:px-6 py-4 border-b border-gray-800">
   <div class="flex items-center justify-between">
-    <a href="/" class="flex items-center gap-3 flex-shrink-0">
+    <a href="{{ urls.home }}" class="flex items-center gap-3 flex-shrink-0">
       <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
       <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
     </a>
     <!-- Desktop links -->
     <div class="hidden sm:flex items-center gap-4 text-sm">
-      <a href="/how-it-works" class="text-gray-400 hover:text-white transition">How It Works</a>
-      <a href="/methodology"  class="text-gray-400 hover:text-white transition">Methodology</a>
-      <a href="/pricing"      class="text-gray-400 hover:text-white transition">Pricing</a>
-      <a href="/faq"          class="text-gray-400 hover:text-white transition">FAQ</a>
-      <a href="/signup" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">Get Started</a>
+      <a href="{{ urls.how_it_works }}" class="text-gray-400 hover:text-white transition">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}"  class="text-gray-400 hover:text-white transition">{{ nav.methodology }}</a>
+      <a href="{{ urls.pricing }}"      class="text-gray-400 hover:text-white transition">{{ nav.pricing }}</a>
+      <a href="{{ urls.faq }}"          class="text-gray-400 hover:text-white transition">{{ nav.faq }}</a>
+      <a href="{{ urls.signup }}" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">{{ nav.get_started }}</a>
+      <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
+        <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+        <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+      </div>
     </div>
-    <!-- Mobile: CTA + hamburger -->
+    <!-- Mobile: language toggle + CTA + hamburger -->
     <div class="flex items-center gap-3 sm:hidden">
-      <a href="/signup" class="bg-green-500 hover:bg-green-400 text-black font-bold text-xs px-3 py-2 rounded-lg transition">Get Started</a>
+      <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
+        <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+        <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+      </div>
+      <a href="{{ urls.signup }}" class="bg-green-500 hover:bg-green-400 text-black font-bold text-xs px-3 py-2 rounded-lg transition">{{ nav.get_started }}</a>
       <button id="perf-hamburger" onclick="togglePerfMenu()" class="text-gray-400 hover:text-white p-1.5 rounded-lg hover:bg-gray-800 transition" aria-label="Menu">
         <svg id="perf-icon-open"  class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
         <svg id="perf-icon-close" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -57,11 +65,11 @@
   <!-- Mobile dropdown -->
   <div id="perf-mobile-menu" class="hidden sm:hidden mt-3 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
     <div class="flex flex-col divide-y divide-gray-800 text-sm">
-      <a href="/how-it-works" class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">How It Works</a>
-      <a href="/methodology"  class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">Methodology</a>
-      <a href="/pricing"      class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">Pricing</a>
-      <a href="/faq"          class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">FAQ</a>
-      <a href="/signup"       class="px-4 py-3 text-green-400 font-semibold hover:bg-gray-800 transition">Get Started Free →</a>
+      <a href="{{ urls.how_it_works }}" class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}"  class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">{{ nav.methodology }}</a>
+      <a href="{{ urls.pricing }}"      class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">{{ nav.pricing }}</a>
+      <a href="{{ urls.faq }}"          class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">{{ nav.faq }}</a>
+      <a href="{{ urls.signup }}"       class="px-4 py-3 text-green-400 font-semibold hover:bg-gray-800 transition">{{ t.nav_get_started_free }}</a>
     </div>
   </div>
 </nav>
@@ -76,23 +84,23 @@
         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
         <span class="relative inline-flex rounded-full h-3 w-3 bg-white"></span>
       </span>
-      <span class="text-sm sm:text-base font-black text-black uppercase tracking-wide">Live — Real-Time Paper Trading Data</span>
+      <span class="text-sm sm:text-base font-black text-black uppercase tracking-wide">{{ t.live_banner }}</span>
     </div>
     <div class="flex items-center gap-2 mb-3">
-      <h1 class="text-3xl sm:text-4xl font-black text-white">Market-Making Cohort Performance</h1>
-      <span class="status-tag status-paper">Paper validation</span>
+      <h1 class="text-3xl sm:text-4xl font-black text-white">{{ t.h1 }}</h1>
+      <span class="status-tag status-paper">{{ t.status_paper }}</span>
     </div>
-    <p class="text-gray-400 max-w-2xl text-sm sm:text-base">Real results from 10 live paper-trading market-making bots — 8 pairs on MEXC, 2 on WEEX — each independently quoting a resting bid/ask spread and recording every fill against real market prices. Updated in real time. No survivorship bias — every trade is recorded.</p>
+    <p class="text-gray-400 max-w-2xl text-sm sm:text-base">{{ t.subhead }}</p>
     {% if last_updated %}
-    <p class="text-gray-600 text-xs mt-2">Last updated: <span class="text-gray-400">{{ last_updated }}</span> — <a href="/performance/changelog" class="underline hover:text-gray-400">see changelog</a></p>
+    <p class="text-gray-600 text-xs mt-2">{{ t.last_updated_label }} <span class="text-gray-400">{{ last_updated }}</span> — <a href="{{ urls.performance_changelog }}" class="underline hover:text-gray-400">{{ t.see_changelog }}</a></p>
     {% endif %}
     <p class="text-gray-500 max-w-2xl text-xs sm:text-sm mt-3 leading-relaxed">
-      Every pair on this page is currently in <strong class="text-blue-300">Paper validation</strong> — quoting real market prices with simulated fills. Before any pair is ever offered on real capital, it moves through <strong class="text-yellow-300">Under stress-testing</strong> (toxic-flow shocks, negative controls, and execution-cost modeling) and then <strong class="text-green-300">Staged live</strong> (small real capital, tight limits) — see <a href="#how-we-validate" class="text-gray-300 underline hover:text-white">How We Validate</a> below for what's actually been run so far. Nothing here has reached those later stages yet; this banner exists so a future transition isn't a sudden, unexplained change.
+      {{ t.stages_paragraph | safe }}
     </p>
   </div>
 
   <!-- Loading state -->
-  <div id="loading" class="text-center py-20 text-gray-500">Loading performance data…</div>
+  <div id="loading" class="text-center py-20 text-gray-500">{{ t.loading }}</div>
 
   <!-- Content (hidden until loaded) -->
   <div id="perf-content" class="hidden">
@@ -100,93 +108,93 @@
     <!-- Stats grid -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-2">
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Total Round Trips</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_total_rt }}</div>
         <div class="stat-val text-white" id="s-trades">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Win Rate</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_win_rate }}</div>
         <div class="stat-val text-green-400" id="s-winrate">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Realized P&amp;L</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_realized_pnl | safe }}</div>
         <div class="stat-val" id="s-pnl">—</div>
         <div class="stat-ctx" id="s-pnl-ctx">—</div>
         <div class="text-[10px] text-gray-600 mt-1" id="s-pnl-notional-note">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Max Drawdown <span class="normal-case text-gray-600">(pooled, pp)</span></div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_max_dd }} <span class="normal-case text-gray-600">{{ t.stat_max_dd_suffix }}</span></div>
         <div class="stat-val text-orange-400" id="s-dd">—</div>
         <div class="stat-ctx" id="s-dd-ctx">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Avg Trade</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_avg_trade }}</div>
         <div class="stat-val text-gray-300" id="s-avg">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Best Trade</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_best_trade }}</div>
         <div class="stat-val text-green-400" id="s-best">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Worst Trade</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_worst_trade }}</div>
         <div class="stat-val text-red-400" id="s-worst">—</div>
       </div>
       <div class="card p-5">
-        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Pairs Live</div>
+        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_pairs_live }}</div>
         <div class="stat-val text-white" id="s-pairs">—</div>
       </div>
     </div>
-    <p class="text-gray-600 text-xs mb-8">Every fill in this cohort is sized at a fixed $50 notional (both exchanges, see Per-Pair Results below) — "Realized P&amp;L" is the total $ profit across all {{ '' }}<span id="s-pnl-note-trades"></span> trades, the same total plotted in the Pooled Cumulative P&amp;L chart below. Divided by the total $ actually put at risk (trades &times; $50), that dollar total is equivalent to the plain average of every individual trade's own % return — not a sum of the 10 pairs' cumulative percentages, which would overstate the result by treating $50 as reused capital instead of what it is, a fresh stake each trade. Avg/Best/Worst Trade below are that same per-trade % return, the right unit for a single fill.</p>
+    <p class="text-gray-600 text-xs mb-8">{{ t.stats_footnote_pre | safe }}<span id="s-pnl-note-trades"></span>{{ t.stats_footnote_post | safe }}</p>
 
     <!-- Equity curve -->
     <div class="card p-6 mb-6">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="font-semibold text-white">Pooled Cumulative P&amp;L ($, all 10 pairs)</h2>
+        <h2 class="font-semibold text-white">{{ t.eq_h2 | safe }}</h2>
         <div class="flex items-center gap-3 text-xs text-gray-500">
-          <span>Since: <span id="eq-start" class="text-white font-semibold"></span></span>
-          <span>Total: <span id="eq-current" class="text-white font-semibold"></span></span>
+          <span>{{ t.eq_since }} <span id="eq-start" class="text-white font-semibold"></span></span>
+          <span>{{ t.eq_total }} <span id="eq-current" class="text-white font-semibold"></span></span>
         </div>
       </div>
       <div id="equity-chart" style="height: 240px;"></div>
-      <p class="text-gray-600 text-xs mt-2">Dollar terms, not %, at $50/trade — the curve grows by each trade's own $ profit/loss as it closes, so it's directly comparable across pairs with different trade counts. "Realized P&amp;L" above is this same total.</p>
+      <p class="text-gray-600 text-xs mt-2">{{ t.eq_footnote | safe }}</p>
     </div>
 
     <!-- Win rate curve -->
     <div class="card p-6 mb-6">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="font-semibold text-white">Pooled Cumulative Win Rate (%, all 10 pairs)</h2>
+        <h2 class="font-semibold text-white">{{ t.wr_h2 }}</h2>
         <div class="flex items-center gap-3 text-xs text-gray-500">
-          <span>Current: <span id="wr-current" class="text-white font-semibold"></span></span>
+          <span>{{ t.wr_current_label }} <span id="wr-current" class="text-white font-semibold"></span></span>
         </div>
       </div>
       <div id="winrate-chart" style="height: 240px;"></div>
-      <p class="text-gray-600 text-xs mt-2">Running win rate across the combined trade sequence of all 10 pairs, ordered by close time — same "cumulative since start" logic as the P&amp;L chart above. "Win Rate" above is this same figure.</p>
+      <p class="text-gray-600 text-xs mt-2">{{ t.wr_footnote | safe }}</p>
     </div>
 
     <!-- Risk metrics -->
     <div class="card p-6 mb-6">
       <div class="flex items-center justify-between mb-1">
-        <h2 class="font-semibold text-white">Risk Metrics</h2>
+        <h2 class="font-semibold text-white">{{ t.risk_h2 }}</h2>
         <span class="text-xs text-gray-600" id="risk-ctx">—</span>
       </div>
-      <p class="text-gray-500 text-xs mb-4">Sharpe and Sortino below are computed per-trade (mean ÷ stdev of individual trade % returns, pooled across all 10 pairs) and are <strong class="text-gray-400">not annualized</strong> — trades fire on fills, not on a fixed schedule, so scaling to an "annual" number here would imply false precision. Read them next to the sample size shown, not as a standalone number.</p>
+      <p class="text-gray-500 text-xs mb-4">{{ t.risk_footnote | safe }}</p>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Sharpe (per-trade)</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.rm_sharpe }}</div>
           <div class="stat-val text-white" id="rm-sharpe" style="font-size:1.5rem;">—</div>
           <div class="stat-ctx" id="rm-sharpe-ctx">—</div>
         </div>
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Sortino (per-trade)</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.rm_sortino }}</div>
           <div class="stat-val text-white" id="rm-sortino" style="font-size:1.5rem;">—</div>
           <div class="stat-ctx" id="rm-sortino-ctx">—</div>
         </div>
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Max Drawdown</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.rm_max_dd }}</div>
           <div class="stat-val text-orange-400" id="rm-dd" style="font-size:1.5rem;">—</div>
           <div class="stat-ctx" id="rm-dd-ctx">—</div>
         </div>
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Max Consecutive Losses</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.rm_max_consec }}</div>
           <div class="stat-val text-red-400" id="rm-consec" style="font-size:1.5rem;">—</div>
           <div class="stat-ctx" id="rm-consec-ctx">—</div>
         </div>
@@ -195,22 +203,22 @@
 
     <!-- Per-pair table -->
     <div class="card p-6 mb-6">
-      <h2 class="font-semibold text-white mb-1">Per-Pair Results</h2>
-      <p class="text-gray-500 text-xs mb-4">MEXC pairs run 0% maker / 0.05% taker fees; WEEX pairs run 0.1% maker / 0.1% taker — both already baked into each trade's net % below, not shown as a separate line. Click a column header to sort.</p>
+      <h2 class="font-semibold text-white mb-1">{{ t.pp_h2 }}</h2>
+      <p class="text-gray-500 text-xs mb-4">{{ t.pp_footnote }}</p>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead id="pairs-table-head">
             <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
-              <th class="text-left px-3 py-2">Pair</th>
-              <th class="text-left px-3 py-2">Exchange</th>
-              <th class="text-left px-3 py-2">Status</th>
-              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="days_running">Days Live<span class="sort-indicator"></span></th>
-              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="trades">Trades<span class="sort-indicator"></span></th>
-              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="win_rate">Win %<span class="sort-indicator"></span></th>
-              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="net_pct">Net %<span class="sort-indicator"></span></th>
-              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="best_trade_pct">Best<span class="sort-indicator"></span></th>
-              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="worst_trade_pct">Worst<span class="sort-indicator"></span></th>
-              <th class="text-center px-3 py-2">Open</th>
+              <th class="text-left px-3 py-2">{{ t.th_pair }}</th>
+              <th class="text-left px-3 py-2">{{ t.th_exchange }}</th>
+              <th class="text-left px-3 py-2">{{ t.th_status }}</th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="days_running">{{ t.th_days_live }}<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="trades">{{ t.th_trades }}<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="win_rate">{{ t.th_win_pct }}<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="net_pct">{{ t.th_net_pct }}<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="best_trade_pct">{{ t.th_best }}<span class="sort-indicator"></span></th>
+              <th class="text-right px-3 py-3 sm:py-2 sortable" data-sort-key="worst_trade_pct">{{ t.th_worst }}<span class="sort-indicator"></span></th>
+              <th class="text-center px-3 py-2">{{ t.th_open }}</th>
             </tr>
           </thead>
           <tbody id="pairs-table"></tbody>
@@ -221,58 +229,58 @@
 
     <!-- Last 24 Hours -->
     <div class="card p-6 mb-6">
-      <h2 class="font-semibold text-white mb-1">Last 24 Hours</h2>
-      <p class="text-gray-500 text-xs mb-4">Pooled across all 10 pairs — trades closed and positions open in the trailing 24h window. Same dollar-weighted $50/trade methodology as the rest of this page.</p>
+      <h2 class="font-semibold text-white mb-1">{{ t.h24_h2 }}</h2>
+      <p class="text-gray-500 text-xs mb-4">{{ t.h24_footnote }}</p>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-2">
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Closed (24h)</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.h24_closed }}</div>
           <div class="stat-val text-white" id="h24-closed" style="font-size:1.5rem;">—</div>
         </div>
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Open Now</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.h24_open_now }}</div>
           <div class="stat-val text-white" id="h24-open" style="font-size:1.5rem;">—</div>
         </div>
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Gross $ (24h)</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.h24_gross }}</div>
           <div class="stat-val" id="h24-gross" style="font-size:1.5rem;">—</div>
         </div>
         <div>
-          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Net $ (24h)</div>
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.h24_net }}</div>
           <div class="stat-val" id="h24-net" style="font-size:1.5rem;">—</div>
         </div>
       </div>
       <p class="text-xs text-gray-500 mb-6" id="h24-fee-slip">—</p>
 
-      <h3 class="text-white font-semibold text-sm mb-2">Open Positions</h3>
+      <h3 class="text-white font-semibold text-sm mb-2">{{ t.open_positions_h3 }}</h3>
       <div class="overflow-x-auto mb-6">
         <table class="w-full text-sm">
           <thead>
             <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
-              <th class="text-left px-3 py-2">Pair</th>
-              <th class="text-left px-3 py-2">Position</th>
-              <th class="text-right px-3 py-2">Entry</th>
-              <th class="text-right px-3 py-2">Last-Bar Price</th>
-              <th class="text-right px-3 py-2">Unrealized P&amp;L</th>
-              <th class="text-right px-3 py-2">Time Open</th>
+              <th class="text-left px-3 py-2">{{ t.th_pair }}</th>
+              <th class="text-left px-3 py-2">{{ t.th_position }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_entry }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_last_bar }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_unrealized | safe }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_time_open }}</th>
             </tr>
           </thead>
           <tbody id="h24-open-table"></tbody>
         </table>
       </div>
 
-      <h3 class="text-white font-semibold text-sm mb-2">Closed Trades (24h)</h3>
+      <h3 class="text-white font-semibold text-sm mb-2">{{ t.closed_24h_h3 }}</h3>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead>
             <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
-              <th class="text-left px-3 py-2">Pair</th>
-              <th class="text-left px-3 py-2">Position</th>
-              <th class="text-right px-3 py-2">Gross %</th>
-              <th class="text-right px-3 py-2">Fee %</th>
-              <th class="text-right px-3 py-2">Slippage</th>
-              <th class="text-right px-3 py-2">Net P&amp;L %</th>
-              <th class="text-left px-3 py-2">Reason</th>
-              <th class="text-right px-3 py-2">Closed</th>
+              <th class="text-left px-3 py-2">{{ t.th_pair }}</th>
+              <th class="text-left px-3 py-2">{{ t.th_position }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_gross_pct }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_fee_pct }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_slippage }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_net_pnl_pct | safe }}</th>
+              <th class="text-left px-3 py-2">{{ t.th_reason }}</th>
+              <th class="text-right px-3 py-2">{{ t.th_closed }}</th>
             </tr>
           </thead>
           <tbody id="h24-closed-table"></tbody>
@@ -282,49 +290,53 @@
 
     <!-- Fill breakdown -->
     <div class="card p-6 mb-12">
-      <h2 class="font-semibold text-white mb-4">Fill Type Breakdown (pooled)</h2>
+      <h2 class="font-semibold text-white mb-4">{{ t.fill_h2 }}</h2>
       <div id="close-reasons" class="space-y-3"></div>
-      <p class="text-gray-600 text-xs mt-3">Complete round trips are both legs resting as maker limit orders (they fill exactly at the posted price, or not at all — zero slippage by construction). Forced closes are the max-hold-window exit, a real taker market order — see the slippage note in How We Validate below.</p>
+      <p class="text-gray-600 text-xs mt-3">{{ t.fill_footnote }}</p>
     </div>
 
     <!-- How we validate -->
     <div id="how-we-validate" class="card p-6 mb-12 scroll-mt-6">
-      <h2 class="font-semibold text-white mb-1">How We Validate</h2>
-      <p class="text-gray-500 text-sm mb-5">Before a pair gets a slot on this page — and long before it would ever touch real capital — it goes through the same methodology every time. Everything below is a specific, already-run diagnostic against this cohort's own source systems (<code class="text-gray-400">crypto_mm_mexc</code> / <code class="text-gray-400">crypto_mm_weex</code>), not a description of a process we intend to run someday. See <a href="/methodology" class="text-gray-300 underline hover:text-white">Methodology</a> for the plain-language overview of these same stages.</p>
+      <h2 class="font-semibold text-white mb-1">{{ t.hwv_h2 }}</h2>
+      <p class="text-gray-500 text-sm mb-5">{{ t.hwv_intro | safe }}</p>
 
       <div class="space-y-6">
         <div>
-          <h3 class="font-semibold text-white text-sm mb-2">Pre-registered gates</h3>
-          <p class="text-gray-500 text-xs leading-relaxed">Pass/fail thresholds — minimum fill count, win-rate floor, forced-close severity ceiling — are written down in each source repo's <code class="text-gray-400">GATE.md</code> before a pair is added to live paper trading, not chosen afterward to fit whatever result came back. If a pair misses a gate, that's a recorded kill in that repo's <code class="text-gray-400">KILL_LOG.md</code>, not a reason to move the goalposts.</p>
+          <h3 class="font-semibold text-white text-sm mb-2">{{ t.hwv_gates_title }}</h3>
+          <p class="text-gray-500 text-xs leading-relaxed">{{ t.hwv_gates_body | safe }}</p>
         </div>
 
         <div>
-          <h3 class="font-semibold text-white text-sm mb-2">Negative controls — weekly re-run, all 8 MEXC pairs, 2026-08-25</h3>
-          <p class="text-gray-500 text-xs leading-relaxed mb-2">Every pair's real fill-adjusted monthly net is compared against two baselines built to have no real edge: <strong class="text-gray-400">random-entry timing</strong> and a <strong class="text-gray-400">shuffled-price series</strong>, run through the same spread/fee/hold-window rules, on a fresh kline pull (30 trials per control, seed 42). A pair has to beat both, not just be net positive, or the result is treated as noise. This re-runs weekly, not once and forgotten.</p>
-          <p class="text-gray-500 text-xs leading-relaxed"><strong class="text-green-400">Result: 8/8 pairs beat both controls</strong> — the strongest margin was +110.7%/mo vs. −1.2%/mo and −115.6%/mo; the weakest margin was +10.2%/mo vs. −16.8%/mo and −37.5%/mo — still a clear pass on both controls for every pair. Source: <code class="text-gray-400">crypto_mm_mexc/docs/NEGATIVE_CONTROL_WEEKLY.md</code>.</p>
+          <h3 class="font-semibold text-white text-sm mb-2">{{ t.hwv_negctl_title }}</h3>
+          <p class="text-gray-500 text-xs leading-relaxed mb-2">{{ t.hwv_negctl_body1 | safe }}</p>
+          <p class="text-gray-500 text-xs leading-relaxed">{{ t.hwv_negctl_body2 | safe }}</p>
         </div>
 
         <div>
-          <h3 class="font-semibold text-white text-sm mb-2">Toxic-flow stress testing — 7/7 original MEXC pairs, all 3 shock sizes</h3>
-          <p class="text-gray-500 text-xs leading-relaxed mb-2">The original 7 live MEXC pairs (the pair that joined later isn't in this specific run yet) are each stress-tested by injecting a synthetic permanent price shock — 2-sigma, 3-sigma, and 5-sigma, sized from that pair's own realized bar-return volatility — at a random point in its history, then re-running the same fill/fee logic on the post-shock series. A pair has to stay fill-adjusted-profitable after all three shock sizes to pass.</p>
-          <p class="text-gray-500 text-xs leading-relaxed"><strong class="text-green-400">Result: all 7 pairs positive across all 3 shock sizes</strong> (21/21 pass) — e.g. one pair stayed +22.5% to +25.3%/mo fill-adjusted through a 5-sigma (2.48%) shock; another +54.5% to +59.3%/mo through the same range. Source: <code class="text-gray-400">crypto_mm_mexc/src/toxic_flow_check.py</code>, run 2026-08-25.</p>
+          <h3 class="font-semibold text-white text-sm mb-2">{{ t.hwv_toxic_title }}</h3>
+          <p class="text-gray-500 text-xs leading-relaxed mb-2">{{ t.hwv_toxic_body1 | safe }}</p>
+          <p class="text-gray-500 text-xs leading-relaxed">{{ t.hwv_toxic_body2 | safe }}</p>
         </div>
       </div>
     </div>
 
     <!-- Risk disclaimer -->
     <div class="card p-6 mb-12">
-      <h2 class="font-semibold text-white mb-3">Important Disclaimer</h2>
+      <h2 class="font-semibold text-white mb-3">{{ t.disclaimer_h2 }}</h2>
+      <!--
+        Pending legal review — exact CFTC/hypothetical-performance disclosure
+        language required before this is finalized (see the TODO(legal) this
+        replaced). The paragraph below is a generic interim placeholder, NOT
+        the final disclosure. Deliberately NOT translated — same English
+        text in both locales, see app/i18n.py
+        LEGAL_PLACEHOLDER_PERFORMANCE_DISCLAIMER.
+      -->
       <p class="text-gray-400 text-sm leading-relaxed">
-        All results shown are from <strong class="text-white">paper-trading systems</strong> using real market prices but no real money and no live orders placed on any exchange. Past performance is not indicative of future results. Trading cryptocurrency involves significant risk of loss, and thin, low-cap pairs like the ones on this page can have material differences between simulated and real execution.
+        {{ legal_placeholder_performance_disclaimer }}
       </p>
-      <!-- TODO(legal): CFTC hypothetical-performance disclaimer language needs
-           legal review before this page ships publicly. Do not guess at the
-           required wording here — flagged per explicit instruction, not yet
-           drafted. -->
       <div class="mt-5">
-        <a href="/signup" class="inline-block bg-green-600 hover:bg-green-500 text-white font-semibold px-6 py-2.5 rounded-xl transition text-sm">
-          Get Started →
+        <a href="{{ urls.signup }}" class="inline-block bg-green-600 hover:bg-green-500 text-white font-semibold px-6 py-2.5 rounded-xl transition text-sm">
+          {{ t.cta_get_started }}
         </a>
       </div>
     </div>
@@ -334,8 +346,8 @@
   <!-- No data state -->
   <div id="no-data" class="hidden text-center py-20 card">
     <div class="text-4xl mb-4">📊</div>
-    <h2 class="text-xl font-semibold text-white mb-2">No trades yet</h2>
-    <p class="text-gray-500 text-sm">The cohort hasn't recorded any trades yet. Check back soon.</p>
+    <h2 class="text-xl font-semibold text-white mb-2">{{ t.no_trades_title }}</h2>
+    <p class="text-gray-500 text-sm">{{ t.no_trades_body }}</p>
   </div>
 
 </div>
@@ -345,25 +357,39 @@
   <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row flex-wrap items-center justify-between gap-4 text-sm text-gray-600">
     <span>flinktrade.com</span>
     <div class="flex flex-wrap justify-center gap-4 sm:gap-5 text-xs sm:text-sm">
-      <a href="/"      class="hover:text-gray-400">Home</a>
-      <a href="/how-it-works" class="hover:text-gray-400">How It Works</a>
-      <a href="/methodology"  class="hover:text-gray-400">Methodology</a>
-      <a href="/pricing"      class="hover:text-gray-400">Pricing</a>
-      <a href="/faq"          class="hover:text-gray-400">FAQ</a>
-      <a href="/legal/terms"  class="hover:text-gray-400">Terms</a>
-      <a href="/legal/risk"   class="hover:text-gray-400">Risk</a>
-      <a href="/contact"      class="hover:text-gray-400">Contact</a>
+      <a href="{{ urls.home }}" class="hover:text-gray-400">{{ nav.home }}</a>
+      <a href="{{ urls.how_it_works }}" class="hover:text-gray-400">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}"  class="hover:text-gray-400">{{ nav.methodology }}</a>
+      <a href="{{ urls.pricing }}"      class="hover:text-gray-400">{{ nav.pricing }}</a>
+      <a href="{{ urls.faq }}"          class="hover:text-gray-400">{{ nav.faq }}</a>
+      <a href="/legal/terms"  class="hover:text-gray-400">{{ nav.terms }}</a>
+      <a href="/legal/risk"   class="hover:text-gray-400">{{ nav.risk }}</a>
+      <a href="{{ urls.contact }}"      class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
     <!--
       Pending legal review — exact CFTC/hypothetical-performance disclosure
       language required before this is finalized. The line below is a
-      generic interim placeholder, NOT the final disclosure.
+      generic interim placeholder, NOT the final disclosure. Deliberately
+      NOT translated — see app/i18n.py LEGAL_PLACEHOLDER_DISCLOSURE.
     -->
-    <p class="text-xs text-gray-700 text-center sm:text-right">Trading involves risk. Past performance does not guarantee future results. FlinkTrade does not provide investment advice.</p>
+    <p class="text-xs text-gray-700 text-center sm:text-right">{{ legal_placeholder_disclosure }}</p>
   </div>
 </footer>
 
 <script>
+// T carries the translated UI strings this page's JS needs (headers,
+// context labels, empty-states) to the client — see app/i18n.py's
+// PERFORMANCE dict docstring. fmt() does {token} substitution. Neither
+// touches fetch('/api/performance') or any number formatting logic —
+// those stay identical in both languages, per instruction.
+const T = {{ t | tojson }};
+function fmt(str, vars) {
+  return str.replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars) ? vars[k] : '{' + k + '}');
+}
+// Prefix for per-bot detail links so clicking through from /de/performance
+// stays on /de/performance/<slug> — the slug itself is language-neutral.
+const PERF_PATH_PREFIX = {{ ('/de' if lang == 'de' else '') | tojson }};
+
 const $ = id => document.getElementById(id);
 
 function fmtPct(n) {
@@ -380,8 +406,12 @@ const STATUS_TAG_CLASS = {
   full_live:        'status-full',
 };
 function statusTag(p) {
+  // p.status_label is backend-authored (app.live_research /
+  // app.live_research_weex) — not translated here, same as
+  // performance_detail.html's p.status_label. T.status_paper is only the
+  // fallback default when the backend doesn't supply one.
   const cls = STATUS_TAG_CLASS[p.status] || 'status-paper';
-  const label = p.status_label || 'Paper validation';
+  const label = p.status_label || T.status_paper;
   const title = p.paper_since_note ? ` title="${p.paper_since_note}"` : '';
   return `<span class="status-tag ${cls}"${title}>${label}</span>`;
 }
@@ -423,7 +453,7 @@ function renderPairsTable() {
   $('pairs-table').innerHTML = sortedPairs().map(p => `
     <tr class="border-b border-gray-800/50 hover:bg-gray-800/40 transition">
       <td class="px-3 py-2">
-        <a href="/performance/${p.slug}" class="group inline-flex items-center gap-1.5 text-green-400 font-semibold hover:text-green-300 transition">
+        <a href="${PERF_PATH_PREFIX}/performance/${p.slug}" class="group inline-flex items-center gap-1.5 text-green-400 font-semibold hover:text-green-300 transition">
           ${p.pair}
           <svg class="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
         </a>
@@ -440,7 +470,7 @@ function renderPairsTable() {
       </td>
       <td class="px-3 py-2 text-right text-green-400">${fmtPct(p.best_trade_pct)}</td>
       <td class="px-3 py-2 text-right text-red-400">${fmtPct(p.worst_trade_pct)}</td>
-      <td class="px-3 py-2 text-center">${p.has_open_position ? '<span class="text-blue-400 text-xs font-semibold">open</span>' : '<span class="text-gray-700 text-xs">—</span>'}</td>
+      <td class="px-3 py-2 text-center">${p.has_open_position ? `<span class="text-blue-400 text-xs font-semibold">${T.open_tag}</span>` : '<span class="text-gray-700 text-xs">—</span>'}</td>
     </tr>`).join('');
 }
 
@@ -464,7 +494,7 @@ async function load() {
   try {
     d = await fetch('/api/performance').then(r => r.json());
   } catch {
-    $('loading').textContent = 'Failed to load data.';
+    $('loading').textContent = T.failed_to_load;
     return;
   }
 
@@ -487,12 +517,17 @@ async function load() {
   $('s-winrate').textContent = d.win_rate + '%';
   $('s-pnl').textContent     = fmtDollar(d.total_dollar_pnl_adjusted);
   $('s-pnl').className       = 'stat-val ' + pnlClass(d.total_dollar_pnl_adjusted);
-  $('s-pnl-ctx').textContent = d.days_running + ' day' + (d.days_running === 1 ? '' : 's') + ' · since ' + d.first_trade_date +
-    ' · $' + d.notional_usdt_per_fill + ' per trade, ' + d.total_trades + ' trades';
-  $('s-pnl-notional-note').textContent = 'Notional $' + d.notional_usdt_per_fill + '/trade paper simulation — not a real account balance.';
+  $('s-pnl-ctx').textContent = fmt(T.pnl_ctx, {
+    days: d.days_running,
+    dayword: d.days_running === 1 ? T.day_singular : T.day_plural,
+    date: d.first_trade_date,
+    notional: d.notional_usdt_per_fill,
+    trades: d.total_trades,
+  });
+  $('s-pnl-notional-note').textContent = fmt(T.pnl_notional_note, {n: d.notional_usdt_per_fill});
   $('s-pnl-note-trades').textContent = d.total_trades;
   $('s-dd').textContent      = d.max_drawdown_pct_adjusted != null ? '-' + d.max_drawdown_pct_adjusted.toFixed(2) + 'pp' : 'n/a';
-  $('s-dd-ctx').textContent  = 'peak-to-trough $ drawdown, as % of total $ deployed';
+  $('s-dd-ctx').textContent  = T.rm_dd_ctx;
   $('s-avg').textContent     = fmtPct(d.avg_trade_pct_adjusted);
   $('s-avg').className       = 'stat-val ' + pnlClass(d.avg_trade_pct_adjusted);
   $('s-best').textContent    = fmtPct(d.best_trade_pct_adjusted);
@@ -503,15 +538,15 @@ async function load() {
   $('eq-current').textContent = fmtDollar(d.total_dollar_pnl_adjusted);
 
   // Risk metrics (settled)
-  $('risk-ctx').textContent = d.days_running + ' days · ' + d.adjusted_trades_n + ' round-trips — cumulative, not annualized';
-  $('rm-sharpe').textContent      = d.sharpe_adjusted  != null ? d.sharpe_adjusted  : 'n/a — sample too small';
-  $('rm-sharpe-ctx').textContent  = 'n=' + d.risk_sample_n_adjusted + ' trades';
-  $('rm-sortino').textContent     = d.sortino_adjusted != null ? d.sortino_adjusted : 'n/a — sample too small';
-  $('rm-sortino-ctx').textContent = 'n=' + d.risk_sample_n_adjusted + ' trades';
+  $('risk-ctx').textContent = fmt(T.risk_ctx, {days: d.days_running, n: d.adjusted_trades_n});
+  $('rm-sharpe').textContent      = d.sharpe_adjusted  != null ? d.sharpe_adjusted  : T.rm_sample_small;
+  $('rm-sharpe-ctx').textContent  = fmt(T.rm_n_trades, {n: d.risk_sample_n_adjusted});
+  $('rm-sortino').textContent     = d.sortino_adjusted != null ? d.sortino_adjusted : T.rm_sample_small;
+  $('rm-sortino-ctx').textContent = fmt(T.rm_n_trades, {n: d.risk_sample_n_adjusted});
   $('rm-dd').textContent          = d.max_drawdown_pct_adjusted != null ? '-' + d.max_drawdown_pct_adjusted.toFixed(2) + 'pp' : 'n/a';
-  $('rm-dd-ctx').textContent      = '$ drawdown as % of total $ deployed';
+  $('rm-dd-ctx').textContent      = T.rm_dd_ctx;
   $('rm-consec').textContent      = d.max_consecutive_losses_adjusted != null ? d.max_consecutive_losses_adjusted : 'n/a';
-  $('rm-consec-ctx').textContent  = 'out of ' + d.adjusted_trades_n + ' trades';
+  $('rm-consec-ctx').textContent  = fmt(T.rm_consec_ctx, {n: d.adjusted_trades_n});
 
   // Equity chart (settled)
   if (d.equity_curve_adjusted && d.equity_curve_adjusted.length > 1) {
@@ -532,7 +567,7 @@ async function load() {
     series.createPriceLine({ price: 0, color: '#4b5563', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
     window.addEventListener('resize', () => chart.resize($('equity-chart').clientWidth, 240));
   } else {
-    $('equity-chart').innerHTML = '<p class="text-gray-600 text-sm flex items-center justify-center h-full">Not enough data for chart yet.</p>';
+    $('equity-chart').innerHTML = `<p class="text-gray-600 text-sm flex items-center justify-center h-full">${T.chart_no_data}</p>`;
   }
 
   // Win rate chart (settled)
@@ -554,7 +589,7 @@ async function load() {
     wrSeries.createPriceLine({ price: 50, color: '#4b5563', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
     window.addEventListener('resize', () => wrChart.resize($('winrate-chart').clientWidth, 240));
   } else {
-    $('winrate-chart').innerHTML = '<p class="text-gray-600 text-sm flex items-center justify-center h-full">Not enough data for chart yet.</p>';
+    $('winrate-chart').innerHTML = `<p class="text-gray-600 text-sm flex items-center justify-center h-full">${T.chart_no_data}</p>`;
   }
 
   // Per-pair table (sortable — see renderPairsTable/SORT_ACCESSORS below)
@@ -574,47 +609,50 @@ async function load() {
     $('h24-gross').className   = 'stat-val ' + pnlClass(b.gross_usd);
     $('h24-net').textContent   = fmtDollar(b.net_usd);
     $('h24-net').className     = 'stat-val ' + pnlClass(b.net_usd);
-    $('h24-fee-slip').textContent = `Fee: -$${b.fee_usd.toFixed(2)} · Slippage: -$${b.slippage_usd.toFixed(2)}` +
-      (b.pending_count ? ` · ${b.pending_count} of ${h24.closed_count} pending settlement` : '');
+    $('h24-fee-slip').textContent = fmt(T.h24_fee_slip, {fee: b.fee_usd.toFixed(2), slip: b.slippage_usd.toFixed(2)}) +
+      (b.pending_count ? fmt(T.h24_pending_suffix, {n: b.pending_count, m: h24.closed_count}) : '');
   } else {
     $('h24-gross').textContent = 'n/a';
     $('h24-net').textContent   = 'n/a';
     $('h24-fee-slip').textContent = h24.closed_count
-      ? `${h24.closed_count} closed, pending settlement.`
-      : 'No trades closed in the last 24h.';
+      ? fmt(T.h24_pending_only, {n: h24.closed_count})
+      : T.h24_none_closed;
   }
 
+  // PERF_PATH_PREFIX preserves the current language when linking through to
+  // a per-bot detail page (already bilingual) — never touches the slug
+  // itself, which is language-neutral ('pair-a' etc).
   const h24OpenTbody = $('h24-open-table');
   h24OpenTbody.innerHTML = h24.open_positions.length ? h24.open_positions.map(op => `
     <tr class="border-b border-gray-800/50 hover:bg-gray-800/40 transition">
-      <td class="px-3 py-2"><a href="/performance/${op.slug}" class="group inline-flex items-center gap-1 text-green-400 font-semibold hover:text-green-300 transition">${op.pair}<svg class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg></a></td>
+      <td class="px-3 py-2"><a href="${PERF_PATH_PREFIX}/performance/${op.slug}" class="group inline-flex items-center gap-1 text-green-400 font-semibold hover:text-green-300 transition">${op.pair}<svg class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg></a></td>
       <td class="px-3 py-2 font-semibold ${op.direction.startsWith('Bid') ? 'text-blue-400' : 'text-orange-400'}">${op.direction}</td>
       <td class="px-3 py-2 text-right text-gray-300">${op.entry_price}</td>
       <td class="px-3 py-2 text-right text-white">${op.last_bar_price != null ? op.last_bar_price : '—'}</td>
       <td class="px-3 py-2 text-right font-semibold ${pnlClass(op.unrealized_pct)}">${op.unrealized_pct != null ? fmtPct(op.unrealized_pct) : '—'}</td>
       <td class="px-3 py-2 text-right text-gray-400 text-xs">${op.hours_open}h</td>
-    </tr>`).join('') : `<tr><td colspan="6" class="text-center text-gray-600 text-sm py-6">No open positions</td></tr>`;
+    </tr>`).join('') : `<tr><td colspan="6" class="text-center text-gray-600 text-sm py-6">${T.no_open_positions}</td></tr>`;
 
   const h24ClosedTbody = $('h24-closed-table');
   h24ClosedTbody.innerHTML = h24.closed_trades.length ? h24.closed_trades.map(t => `
     <tr class="border-b border-gray-800/50 hover:bg-gray-800/40 transition">
-      <td class="px-3 py-2"><a href="/performance/${t.slug}" class="group inline-flex items-center gap-1 text-green-400 font-semibold hover:text-green-300 transition">${t.pair}<svg class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg></a></td>
+      <td class="px-3 py-2"><a href="${PERF_PATH_PREFIX}/performance/${t.slug}" class="group inline-flex items-center gap-1 text-green-400 font-semibold hover:text-green-300 transition">${t.pair}<svg class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg></a></td>
       <td class="px-3 py-2 text-xs font-semibold ${t.direction.startsWith('Bid') ? 'text-blue-400' : (t.direction.startsWith('Ask') ? 'text-orange-400' : 'text-purple-400')}">${t.direction}</td>
       <td class="px-3 py-2 text-right text-xs ${t.gross_pct >= 0 ? 'text-green-400' : 'text-red-400'}">${fmtPct(t.gross_pct)}</td>
       <td class="px-3 py-2 text-right text-orange-400/80 text-xs">${t.fee_pct ? '-' + t.fee_pct.toFixed(3) + '%' : '—'}</td>
       <td class="px-3 py-2 text-right text-orange-400/80 text-xs">${t.slippage_pct ? '-' + t.slippage_pct.toFixed(3) + '%' : '—'}</td>
-      <td class="px-3 py-2 text-right text-sm">${t.net_pct_adjusted != null ? `<span class="font-semibold ${pnlClass(t.net_pct_adjusted)}">${fmtPct(t.net_pct_adjusted)}</span>` : '<span class="text-gray-600 text-xs">pending</span>'}</td>
+      <td class="px-3 py-2 text-right text-sm">${t.net_pct_adjusted != null ? `<span class="font-semibold ${pnlClass(t.net_pct_adjusted)}">${fmtPct(t.net_pct_adjusted)}</span>` : `<span class="text-gray-600 text-xs">${T.pending}</span>`}</td>
       <td class="px-3 py-2 text-xs text-gray-400">${t.reason}</td>
       <td class="px-3 py-2 text-right text-gray-600 text-xs">${t.closed_time_utc ? t.closed_time_utc.slice(11,19) + ' ' + t.closed_time_utc.slice(8,10) + '/' + t.closed_time_utc.slice(5,7) + '/' + t.closed_time_utc.slice(0,4) + ' UTC' : '—'}</td>
-    </tr>`).join('') : `<tr><td colspan="8" class="text-center text-gray-600 text-sm py-8">No trades closed in the last 24 hours</td></tr>`;
+    </tr>`).join('') : `<tr><td colspan="8" class="text-center text-gray-600 text-sm py-8">${T.none_closed_24h_full}</td></tr>`;
 
   // Fill type breakdown (pooled)
   const totalComplete = d.pairs.reduce((a, p) => a + p.complete_rts, 0);
   const totalForced    = d.pairs.reduce((a, p) => a + p.forced_closes, 0);
   const totalFills      = totalComplete + totalForced || 1;
   const reasons = [
-    { label: 'Complete round trip (maker/maker)', v: totalComplete, color: 'bg-green-500' },
-    { label: 'Forced close (max hold reached)',    v: totalForced,   color: 'bg-yellow-500' },
+    { label: T.reason_complete, v: totalComplete, color: 'bg-green-500' },
+    { label: T.reason_forced,   v: totalForced,   color: 'bg-yellow-500' },
   ];
   $('close-reasons').innerHTML = reasons.map(r => {
     const pct = Math.round(r.v / totalFills * 100);
@@ -622,7 +660,7 @@ async function load() {
       <div>
         <div class="flex justify-between text-xs mb-1">
           <span class="text-gray-400">${r.label}</span>
-          <span class="text-white font-semibold">${r.v} trades · ${pct}%</span>
+          <span class="text-white font-semibold">${fmt(T.trades_count_pct, {n: r.v, pct: pct})}</span>
         </div>
         <div class="bg-gray-800 rounded-full h-2">
           <div class="${r.color} h-2 rounded-full" style="width:${pct}%"></div>

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
-  <title>Login — FlinkTrade</title>
+  <title>{{ t.title }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/static/css/style.css"/>
 </head>
@@ -12,50 +12,55 @@
 
   <div class="w-full max-w-sm">
 
-    <!-- Logo -->
-    <div class="flex items-center justify-center gap-3 mb-8">
+    <!-- Logo + language toggle -->
+    <div class="flex items-center justify-center gap-3 mb-3">
       <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-bold text-lg">FT</div>
       <span class="text-2xl font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
+    </div>
+    <div class="flex items-center justify-center gap-1 text-xs font-semibold mb-5" aria-label="Language">
+      <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+      <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
     </div>
 
     <!-- Card -->
     <div class="bg-gray-900 border border-gray-800 rounded-2xl p-8">
-      <h1 class="text-xl font-bold text-white mb-1">Welcome back</h1>
-      <p class="text-gray-500 text-sm mb-6">Sign in to your trading account</p>
+      <h1 class="text-xl font-bold text-white mb-1">{{ t.h1 }}</h1>
+      <p class="text-gray-500 text-sm mb-6">{{ t.subhead }}</p>
 
       <div class="space-y-4">
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Email</label>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_email }}</label>
           <input id="email" type="email" placeholder="you@example.com" class="input-field w-full" autocomplete="email"/>
         </div>
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Password</label>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_password }}</label>
           <input id="password" type="password" placeholder="••••••••" class="input-field w-full" autocomplete="current-password"/>
         </div>
 
         <div id="error-msg" class="hidden text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
         <div id="unverified-msg" class="hidden text-yellow-400 text-sm bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-3 py-2">
-          Email not verified.
-          <button onclick="resendVerification()" class="underline hover:no-underline ml-1">Resend link</button>
-          <span id="resent-ok" class="hidden text-green-400 ml-1">Sent!</span>
+          {{ t.unverified }}
+          <button onclick="resendVerification()" class="underline hover:no-underline ml-1">{{ t.btn_resend }}</button>
+          <span id="resent-ok" class="hidden text-green-400 ml-1">{{ t.resent_ok }}</span>
         </div>
 
         <button onclick="doLogin()" id="login-btn"
           class="w-full py-2.5 bg-green-600 hover:bg-green-500 text-white font-semibold rounded-lg transition text-sm mt-2">
-          Sign In
+          {{ t.btn_sign_in }}
         </button>
       </div>
 
       <p class="text-center text-gray-500 text-sm mt-6">
-        Don't have an account?
-        <a href="/signup" class="text-green-400 hover:text-green-300 font-medium">Sign up</a>
+        {{ t.no_account }}
+        <a href="{{ urls.signup }}" class="text-green-400 hover:text-green-300 font-medium">{{ t.sign_up }}</a>
       </p>
     </div>
 
-    <p class="text-center text-gray-700 text-xs mt-6">Paper trading only — no real money involved</p>
+    <p class="text-center text-gray-700 text-xs mt-6">{{ t.paper_note }}</p>
   </div>
 
   <script>
+  const T = {{ t | tojson }};
   let lastEmail = '';
   document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 
@@ -64,11 +69,11 @@
     const password = document.getElementById('password').value;
     const btn      = document.getElementById('login-btn');
 
-    if (!email || !password) { showError('Please fill in all fields'); return; }
+    if (!email || !password) { showError(T.err_fill_fields); return; }
 
     lastEmail       = email;
     btn.disabled    = true;
-    btn.textContent = 'Signing in...';
+    btn.textContent = T.btn_signing_in;
 
     try {
       const r = await fetch('/api/auth/login', {
@@ -77,26 +82,29 @@
       }).then(r => r.json());
 
       if (r.ok && r.needs_2fa) {
-        window.location.href = '/2fa-verify';
+        window.location.href = '{{ urls.twofa_verify }}';
       } else if (r.ok && r.needs_onboarding) {
         window.location.href = '/onboarding';
       } else if (r.ok) {
-        window.location.href = '/';
+        window.location.href = '{{ urls.home }}';
       } else if (r.unverified) {
         document.getElementById('error-msg').classList.add('hidden');
         document.getElementById('unverified-msg').classList.remove('hidden');
         btn.disabled    = false;
-        btn.textContent = 'Sign In';
+        btn.textContent = T.btn_sign_in;
       } else {
+        // r.error, when present, is backend-authored (app/auth.py) —
+        // not translated here; T.err_login_failed is only the generic
+        // fallback when the backend gives no specific message.
         document.getElementById('unverified-msg').classList.add('hidden');
-        showError(r.error || 'Login failed');
+        showError(r.error || T.err_login_failed);
         btn.disabled    = false;
-        btn.textContent = 'Sign In';
+        btn.textContent = T.btn_sign_in;
       }
     } catch {
-      showError('Connection error — is the server running?');
+      showError(T.err_connection);
       btn.disabled    = false;
-      btn.textContent = 'Sign In';
+      btn.textContent = T.btn_sign_in;
     }
   }
 

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
-  <title>Contact — FlinkTrade</title>
+  <title>{{ t.title }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
@@ -21,11 +21,17 @@
 <!-- Nav -->
 <nav class="max-w-5xl mx-auto px-4 sm:px-6 py-4 w-full">
   <div class="flex items-center justify-between">
-    <a href="/" class="flex items-center gap-3">
+    <a href="{{ urls.home }}" class="flex items-center gap-3">
       <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
       <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
     </a>
-    <a href="/login" class="text-sm text-gray-400 hover:text-white transition">Sign In</a>
+    <div class="flex items-center gap-3">
+      <a href="{{ urls.login }}" class="text-sm text-gray-400 hover:text-white transition">{{ t.sign_in }}</a>
+      <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
+        <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+        <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+      </div>
+    </div>
   </div>
 </nav>
 
@@ -34,8 +40,8 @@
   <div class="w-full max-w-lg">
 
     <div class="text-center mb-8">
-      <h1 class="text-3xl font-black text-white mb-2">Get in Touch</h1>
-      <p class="text-gray-400 text-sm">Have a question or need support? We'll get back to you as soon as possible.</p>
+      <h1 class="text-3xl font-black text-white mb-2">{{ t.h1 }}</h1>
+      <p class="text-gray-400 text-sm">{{ t.subhead }}</p>
     </div>
 
     <!-- Success state -->
@@ -45,9 +51,9 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
         </svg>
       </div>
-      <h2 class="text-xl font-bold text-white mb-2">Message sent!</h2>
-      <p class="text-gray-400 text-sm mb-6">Thanks for reaching out. We'll reply to your email shortly.</p>
-      <a href="/" class="inline-block bg-green-600 hover:bg-green-500 text-white font-semibold px-6 py-2.5 rounded-xl transition text-sm">Back to Home</a>
+      <h2 class="text-xl font-bold text-white mb-2">{{ t.success_title }}</h2>
+      <p class="text-gray-400 text-sm mb-6">{{ t.success_body }}</p>
+      <a href="{{ urls.home }}" class="inline-block bg-green-600 hover:bg-green-500 text-white font-semibold px-6 py-2.5 rounded-xl transition text-sm">{{ t.back_home }}</a>
     </div>
 
     <!-- Form -->
@@ -58,31 +64,31 @@
       <div class="space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs text-gray-400 mb-1.5">Name <span class="text-red-400">*</span></label>
-            <input id="c-name" type="text" placeholder="Your name" class="input-field" autocomplete="name"/>
+            <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_name }} <span class="text-red-400">*</span></label>
+            <input id="c-name" type="text" placeholder="{{ t.ph_name }}" class="input-field" autocomplete="name"/>
           </div>
           <div>
-            <label class="block text-xs text-gray-400 mb-1.5">Email <span class="text-red-400">*</span></label>
+            <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_email }} <span class="text-red-400">*</span></label>
             <input id="c-email" type="email" placeholder="you@example.com" class="input-field" autocomplete="email"/>
           </div>
         </div>
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Subject</label>
-          <input id="c-subject" type="text" placeholder="What's this about?" class="input-field"/>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_subject }}</label>
+          <input id="c-subject" type="text" placeholder="{{ t.ph_subject }}" class="input-field"/>
         </div>
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Message <span class="text-red-400">*</span></label>
-          <textarea id="c-message" rows="5" placeholder="Write your message here..." class="input-field resize-none"></textarea>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_message }} <span class="text-red-400">*</span></label>
+          <textarea id="c-message" rows="5" placeholder="{{ t.ph_message }}" class="input-field resize-none"></textarea>
         </div>
 
         <button onclick="sendMessage()" id="send-btn"
                 class="w-full py-3 bg-green-600 hover:bg-green-500 text-white font-semibold rounded-xl transition text-sm">
-          Send Message
+          {{ t.btn_send }}
         </button>
       </div>
 
       <p class="text-xs text-gray-600 text-center mt-4">
-        Or email us directly at
+        {{ t.or_email }}
         <a href="mailto:nhcp@live.com" class="text-gray-500 hover:text-gray-400 underline">nhcp@live.com</a>
       </p>
     </div>
@@ -95,15 +101,17 @@
   <div class="max-w-5xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-gray-600">
     <span>FlinkTrade</span>
     <div class="flex flex-wrap gap-4">
-      <a href="/"      class="hover:text-gray-400">Home</a>
-      <a href="/legal/terms"  class="hover:text-gray-400">Terms</a>
-      <a href="/legal/privacy" class="hover:text-gray-400">Privacy</a>
-      <a href="/legal/risk"   class="hover:text-gray-400">Risk</a>
+      <a href="{{ urls.home }}"  class="hover:text-gray-400">{{ nav.home }}</a>
+      <a href="/legal/terms"  class="hover:text-gray-400">{{ nav.terms }}</a>
+      <a href="/legal/privacy" class="hover:text-gray-400">{{ nav.privacy }}</a>
+      <a href="/legal/risk"   class="hover:text-gray-400">{{ nav.risk }}</a>
     </div>
   </div>
 </footer>
 
 <script>
+const T = {{ t | tojson }};
+
 async function sendMessage() {
   const name    = document.getElementById('c-name').value.trim();
   const email   = document.getElementById('c-email').value.trim();
@@ -114,12 +122,12 @@ async function sendMessage() {
 
   errEl.classList.add('hidden');
 
-  if (!name)    { showError('Please enter your name.');    return; }
-  if (!email)   { showError('Please enter your email.');   return; }
-  if (!message) { showError('Please enter a message.');    return; }
+  if (!name)    { showError(T.err_name);    return; }
+  if (!email)   { showError(T.err_email);   return; }
+  if (!message) { showError(T.err_message); return; }
 
   btn.disabled    = true;
-  btn.textContent = 'Sending…';
+  btn.textContent = T.btn_sending;
 
   try {
     const r = await fetch('/api/contact', {
@@ -132,14 +140,16 @@ async function sendMessage() {
       document.getElementById('form-card').classList.add('hidden');
       document.getElementById('success-card').classList.remove('hidden');
     } else {
-      showError(r.error || 'Something went wrong. Please try again.');
+      // r.error, when present, is backend-authored (app/contact.py) —
+      // not translated here; T.err_generic is only the generic fallback.
+      showError(r.error || T.err_generic);
       btn.disabled    = false;
-      btn.textContent = 'Send Message';
+      btn.textContent = T.btn_send;
     }
   } catch {
-    showError('Connection error. Please try again.');
+    showError(T.err_connection);
     btn.disabled    = false;
-    btn.textContent = 'Send Message';
+    btn.textContent = T.btn_send;
   }
 }
 

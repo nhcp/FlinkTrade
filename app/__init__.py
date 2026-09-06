@@ -55,6 +55,32 @@ def create_app():
     from app.routes import bp
     app.register_blueprint(bp)
 
+    # ── Persistent language preference ────────────────────────────────────
+    # Landing on an explicit /de/... or /en/... URL records that choice in
+    # the session (a signed cookie — app.secret_key is already set above),
+    # so it survives across requests. A later request for a BARE path
+    # (no prefix — e.g. an internal link nobody remembered to make
+    # lang-aware, a stale bookmark, or the browser back button) is
+    # redirected to its /de/ equivalent if one is registered and the
+    # session prefers German; otherwise it renders English as always. No
+    # stored preference + a bare path = English, unchanged from before —
+    # see app/i18n.py's page_urls()/toggle_urls()/de_equivalent_path().
+    from app.i18n import path_lang_prefix, de_equivalent_path
+    from flask import redirect as _redirect
+
+    @app.before_request
+    def sync_lang_preference():
+        prefix = path_lang_prefix(request.path)
+        if prefix:
+            session['lang'] = prefix
+            return
+        if request.method == 'GET' and session.get('lang') == 'de':
+            target = de_equivalent_path(app, request.path)
+            if target:
+                if request.query_string:
+                    target = f"{target}?{request.query_string.decode()}"
+                return _redirect(target)
+
     if 'limiter' in app.extensions:
         _lim = app.extensions['limiter']
         _lim.limit("5 per minute")(app.view_functions['main.api_login'])

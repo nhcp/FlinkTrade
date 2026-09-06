@@ -16,16 +16,16 @@
 <!-- Nav -->
 <nav class="border-b border-gray-800 relative">
   <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-    <a href="/" class="flex items-center gap-3 flex-shrink-0">
+    <a href="{{ urls.home }}" class="flex items-center gap-3 flex-shrink-0">
       <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
       <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
     </a>
     <div class="hidden sm:flex items-center gap-5 text-sm text-gray-400">
-      <a href="/performance" class="hover:text-white transition">{{ nav.performance }}</a>
-      <a href="/how-it-works" class="hover:text-white transition">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.performance }}" class="hover:text-white transition">{{ nav.performance }}</a>
+      <a href="{{ urls.how_it_works }}" class="hover:text-white transition">{{ nav.how_it_works }}</a>
       <a href="{{ urls.methodology }}" class="hover:text-white transition">{{ nav.methodology }}</a>
       <a href="{{ urls.faq }}" class="hover:text-white transition">{{ nav.faq }}</a>
-      <a href="/login"  class="hover:text-white transition">{{ nav.sign_in }}</a>
+      <a href="{{ urls.login }}"  class="hover:text-white transition">{{ nav.sign_in }}</a>
       <a href="{{ urls.signup }}" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">{{ nav.get_started }}</a>
       <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
         <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
@@ -36,11 +36,11 @@
       <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div class="hidden sm:hidden absolute top-14 left-0 right-0 bg-gray-900 border-b border-gray-800 px-4 py-4 flex flex-col gap-3 text-sm z-50">
-      <a href="/performance" class="text-gray-300 hover:text-white py-1">{{ nav.performance }}</a>
-      <a href="/how-it-works" class="text-gray-300 hover:text-white py-1">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.performance }}" class="text-gray-300 hover:text-white py-1">{{ nav.performance }}</a>
+      <a href="{{ urls.how_it_works }}" class="text-gray-300 hover:text-white py-1">{{ nav.how_it_works }}</a>
       <a href="{{ urls.methodology }}" class="text-gray-300 hover:text-white py-1">{{ nav.methodology }}</a>
       <a href="{{ urls.faq }}" class="text-gray-300 hover:text-white py-1">{{ nav.faq }}</a>
-      <a href="/login"  class="text-gray-300 hover:text-white py-1">{{ nav.sign_in }}</a>
+      <a href="{{ urls.login }}"  class="text-gray-300 hover:text-white py-1">{{ nav.sign_in }}</a>
       <a href="{{ urls.signup }}" class="bg-green-500 text-black font-bold px-4 py-2 rounded-lg text-center">{{ nav.get_started }}</a>
       <div class="flex items-center gap-1 text-xs font-semibold pt-1" aria-label="Language">
         <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
@@ -108,14 +108,14 @@
     <span>FlinkTrade</span>
     <div class="flex flex-wrap gap-5">
       <a href="{{ urls.home }}"  class="hover:text-gray-400">{{ nav.home }}</a>
-      <a href="/performance"     class="hover:text-gray-400">{{ nav.performance }}</a>
-      <a href="/how-it-works"    class="hover:text-gray-400">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.performance }}"     class="hover:text-gray-400">{{ nav.performance }}</a>
+      <a href="{{ urls.how_it_works }}"    class="hover:text-gray-400">{{ nav.how_it_works }}</a>
       <a href="{{ urls.methodology }}" class="hover:text-gray-400">{{ nav.methodology }}</a>
       <a href="{{ urls.faq }}"         class="hover:text-gray-400">{{ nav.faq }}</a>
       <a href="/legal/terms"     class="hover:text-gray-400">{{ nav.terms }}</a>
       <a href="/legal/privacy"   class="hover:text-gray-400">{{ nav.privacy }}</a>
       <a href="/legal/risk"      class="hover:text-gray-400">{{ nav.risk }}</a>
-      <a href="/contact"         class="hover:text-gray-400">{{ nav.contact }}</a>
+      <a href="{{ urls.contact }}"         class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
   </div>
   <!--

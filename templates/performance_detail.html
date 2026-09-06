@@ -79,12 +79,12 @@
 <!-- Nav -->
 <nav class="max-w-6xl mx-auto px-4 sm:px-6 py-4 border-b border-gray-800">
   <div class="flex items-center justify-between">
-    <a href="/" class="flex items-center gap-3 flex-shrink-0">
+    <a href="{{ urls.home }}" class="flex items-center gap-3 flex-shrink-0">
       <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
       <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
     </a>
     <div class="hidden sm:flex items-center gap-4 text-sm">
-      <a href="/how-it-works" class="text-gray-400 hover:text-white transition">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.how_it_works }}" class="text-gray-400 hover:text-white transition">{{ nav.how_it_works }}</a>
       <a href="{{ urls.methodology }}"  class="text-gray-400 hover:text-white transition">{{ nav.methodology }}</a>
       <a href="{{ urls.pricing }}"      class="text-gray-400 hover:text-white transition">{{ nav.pricing }}</a>
       <a href="{{ urls.faq }}"          class="text-gray-400 hover:text-white transition">{{ nav.faq }}</a>
@@ -99,7 +99,7 @@
 
 <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-6">
 
-  <a href="/performance" class="flex items-center gap-1.5 text-gray-500 hover:text-white text-sm transition w-fit">
+  <a href="{{ urls.performance }}" class="flex items-center gap-1.5 text-gray-500 hover:text-white text-sm transition w-fit">
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
     {{ t.all_pairs }}
   </a>
@@ -313,13 +313,13 @@
     <span>flinktrade.com</span>
     <div class="flex flex-wrap justify-center gap-4 sm:gap-5 text-xs sm:text-sm">
       <a href="{{ urls.home }}" class="hover:text-gray-400">{{ nav.home }}</a>
-      <a href="/how-it-works"   class="hover:text-gray-400">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.how_it_works }}"   class="hover:text-gray-400">{{ nav.how_it_works }}</a>
       <a href="{{ urls.methodology }}"  class="hover:text-gray-400">{{ nav.methodology }}</a>
       <a href="{{ urls.pricing }}"      class="hover:text-gray-400">{{ nav.pricing }}</a>
       <a href="{{ urls.faq }}"          class="hover:text-gray-400">{{ nav.faq }}</a>
       <a href="/legal/terms"    class="hover:text-gray-400">{{ nav.terms }}</a>
       <a href="/legal/risk"     class="hover:text-gray-400">{{ nav.risk }}</a>
-      <a href="/contact"        class="hover:text-gray-400">{{ nav.contact }}</a>
+      <a href="{{ urls.contact }}"        class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
     <!--
       Pending legal review — exact CFTC/hypothetical-performance disclosure

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
-  <title>Two-Factor Authentication — FlinkTrade</title>
+  <title>{{ t.title }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>body { background: #030712; }</style>
 </head>
@@ -12,17 +12,21 @@
 
 <div class="w-full max-w-sm">
 
-  <!-- Logo -->
-  <div class="flex items-center justify-center gap-3 mb-8">
+  <!-- Logo + language toggle -->
+  <div class="flex items-center justify-center gap-3 mb-3">
     <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-black text-base">FT</div>
     <span class="text-xl font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
+  </div>
+  <div class="flex items-center justify-center gap-1 text-xs font-semibold mb-5" aria-label="Language">
+    <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+    <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
   </div>
 
   <div class="bg-gray-900 border border-gray-800 rounded-2xl p-8">
     <div class="text-center mb-6">
       <div class="w-14 h-14 bg-blue-500/15 border border-blue-500/30 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl">🔐</div>
-      <h1 class="text-xl font-bold text-white">Two-Factor Authentication</h1>
-      <p class="text-gray-400 text-sm mt-2">Enter the 6-digit code from your authenticator app</p>
+      <h1 class="text-xl font-bold text-white">{{ t.h1 }}</h1>
+      <p class="text-gray-400 text-sm mt-2">{{ t.subhead }}</p>
     </div>
 
     <div id="error-msg" class="hidden mb-4 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-sm text-red-400"></div>
@@ -37,18 +41,19 @@
       </div>
       <button onclick="verifyCode()"
               class="w-full bg-green-600 hover:bg-green-500 text-white font-semibold py-3 rounded-xl transition">
-        Verify &amp; Sign In
+        {{ t.btn_verify | safe }}
       </button>
     </div>
 
     <p class="text-center text-sm text-gray-500 mt-5">
-      <a href="/login" class="text-gray-400 hover:text-white transition">← Back to login</a>
+      <a href="{{ urls.login }}" class="text-gray-400 hover:text-white transition">{{ t.back_to_login }}</a>
     </p>
   </div>
 
 </div>
 
 <script>
+const T = {{ t | tojson }};
 document.getElementById('totp-code').addEventListener('keydown', e => {
   if (e.key === 'Enter') verifyCode();
 });
@@ -60,7 +65,7 @@ async function verifyCode() {
   errEl.classList.add('hidden');
 
   if (code.length !== 6) {
-    errEl.textContent = 'Please enter all 6 digits.';
+    errEl.textContent = T.err_incomplete;
     errEl.classList.remove('hidden');
     return;
   }
@@ -74,9 +79,11 @@ async function verifyCode() {
   if (res.ok && res.needs_onboarding) {
     window.location.href = '/onboarding';
   } else if (res.ok) {
-    window.location.href = '/';
+    window.location.href = '{{ urls.home }}';
   } else {
-    errEl.textContent = res.error || 'Invalid code';
+    // res.error, when present, is backend-authored — not translated here;
+    // T.err_invalid is only the generic fallback.
+    errEl.textContent = res.error || T.err_invalid;
     errEl.classList.remove('hidden');
     document.getElementById('totp-code').value = '';
     document.getElementById('totp-code').focus();

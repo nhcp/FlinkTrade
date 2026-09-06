@@ -78,10 +78,16 @@ def current_user_id():
 
 # ── Auth routes ───────────────────────────────
 @bp.route('/login')
+@bp.route('/en/login')
+@bp.route('/de/login')
 def login_page():
     if session.get('user_id'):
         return redirect('/')
-    return render_template('login.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['login'], i18n.page_urls('de')['login'])
+    return render_template('login.html', lang=lang, t=i18n.t('login', lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/signup')
 @bp.route('/en/signup')
@@ -91,7 +97,7 @@ def signup_page():
         return redirect('/')
     import app.i18n as i18n
     lang = i18n.resolve_lang(request.path)
-    lang_urls = {'en': i18n.page_urls('en')['signup'], 'de': i18n.page_urls('de')['signup']}
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['signup'], i18n.page_urls('de')['signup'])
     return render_template('signup.html', lang=lang, t=i18n.t('signup', lang),
                            nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
@@ -120,17 +126,26 @@ def api_signup():
     return jsonify(result)
 
 @bp.route('/verify-email/<token>')
+@bp.route('/en/verify-email/<token>')
+@bp.route('/de/verify-email/<token>')
 def verify_email(token):
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(f'/verify-email/{token}', f'/de/verify-email/{token}')
+    t = i18n.t('verify_email', lang)
+    urls = i18n.page_urls(lang)
+
     result = verify_email_token(token)
     if result == 'expired':
-        return render_template('verify_email.html', status='expired')
+        return render_template('verify_email.html', status='expired', lang=lang, t=t, urls=urls, lang_urls=lang_urls)
     if not result:
-        return render_template('verify_email.html', status='invalid')
+        return render_template('verify_email.html', status='invalid', lang=lang, t=t, urls=urls, lang_urls=lang_urls)
     try:
         send_welcome_email(result['email'], result.get('username', ''))
     except Exception:
         pass
-    return render_template('verify_email.html', status='success', username=result.get('username', ''))
+    return render_template('verify_email.html', status='success', username=result.get('username', ''),
+                           lang=lang, t=t, urls=urls, lang_urls=lang_urls)
 
 @bp.route('/api/auth/resend-verification', methods=['POST'])
 def api_resend_verification():
@@ -180,10 +195,16 @@ def logout_page():
 
 # ── 2FA routes ────────────────────────────────
 @bp.route('/2fa-verify')
+@bp.route('/en/2fa-verify')
+@bp.route('/de/2fa-verify')
 def twofa_verify_page():
     if not session.get('pending_2fa_user'):
         return redirect('/login')
-    return render_template('2fa_verify.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['twofa_verify'], i18n.page_urls('de')['twofa_verify'])
+    return render_template('2fa_verify.html', lang=lang, t=i18n.t('twofa_verify', lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/api/auth/2fa/verify', methods=['POST'])
 def api_2fa_verify():
@@ -263,7 +284,7 @@ def api_keys_status():
 def broker_keys_page():
     import app.i18n as i18n
     lang = i18n.resolve_lang(request.path)
-    lang_urls = {'en': i18n.page_urls('en')['broker_keys'], 'de': i18n.page_urls('de')['broker_keys']}
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['broker_keys'], i18n.page_urls('de')['broker_keys'])
     return render_template('broker_keys.html', server_ip=config.SERVER_PUBLIC_IP,
                            lang=lang, t=i18n.t('broker_keys', lang), lang_urls=lang_urls)
 
@@ -391,16 +412,32 @@ def api_onboarding_complete():
 # which precomputes api_performance()'s result on a cron interval — see
 # that module's docstring).
 @bp.route('/performance')
+@bp.route('/en/performance')
+@bp.route('/de/performance')
 def performance_page():
     from app.performance_changelog import CHANGELOG
+    import app.i18n as i18n
     last_updated = CHANGELOG[0]['date'] if CHANGELOG else None
-    return render_template('performance.html', last_updated=last_updated)
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['performance'], i18n.page_urls('de')['performance'])
+    return render_template('performance.html', last_updated=last_updated,
+                           lang=lang, t=i18n.t('performance', lang), nav=i18n.nav(lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE,
+                           legal_placeholder_performance_disclaimer=i18n.LEGAL_PLACEHOLDER_PERFORMANCE_DISCLAIMER)
 
 
 @bp.route('/performance/changelog')
+@bp.route('/en/performance/changelog')
+@bp.route('/de/performance/changelog')
 def performance_changelog_page():
     from app.performance_changelog import CHANGELOG
-    return render_template('performance_changelog.html', changelog=CHANGELOG)
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['performance_changelog'], i18n.page_urls('de')['performance_changelog'])
+    return render_template('performance_changelog.html', changelog=CHANGELOG,
+                           lang=lang, t=i18n.t('performance_changelog', lang), nav=i18n.nav(lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/api/performance')
 def api_performance():
@@ -472,7 +509,7 @@ def performance_detail_page(pair):
 
     import app.i18n as i18n
     lang = i18n.resolve_lang(request.path)
-    lang_urls = {'en': f'/performance/{pair}', 'de': f'/de/performance/{pair}'}
+    lang_urls = i18n.toggle_urls(f'/performance/{pair}', f'/de/performance/{pair}')
     return render_template('performance_detail.html', pair=detail,
                            equity_json=_json.dumps(detail['equity']),
                            equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []),
@@ -499,7 +536,7 @@ def home():
         'days_running': d.get('days_running'),
     }
     lang = i18n.resolve_lang(request.path)
-    lang_urls = {'en': i18n.page_urls('en')['home'], 'de': i18n.page_urls('de')['home']}
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['home'], i18n.page_urls('de')['home'])
     return render_template('landing.html', stats=stats, lang=lang, t=i18n.t('landing', lang),
                            nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls,
                            legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
@@ -660,8 +697,15 @@ def twofa_setup_page():
 
 
 @bp.route('/how-it-works')
+@bp.route('/en/how-it-works')
+@bp.route('/de/how-it-works')
 def how_it_works():
-    return render_template('how_it_works.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['how_it_works'], i18n.page_urls('de')['how_it_works'])
+    return render_template('how_it_works.html', lang=lang, t=i18n.t('how_it_works', lang), nav=i18n.nav(lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
 
 @bp.route('/methodology')
 @bp.route('/en/methodology')
@@ -669,7 +713,7 @@ def how_it_works():
 def methodology_page():
     import app.i18n as i18n
     lang = i18n.resolve_lang(request.path)
-    lang_urls = {'en': i18n.page_urls('en')['methodology'], 'de': i18n.page_urls('de')['methodology']}
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['methodology'], i18n.page_urls('de')['methodology'])
     return render_template('methodology.html', lang=lang, t=i18n.t('methodology', lang),
                            nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls,
                            legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
@@ -680,7 +724,7 @@ def methodology_page():
 def faq_page():
     import app.i18n as i18n
     lang = i18n.resolve_lang(request.path)
-    lang_urls = {'en': i18n.page_urls('en')['faq'], 'de': i18n.page_urls('de')['faq']}
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['faq'], i18n.page_urls('de')['faq'])
     return render_template('faq.html', lang=lang, t=i18n.t('faq', lang), nav=i18n.nav(lang),
                            urls=i18n.page_urls(lang), lang_urls=lang_urls,
                            faq_answer_placeholder=i18n.LEGAL_PLACEHOLDER_FAQ_ANSWER,
@@ -704,7 +748,7 @@ def legal_risk():
 def pricing_page():
     import app.i18n as i18n
     lang = i18n.resolve_lang(request.path)
-    lang_urls = {'en': i18n.page_urls('en')['pricing'], 'de': i18n.page_urls('de')['pricing']}
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['pricing'], i18n.page_urls('de')['pricing'])
     return render_template('pricing.html', plans=PLANS, lang=lang, t=i18n.t('pricing', lang),
                            nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls,
                            legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
@@ -879,8 +923,14 @@ def ib_redirect():
 # ── Contact ───────────────────────────────────────────────────────────────────
 
 @bp.route('/contact')
+@bp.route('/en/contact')
+@bp.route('/de/contact')
 def contact_page():
-    return render_template('contact.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['contact'], i18n.page_urls('de')['contact'])
+    return render_template('contact.html', lang=lang, t=i18n.t('contact', lang), nav=i18n.nav(lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/api/contact', methods=['POST'])
 def api_contact():
