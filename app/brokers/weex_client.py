@@ -1,0 +1,95 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  weex_client.py  —  WEEX Spot v3 authenticated account lookup
+#
+#  Signing scheme confirmed against WEEX's official API docs
+#  (https://www.weex.com/api-doc/spot/QuickStart/Signature) and verified
+#  live in ~/research/crypto_mm_weex_live/src/brokers/weex.py (that
+#  module's docstring has the verification history — deterministic HMAC
+#  self-test + live GET /api/v3/account against a real WEEX account). This
+#  client ports that same signing logic:
+#
+#    string_to_sign = timestamp + METHOD + request_path [+ "?" + query_string] + body
+#    signature      = base64( HMAC_SHA256(secret_key, string_to_sign) )
+#
+#  Headers on every private request:
+#    ACCESS-KEY        api key
+#    ACCESS-SIGN       the signature above
+#    ACCESS-PASSPHRASE the account passphrase
+#    ACCESS-TIMESTAMP  same timestamp (ms since epoch) used in the signed string
+#
+#  Base URL: defaults to the public documented host (api-spot.weex.com),
+#  which is what an arbitrary end user's own API key/IP-allowlist pair
+#  authenticates against. One specific internal account on this host
+#  (~/research/crypto_mm_weex_live) needed a different, account-specific
+#  customer-API host per WEEX support — that is NOT a general requirement,
+#  so it is not defaulted here. If a future account needs a non-standard
+#  host, set WEEX_API_BASE_URL / WEEX_API_VERIFY_SSL in .env — never hardcode
+#  a second host in this file.
+# ─────────────────────────────────────────────────────────────────────────────
+
+import base64
+import hashlib
+import hmac
+import os
+import time
+
+import requests
+
+BASE_URL = os.getenv('WEEX_API_BASE_URL', 'https://api-spot.weex.com')
+VERIFY_SSL = os.getenv('WEEX_API_VERIFY_SSL', 'true').strip().lower() not in ('false', '0', 'no')
+TIMEOUT_S = 15
+
+
+def _sign(secret_key: str, timestamp: str, method: str, path: str,
+          query_string: str, body: str) -> str:
+    if query_string:
+        message = f"{timestamp}{method}{path}?{query_string}{body}"
+    else:
+        message = f"{timestamp}{method}{path}{body}"
+    digest = hmac.new(secret_key.encode(), message.encode(), hashlib.sha256).digest()
+    return base64.b64encode(digest).decode()
+
+
+def get_account_balance(api_key: str, secret_key: str, passphrase: str | None = None) -> dict:
+    if not api_key or not secret_key or not passphrase:
+        return {'ok': False, 'error': 'API key, secret key, and passphrase are required'}
+
+    method, path = 'GET', '/api/v3/account'
+    timestamp = str(int(time.time() * 1000))
+    signature = _sign(secret_key, timestamp, method, path, '', '')
+
+    headers = {
+        'ACCESS-KEY': api_key,
+        'ACCESS-SIGN': signature,
+        'ACCESS-PASSPHRASE': passphrase,
+        'ACCESS-TIMESTAMP': timestamp,
+        'Content-Type': 'application/json',
+    }
+
+    try:
+        resp = requests.get(f"{BASE_URL}{path}", headers=headers, timeout=TIMEOUT_S, verify=VERIFY_SSL)
+    except requests.RequestException:
+        return {'ok': False, 'error': 'Could not reach WEEX — network error or timeout. Please try again.'}
+
+    try:
+        data = resp.json()
+    except ValueError:
+        return {'ok': False, 'error': f'WEEX returned an unreadable response (HTTP {resp.status_code}).'}
+
+    if resp.status_code != 200 or (isinstance(data, dict) and data.get('code') not in (None, 0, '0', 200, '200')):
+        msg = data.get('msg') if isinstance(data, dict) else None
+        return {'ok': False, 'error': msg or f'WEEX rejected the request (HTTP {resp.status_code}).'}
+
+    balances = {}
+    for b in data.get('balances', []):
+        free = float(b.get('free', 0) or 0)
+        locked = float(b.get('locked', 0) or 0)
+        if free or locked:
+            balances[b.get('asset')] = {'free': free, 'locked': locked}
+
+    return {
+        'ok': True,
+        'balances': balances,
+        'can_trade': data.get('canTrade'),
+        'can_withdraw': data.get('canWithdraw'),
+    }

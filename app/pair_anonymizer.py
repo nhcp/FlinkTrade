@@ -40,6 +40,21 @@ def label_for(symbol: str) -> str:
     return _LABELS.get(symbol, symbol)
 
 
+def anonymize_instance_id(key: str) -> str:
+    """Real key (bare symbol or 'SYMBOL-0.9' / 'SYMBOL-0.9-1h' instance id)
+    -> its generic display label ('Pair A' / 'Pair A-0.9' / 'Pair A-0.9-1h'),
+    preserving whatever suffix followed the real symbol. Used on
+    /strategy-lab to show the anonymized label alongside the real ticker."""
+    m = _KEY_RE.match(key)
+    if not m:
+        return key
+    symbol, rest = m.groups()
+    label = _LABELS.get(symbol)
+    if not label:
+        return key
+    return f'{label}{rest or ""}'
+
+
 def slug_for_key(key: str) -> str:
     """Real key (bare symbol or 'SYMBOL-0.9' / 'SYMBOL-0.9-1h' instance id)
     -> URL-safe slug ('pair-a' / 'pair-a-0.9' / 'pair-a-0.9-1h')."""

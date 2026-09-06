@@ -1485,3 +1485,115 @@ worked disjoint item sets throughout, no duplicate work occurred. Items
 (inheriting full session context, unlike Batch A's item-1 fork which
 started cold); all three returned real findings on their first
 completion notification, no repeat of Batch A's stuck-fork issue.
+
+---
+
+## Closeout pass — realism gaps, live-P&L bugs, risk infra, website fixes (2026-08-25 to 2026-08-26)
+
+Status update, not a recon pass — everything below is either merged into
+this program's live tracking or built-and-tested infrastructure, verified
+against actual commits/files/cron on 2026-08-26 (not summarized from memory
+of the work). Scope: `crypto_mm_mexc`, `crypto_mm_weex`, and this repo's
+`/performance` + `/strategy-lab` pages, which read both.
+
+**Four realism gaps closed in `crypto_mm_mexc`** (commits `359defa`,
+`e0e7205`, both 2026-08-25):
+1. **Depth-based slippage model** (`src/slippage_model.py`) — real
+   order-book-snapshot-derived forced-close slippage, superseding the
+   earlier DCA-rate-borrowed estimate (`KILL_LOG.md` 2026-08-20 entry).
+2. **Toxic-flow stress test on the original 7 MEXC pairs**
+   (MINA/SFP/XYO/GOAT/XPR/PIPPIN/S) — all 7 stay fill-adjusted-P&L-positive
+   at synthetic 2σ/3σ/5σ price shocks.
+3. **Weekly negative-control cron** — `src/negative_control_check.py`,
+   Sunday 09:00 UTC, results appended to `docs/NEGATIVE_CONTROL_WEEKLY.md`
+   in `crypto_mm_mexc`. First real run (2026-08-25T19:06:01Z): 8/8 live
+   pairs beat both a random-entry and a shuffled-price control. See
+   `crypto_mm_mexc/PAPER_TRADE.md`'s "Weekly negative-control re-run"
+   section for the full cadence writeup.
+4. **Extended depth logging** — `src/depth_logger.py`, hourly via cron, now
+   running for both `crypto_mm_mexc` (PIPPIN, NIL) and `crypto_mm_weex`
+   (NODL, CAPINFRA). PIPPIN/NIL have accumulated enough snapshots to reach
+   "robust" confidence in the adjustment model below; every other live pair
+   is still "thin" (2-3 snapshots).
+
+**Fill-probability and depth-slippage wired into live P&L tracking**
+(`crypto_mm_mexc/KILL_LOG.md` 2026-08-25T20:05:12Z entry; the same pattern —
+`src/adjustment_model.py`, `data/paper_trade_adjustments.csv`,
+`ps["totals_adjusted"]` — is mirrored in `crypto_mm_weex`). Raw
+`ps["totals"]` is byte-for-byte unchanged; the adjusted figure is
+additive, is not the primary number displayed anywhere, and both repos'
+run twice / diff-before-after checks confirmed no drift. **Verified
+2026-08-26 via `git status` in each repo: `crypto_mm_mexc`'s
+`src/slippage_model.py` and `src/depth_logger.py` are committed (`e0e7205`),
+but `src/adjustment_model.py` and `data/paper_trade_adjustments.csv` are
+still untracked, and `src/paper_trade.py`/`KILL_LOG.md`/`src/dashboard.py`/
+`docs/dashboard.html` all carry uncommitted working-tree changes.
+`crypto_mm_weex` is further behind: `src/adjustment_model.py`,
+`src/slippage_model.py`, and `src/depth_logger.py` are all untracked there
+(no realism-gap or adjustment-model commit has ever landed in that repo —
+its git log is just the two NODL/CAPINFRA onboarding commits), alongside
+the same uncommitted `paper_trade.py`/`KILL_LOG.md` changes.** All of this
+is running live via cron regardless of git state. Flagging rather than
+assuming it's been handled — these files are load-bearing for the cron jobs
+above and for `/performance`'s adjusted-P&L column, and should get a commit
+pass in both repos.
+
+**`src/risk_controls.py` built in `crypto_mm_mexc` only** (also
+uncommitted — it lives in `crypto_mm_mexc/src/` but reads both repos' data
+directly, since pool-wide risk spans both programs the same way
+`BUSINESS_DEPLOYMENT_GATE.md` does) — five independently-testable safeguards (pool-wide capital cap,
+rolling-HWM drawdown circuit breaker, confidence-scaled position sizing,
+correlation-aware combined sizing for confirmed-correlated pairs, and a
+per-pair AS@1h hard-stop with a 48h human-review grace window).
+**Explicitly preparatory: not imported by `paper_trade.py` or any live loop
+in either repo, never writes to live state, reads only.** `--dry-run`
+replays it against real paper-trade history (`--status` gives a live
+read-only snapshot); no historical pool-cap or drawdown trigger has ever
+bound, and no pair has ever reached the AS@1h grace window's 48h threshold —
+see `crypto_mm_mexc/PAPER_TRADE.md`'s PIPPIN-specific monitoring section for
+the one pair with real precedent worth watching there (longest historical
+flagged-episode duration in the pool, 18.0h).
+
+**Two separate naive-sum bugs fixed on this site, one per page:**
+- `/performance` (commit `ff5e9a7`): the pooled "Cumulative Net %" headline
+  stat was a naive sum of every trade's raw `net_pct` across 10 independent
+  pairs / 518 trades (~294%) — corrected to dollar-weighted (total $ P&L /
+  total $ deployed), landing at 0.568%. Same fix applied to the equity curve
+  and max-drawdown denominator.
+- `/strategy-lab` cohort/hold-spread-matrix tables (part of commit
+  `4f4d751`): the combined-group Net P&L % was `rows.reduce(sum
+  realized_pnl_pct)` across instances — also a naive sum, just across
+  cohort instances rather than trades. Replaced with `combinedNetPct()`, an
+  equal-weighted mean of each instance's own settled adjusted P&L
+  (deliberately *not* the same dollar-weighted methodology as
+  `/performance` — see the comment above that function in
+  `templates/strategy_lab.html` for why the two pages use different, both
+  intentional, methodologies).
+
+**A separate, earlier fill-probability bug fixed on `/performance`**
+(commit `37e79ef`): `_apply_trade_adjustments` applied any matching
+`paper_trade_adjustments.csv` row to a trade regardless of
+`adjustment_type`, so a forward-looking fill-probability estimate (meant
+only to inform forced-close EV) could silently overwrite a completed
+round-trip's `net_pct_adjusted`, understating headline P&L. Replaced by
+`_apply_settlement`: a complete round-trip never looks up an adjustment row
+(it settled at its own `net_pct`, zero real slippage); only a forced close
+reads a real depth-modeled `slippage` row.
+
+**Pair-name anonymization + Strategy Lab access gate** (commits `4f4d751`,
+`062a116`): real ticker symbols were scrubbed from `/performance`
+(`app/pair_anonymizer.py`, generic Pair A..J labels/slugs) — this is still
+in effect. `/strategy-lab` got the same anonymization briefly, then it was
+**reverted** once `strategy_lab_required` (email-allowlist gate, currently
+just `nhcp@live.com`) was added on all 22 strategy-lab routes — real ticker
+names are back on `/strategy-lab` because that page is admin-only again.
+Net current state: `/performance` is public + anonymized; `/strategy-lab`
+is allowlist-gated + shows real names. Also closed a data leak where
+`/api/risk-status` attached per-strategy-lab P&L/drawdown data for any
+logged-in user regardless of route-level gating.
+
+**Mobile-responsiveness fixes** (part of commit `4f4d751`, verified at
+375-390px viewports): missing `overflow-x-auto` wrapper on `/strategy-lab`'s
+Live Research tables, an overflowing non-wrapping cohort-summary string,
+missing mobile breakpoint on `/performance`'s stat-value cards, and tight
+tap targets on sortable column headers — all fixed.

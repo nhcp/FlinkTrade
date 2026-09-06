@@ -1,12 +1,3 @@
-# ─────────────────────────────────────────────
-#  bot.py  —  Intraday scalping bot
-#
-#  - Checks all coins every BOT_INTERVAL_SECONDS
-#  - One open position per coin (up to 3 at once)
-#  - Auto closes ALL positions before EOD_CLOSE_TIME
-#  - Paper trading by default (fake money, real prices)
-# ─────────────────────────────────────────────
-
 import time
 import os
 import signal
@@ -23,6 +14,41 @@ from app.risk_manager import get_daily_pnl
 from app.strategy_lab import run_tick as strategy_lab_tick
 import config
 import json
+
+from prometheus_client import start_http_server, Gauge, Counter
+
+# ── Prometheus metrics ──────────────────────────────────────────────────
+bot_last_heartbeat_timestamp = Gauge(
+    "bot_last_heartbeat_timestamp",
+    "Unix timestamp of the bot's last loop iteration"
+)
+bot_open_positions = Gauge(
+    "bot_open_positions",
+    "Number of currently open positions"
+)
+bot_balance_usd = Gauge(
+    "bot_balance_usd",
+    "Current portfolio balance in USD"
+)
+bot_trades_opened_total = Counter(
+    "bot_trades_opened_total",
+    "Total trades opened",
+    ["side"]
+)
+bot_trades_closed_total = Counter(
+    "bot_trades_closed_total",
+    "Total trades closed",
+    ["reason"]
+)
+bot_errors_total = Counter(
+    "bot_errors_total",
+    "Total unhandled errors caught in the main loop"
+)
+
+
+def _update_portfolio_metrics(portfolio):
+    bot_open_positions.set(len(portfolio['open_positions']))
+    bot_balance_usd.set(portfolio['balance'])
 
 
 def _load_saved_settings():
@@ -94,6 +120,11 @@ def _acquire_singleton_lock():
 def run_bot():
     _acquire_singleton_lock()
     _load_saved_settings()   # apply settings saved from the UI
+
+    # Serve /metrics on its own port — bound to localhost only, Prometheus
+    # scrapes it from the same box, it's never exposed to the internet.
+    start_http_server(9200, addr='127.0.0.1')
+
     _log("=" * 50)
     _log("FlinkTrade bot started  [INTRADAY MODE]" if getattr(config, 'INTRADAY_MODE', False) else "FlinkTrade bot started")
     _log(f"Coins: {config.COINS} | Timeframe: {config.TIMEFRAME}")
@@ -102,6 +133,7 @@ def run_bot():
         _log(f"EOD close time: {getattr(config, 'EOD_CLOSE_TIME', '23:30')} (all positions closed daily)")
     _log("=" * 50)
     portfolio = get_portfolio()
+    _update_portfolio_metrics(portfolio)
     alert_bot_started(portfolio['balance'])
 
     def cleanup(signum, frame):
@@ -122,6 +154,7 @@ def run_bot():
     while True:
         try:
             now = datetime.now()
+            bot_last_heartbeat_timestamp.set(time.time())
 
             # Reset daily flags at midnight
             if now.date() != last_summary_day:
@@ -150,12 +183,14 @@ def run_bot():
             # ── End-of-day: close all open positions ──
             if is_eod_close_time() and not eod_closed_today:
                 portfolio = get_portfolio()
+                _update_portfolio_metrics(portfolio)
                 if portfolio['open_positions']:
                     _log("⏰ EOD close — closing all open positions")
                     results = close_all_positions(reason='eod_close')
                     for r in results:
                         if r.get('trade'):
                             t = r['trade']
+                            bot_trades_closed_total.labels(reason='eod_close').inc()
                             _log(f"  EOD closed {t['symbol']} | PnL: ${t['pnl']}")
                     eod_closed_today = True
                 else:
@@ -165,6 +200,7 @@ def run_bot():
                 continue
 
             portfolio = get_portfolio()
+            _update_portfolio_metrics(portfolio)
             open_syms = {p['symbol'] for p in portfolio['open_positions']}
             _log(f"Balance: ${portfolio['balance']} | Open: {list(open_syms) or 'none'} | Trades today: {portfolio['total_trades']}")
 
@@ -187,6 +223,7 @@ def run_bot():
                 sl_tp = check_stop_loss_take_profit(coin, current_price)
                 if sl_tp and sl_tp.get('status') == 'ok':
                     t = sl_tp['trade']
+                    bot_trades_closed_total.labels(reason=t.get('close_reason', 'unknown')).inc()
                     _log(f"  Auto-closed {coin}: {t['close_reason']} | PnL: ${t['pnl']}")
                     open_syms.discard(coin)
                     continue
@@ -228,6 +265,7 @@ def run_bot():
                     result = open_trade(coin, side, current_price, signal_data, atr=atr)
                     if result['status'] == 'ok':
                         open_syms.add(coin)
+                        bot_trades_opened_total.labels(side=side).inc()
                         _log(f"  ✅ Opened {side} trade (Version {ver}) | ATR: {atr}")
                     else:
                         _log(f"  {result['message']}")
@@ -242,6 +280,7 @@ def run_bot():
             time.sleep(config.BOT_INTERVAL_SECONDS)
 
         except Exception as e:
+            bot_errors_total.inc()
             _log(f"ERROR: {e}")
             time.sleep(10)
 

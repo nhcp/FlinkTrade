@@ -1,0 +1,503 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="mb-6 flex items-start justify-between gap-4">
+  <div>
+    <h1 class="text-2xl font-bold text-white">{{ t.h1 }}</h1>
+    <p class="text-gray-500 text-sm mt-1">{{ t.subhead }}</p>
+  </div>
+  <!-- Compact language toggle — base.html's shared sidebar/header is not
+       translated (see app/i18n.py docstring), so this page carries its
+       own toggle inside its content block. -->
+  <div class="flex items-center gap-1 text-xs font-semibold shrink-0" aria-label="Language">
+    <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+    <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+  </div>
+</div>
+
+<div class="mb-4 flex items-center justify-between">
+  <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">{{ t.connections_heading }}</h2>
+  <button onclick="openWizard()" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">{{ t.btn_connect_new }}</button>
+</div>
+
+<div id="connections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">
+  <p class="text-gray-600 text-sm">{{ t.loading }}</p>
+</div>
+
+<!-- ── Connect / Reconnect wizard ─────────────────────────────── -->
+<div id="wizard-modal" class="hidden fixed inset-0 bg-black/70 z-40 flex items-center justify-center p-4">
+  <div class="bg-gray-900 border border-gray-800 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-gray-800">
+      <h3 class="text-white font-semibold" id="wizard-title">{{ t.wizard_title_connect }}</h3>
+      <button onclick="closeWizard()" class="text-gray-500 hover:text-white text-xl leading-none">&times;</button>
+    </div>
+
+    <!-- Stepper -->
+    <div class="flex items-center px-6 pt-5" id="stepper">
+      {% for n in [1,2,3,4] %}
+      <div class="flex items-center {% if not loop.last %}flex-1{% endif %}">
+        <div id="dot-{{ n }}" class="stepper-dot w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 bg-gray-800 text-gray-500 border border-gray-700">{{ n }}</div>
+        {% if not loop.last %}<div id="line-{{ n }}" class="stepper-line flex-1 h-0.5 bg-gray-800 mx-2"></div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="p-6">
+      <!-- Step 1 -->
+      <div id="step-1" class="wizard-step">
+        <h4 class="text-white font-semibold mb-1">{{ t.step1_title | safe }}</h4>
+        <p class="text-gray-500 text-sm mb-4">{{ t.step1_sub }}</p>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_broker }}</label>
+            <select id="w-broker" class="input-field w-full" onchange="onBrokerChange()">
+              <option value="">{{ t.ph_select_broker }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_pair }}</label>
+            <select id="w-pair" class="input-field w-full" disabled onchange="onPairChange()">
+              <option value="">{{ t.ph_select_broker_first }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end mt-6">
+          <button onclick="goStep(2)" id="step1-next" class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>{{ t.btn_next }}</button>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div id="step-2" class="wizard-step hidden">
+        <h4 class="text-white font-semibold mb-1">{{ t.step2_title }}</h4>
+        <p class="text-gray-500 text-sm mb-4">{{ t.step2_sub }}</p>
+        <div class="bg-gray-800 border border-gray-700 rounded-lg px-4 py-4 flex items-center justify-between">
+          <code class="text-green-400 text-lg font-mono">{{ server_ip }}</code>
+          <button onclick="copyIP()" id="copy-ip-btn" class="text-xs px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded transition">{{ t.btn_copy }}</button>
+        </div>
+        <p class="text-xs text-gray-600 mt-3">{{ t.step2_note | safe }}</p>
+        <div class="flex justify-between mt-6">
+          <button onclick="goStep(1)" class="px-5 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-sm transition">{{ t.btn_back }}</button>
+          <button onclick="goStep(3)" class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">{{ t.btn_next }}</button>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div id="step-3" class="wizard-step hidden">
+        <h4 class="text-white font-semibold mb-1">{{ t.step3_title }}</h4>
+        <p class="text-gray-500 text-sm mb-4">{{ t.step3_sub }}</p>
+        <div class="space-y-2">
+          <div class="flex items-center gap-3 bg-green-500/10 border border-green-500/30 rounded-lg px-4 py-3">
+            <span class="text-green-400 text-lg">✓</span>
+            <span class="text-white text-sm font-medium">{{ t.perm_read }}</span>
+            <span class="text-gray-500 text-xs ml-auto">{{ t.perm_read_note }}</span>
+          </div>
+          <div class="flex items-center gap-3 bg-green-500/10 border border-green-500/30 rounded-lg px-4 py-3">
+            <span class="text-green-400 text-lg">✓</span>
+            <span class="text-white text-sm font-medium">{{ t.perm_trade }}</span>
+            <span class="text-gray-500 text-xs ml-auto">{{ t.perm_trade_note }}</span>
+          </div>
+          <div class="flex items-center gap-3 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3">
+            <span class="text-red-400 text-lg">✗</span>
+            <span class="text-white text-sm font-medium">{{ t.perm_withdrawal }}</span>
+            <span class="text-red-400 text-xs ml-auto font-semibold">{{ t.perm_withdrawal_note }}</span>
+          </div>
+        </div>
+        <div class="bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-4 py-3 text-xs text-yellow-400 mt-4">
+          {{ t.step3_warning }}
+        </div>
+        <div class="flex justify-between mt-6">
+          <button onclick="goStep(2)" class="px-5 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-sm transition">{{ t.btn_back }}</button>
+          <button onclick="goStep(4)" class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">{{ t.btn_next }}</button>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div id="step-4" class="wizard-step hidden">
+        <div id="step4-form">
+          <h4 class="text-white font-semibold mb-1">{{ t.step4_title }}</h4>
+          <p class="text-gray-500 text-sm mb-4">{{ t.step4_sub }}</p>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_api_key }}</label>
+              <input id="w-api-key" type="password" class="input-field w-full font-mono text-xs" autocomplete="off" spellcheck="false"/>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_secret_key }}</label>
+              <input id="w-secret-key" type="password" class="input-field w-full font-mono text-xs" autocomplete="off" spellcheck="false"/>
+            </div>
+            <div id="w-passphrase-wrap">
+              <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_passphrase }}</label>
+              <input id="w-passphrase" type="password" class="input-field w-full font-mono text-xs" autocomplete="off" spellcheck="false"/>
+            </div>
+          </div>
+          <div id="wizard-error" class="hidden mt-4 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-sm text-red-400"></div>
+          <div class="flex justify-between mt-6">
+            <button onclick="goStep(3)" class="px-5 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-sm transition">{{ t.btn_back }}</button>
+            <button onclick="submitConnect()" id="connect-submit-btn" class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">{{ t.btn_verify_connect }}</button>
+          </div>
+        </div>
+
+        <!-- Real confirmation panel (shown in place of the form on success) -->
+        <div id="wizard-success" class="hidden">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 rounded-full bg-green-500/20 border border-green-500/40 flex items-center justify-center text-green-400 text-xl">✓</div>
+            <div>
+              <h4 class="text-white font-semibold" id="success-title">{{ t.success_connected }}</h4>
+              <p class="text-gray-500 text-xs" id="success-sub"></p>
+            </div>
+          </div>
+          <div class="bg-gray-800 border border-gray-700 rounded-lg p-4 space-y-3">
+            <div>
+              <p class="text-xs text-gray-500 mb-1.5">{{ t.confirmed_permissions }}</p>
+              <div class="flex gap-2">
+                <span class="text-xs px-2 py-1 rounded bg-green-500/20 text-green-400 border border-green-500/30">{{ t.read_trade_spot_only }}</span>
+              </div>
+            </div>
+            <div>
+              <p class="text-xs text-gray-500 mb-1.5">{{ t.live_balance_snapshot }}</p>
+              <div id="success-balances" class="text-sm text-gray-200 space-y-1"></div>
+            </div>
+          </div>
+          <div class="flex justify-end mt-6">
+            <button onclick="closeWizard(); loadConnections();" class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">{{ t.btn_done }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Disconnect confirmation ─────────────────────────────────── -->
+<div id="disconnect-modal" class="hidden fixed inset-0 bg-black/70 z-40 flex items-center justify-center p-4">
+  <div class="bg-gray-900 border border-gray-800 rounded-xl w-full max-w-sm">
+    <div class="px-6 py-4 border-b border-gray-800">
+      <h3 class="text-white font-semibold">{{ t.disconnect_title }}</h3>
+    </div>
+    <div class="p-6 space-y-3">
+      <p class="text-gray-400 text-sm">{{ t.disconnect_body_pre }} <span id="dc-label" class="text-white font-medium"></span> {{ t.disconnect_body_post }}</p>
+      <div>
+        <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_password }}</label>
+        <input id="dc-password" type="password" class="input-field w-full" autocomplete="current-password"/>
+      </div>
+      <div id="dc-totp-wrap" class="hidden">
+        <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_2fa_code }}</label>
+        <input id="dc-totp" type="text" inputmode="numeric" maxlength="6" class="input-field w-full"/>
+      </div>
+      <div id="dc-error" class="hidden text-xs text-red-400"></div>
+    </div>
+    <div class="flex justify-end gap-3 px-6 py-4 border-t border-gray-800">
+      <button onclick="closeDisconnect()" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-sm transition">{{ t.btn_cancel }}</button>
+      <button onclick="submitDisconnect()" id="dc-submit-btn" class="px-4 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold transition">{{ t.btn_disconnect }}</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+// T holds every translated string this page's JS needs — most of this
+// page's content is generated client-side (renderCard, wizard state,
+// error messages), so the i18n dict travels with the page rather than
+// staying server-side-only like the mostly-static marketing pages.
+// fmt() does simple {token} substitution, e.g. fmt(T.connected_on, {date: '...'}).
+const T = {{ t | tojson }};
+const LOCALE = T.locale;
+function fmt(str, vars) {
+  return str.replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars) ? vars[k] : '{' + k + '}');
+}
+
+let PAIRS = {};
+let SERVER_IP = {{ server_ip | tojson }};
+let HAS_2FA = false;
+let currentStep = 1;
+let reconnectTarget = null;   // {broker, pair} when opened via "Reconnect"
+let disconnectTarget = null;  // {id, label}
+
+const STATUS_META = {
+  active:              { label: T.status_active,             cls: 'bg-green-500/15 text-green-400 border-green-500/30' },
+  needs_reconnection:  { label: T.status_needs_reconnection,  cls: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30' },
+  revoked:             { label: T.status_revoked,             cls: 'bg-gray-700 text-gray-400 border-gray-600' },
+};
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso.replace(' ', 'T') + 'Z');
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(LOCALE, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function fmtRelative(iso) {
+  if (!iso) return T.rel_never;
+  const d = new Date(iso.replace(' ', 'T') + 'Z');
+  if (isNaN(d.getTime())) return iso;
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (diffMin < 1) return T.rel_just_now;
+  if (diffMin < 60) return fmt(T.rel_minutes, {n: diffMin});
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 24) return fmt(T.rel_hours, {n: diffH});
+  return fmt(T.rel_days, {n: Math.floor(diffH / 24)});
+}
+
+async function loadConnections() {
+  const el = document.getElementById('connections-list');
+  try {
+    const data = await fetch('/api/broker/connections').then(r => r.json());
+    const conns = data.connections || [];
+    if (conns.length === 0) {
+      el.innerHTML = `<div class="md:col-span-2 bg-gray-900 border border-gray-800 rounded-xl p-8 text-center"><p class="text-gray-500 text-sm">${T.no_connections}</p></div>`;
+      return;
+    }
+    el.innerHTML = conns.map(renderCard).join('');
+  } catch {
+    el.innerHTML = `<p class="text-red-400 text-sm">${T.failed_to_load}</p>`;
+  }
+}
+
+function renderCard(c) {
+  const meta = STATUS_META[c.status] || STATUS_META.active;
+  const reconnectBtn = c.status === 'needs_reconnection'
+    ? `<button onclick='openWizard(${JSON.stringify({broker: c.broker, pair: c.selected_pair})})' class="px-3 py-1.5 bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg text-xs font-semibold transition">${T.btn_reconnect}</button>`
+    : `<button onclick="reverifyConnection(${c.id})" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-xs transition">${T.btn_reverify}</button>`;
+  return `
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <p class="text-white font-semibold">${c.broker} <span class="text-gray-500 font-normal">·</span> ${c.selected_pair}</p>
+        <p class="text-gray-600 text-xs mt-0.5">${fmt(T.connected_on, {date: fmtDate(c.created_at)})}</p>
+      </div>
+      <span class="text-xs px-2 py-1 rounded border ${meta.cls} font-medium shrink-0">${meta.label}</span>
+    </div>
+    <div class="flex items-center gap-2 mb-3">
+      <span class="text-xs px-2 py-1 rounded bg-gray-800 text-gray-300 border border-gray-700">${T.read_trade_spot_only}</span>
+    </div>
+    <p class="text-gray-600 text-xs mb-4">${fmt(T.last_verified, {rel: fmtRelative(c.last_verified_at)})}</p>
+    <div class="flex items-center gap-2">
+      ${reconnectBtn}
+      <button onclick='openDisconnect(${c.id}, ${JSON.stringify(c.broker + " · " + c.selected_pair)})' class="px-3 py-1.5 bg-gray-800 hover:bg-red-900/40 text-gray-400 hover:text-red-400 rounded-lg text-xs transition">${T.btn_disconnect}</button>
+    </div>
+  </div>`;
+}
+
+async function reverifyConnection(id) {
+  try {
+    const r = await fetch('/api/broker/reverify/' + id, { method: 'POST' }).then(r => r.json());
+    if (!r.ok && r.error) { /* card refresh below shows the new status either way */ }
+  } catch {}
+  loadConnections();
+}
+
+// ── Wizard ──────────────────────────────────────────────────────
+async function loadPairs() {
+  const data = await fetch('/api/broker/pairs').then(r => r.json());
+  PAIRS = data.pairs || {};
+  const sel = document.getElementById('w-broker');
+  sel.innerHTML = `<option value="">${T.ph_select_broker}</option>` +
+    Object.keys(PAIRS).map(b => `<option value="${b}">${b}</option>`).join('');
+}
+
+function onBrokerChange() {
+  const broker = document.getElementById('w-broker').value;
+  const pairSel = document.getElementById('w-pair');
+  const pairs = PAIRS[broker] || [];
+  pairSel.disabled = pairs.length === 0;
+  pairSel.innerHTML = pairs.length
+    ? `<option value="">${T.ph_select_pair}</option>` + pairs.map(p => `<option value="${p}">${p}</option>`).join('')
+    : `<option value="">${T.ph_select_broker_first}</option>`;
+  document.getElementById('w-passphrase-wrap').classList.toggle('hidden', broker !== 'WEEX');
+  updateStep1Next();
+}
+
+function onPairChange() { updateStep1Next(); }
+
+function updateStep1Next() {
+  const ok = document.getElementById('w-broker').value && document.getElementById('w-pair').value;
+  document.getElementById('step1-next').disabled = !ok;
+}
+
+function setStepperVisual(n) {
+  for (let i = 1; i <= 4; i++) {
+    const dot = document.getElementById('dot-' + i);
+    dot.className = 'stepper-dot w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border ' +
+      (i < n ? 'bg-green-600 text-white border-green-600' : i === n ? 'bg-green-500/20 text-green-400 border-green-500' : 'bg-gray-800 text-gray-500 border-gray-700');
+    const line = document.getElementById('line-' + i);
+    if (line) line.className = 'stepper-line flex-1 h-0.5 mx-2 ' + (i < n ? 'bg-green-600' : 'bg-gray-800');
+  }
+}
+
+function goStep(n) {
+  currentStep = n;
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById('step-' + i).classList.toggle('hidden', i !== n);
+  }
+  setStepperVisual(n);
+}
+
+function openWizard(prefill) {
+  document.getElementById('wizard-modal').classList.remove('hidden');
+  document.getElementById('wizard-error').classList.add('hidden');
+  document.getElementById('wizard-success').classList.add('hidden');
+  document.getElementById('step4-form').classList.remove('hidden');
+  document.getElementById('w-api-key').value = '';
+  document.getElementById('w-secret-key').value = '';
+  document.getElementById('w-passphrase').value = '';
+  const submitBtn = document.getElementById('connect-submit-btn');
+  submitBtn.disabled = false;
+  submitBtn.textContent = T.btn_verify_connect;
+
+  if (prefill && prefill.broker) {
+    reconnectTarget = prefill;
+    document.getElementById('wizard-title').textContent = fmt(T.wizard_title_reconnect, {broker: prefill.broker, pair: prefill.pair});
+    document.getElementById('w-broker').value = prefill.broker;
+    document.getElementById('w-broker').disabled = true;
+    onBrokerChange();
+    document.getElementById('w-pair').value = prefill.pair;
+    document.getElementById('w-pair').disabled = true;
+    goStep(4);
+  } else {
+    reconnectTarget = null;
+    document.getElementById('wizard-title').textContent = T.wizard_title_connect;
+    document.getElementById('w-broker').disabled = false;
+    document.getElementById('w-pair').disabled = false;
+    document.getElementById('w-broker').value = '';
+    onBrokerChange();
+    goStep(1);
+  }
+}
+
+function closeWizard() {
+  document.getElementById('wizard-modal').classList.add('hidden');
+}
+
+function copyIP() {
+  navigator.clipboard.writeText(SERVER_IP).then(() => {
+    const btn = document.getElementById('copy-ip-btn');
+    const orig = btn.textContent;
+    btn.textContent = T.btn_copied;
+    setTimeout(() => { btn.textContent = orig; }, 1500);
+  });
+}
+
+async function submitConnect() {
+  const broker = document.getElementById('w-broker').value;
+  const pair = document.getElementById('w-pair').value;
+  const apiKey = document.getElementById('w-api-key').value.trim();
+  const secretKey = document.getElementById('w-secret-key').value.trim();
+  const passphrase = document.getElementById('w-passphrase').value.trim();
+  const errEl = document.getElementById('wizard-error');
+  errEl.classList.add('hidden');
+
+  if (!apiKey || !secretKey || (broker === 'WEEX' && !passphrase)) {
+    errEl.textContent = T.err_fill_required;
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const btn = document.getElementById('connect-submit-btn');
+  btn.disabled = true;
+  btn.textContent = T.verifying;
+
+  try {
+    const resp = await fetch('/api/broker/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ broker, pair, api_key: apiKey, secret_key: secretKey, passphrase }),
+    });
+    const r = await resp.json();
+
+    if (!r.ok) {
+      // r.error, when present, is a backend-authored broker/API error
+      // string (app/broker_credentials.py, app/brokers/*_client.py) —
+      // not translated here, same as performance_detail's p.risk_note.
+      // T.err_verification_failed only covers the generic fallback.
+      errEl.textContent = r.error || T.err_verification_failed;
+      errEl.classList.remove('hidden');
+      btn.disabled = false;
+      btn.textContent = T.btn_verify_connect;
+      return;
+    }
+
+    // Real confirmation — fetched balance + confirmed permissions, not a
+    // generic "Connected" message.
+    document.getElementById('step4-form').classList.add('hidden');
+    const successPanel = document.getElementById('wizard-success');
+    successPanel.classList.remove('hidden');
+    document.getElementById('success-title').textContent = r.reconnected ? T.success_reconnected : T.success_connected;
+    document.getElementById('success-sub').textContent = `${r.broker} · ${r.pair}`;
+    const balEl = document.getElementById('success-balances');
+    const entries = Object.entries(r.balances || {});
+    balEl.innerHTML = entries.length
+      ? entries.map(([asset, b]) => `<div class="flex justify-between"><span class="text-gray-400">${asset}</span><span class="font-mono">${b.free}${b.locked ? ' (' + b.locked + ' locked)' : ''}</span></div>`).join('')
+      : `<p class="text-gray-500">${T.no_balances_yet}</p>`;
+  } catch (e) {
+    errEl.textContent = T.err_network;
+    errEl.classList.remove('hidden');
+    btn.disabled = false;
+    btn.textContent = T.btn_verify_connect;
+  }
+}
+
+// ── Disconnect ──────────────────────────────────────────────────
+async function checkHas2FA() {
+  try {
+    const r = await fetch('/api/auth/2fa/status').then(r => r.json());
+    HAS_2FA = !!r.enabled;
+  } catch { HAS_2FA = false; }
+}
+
+function openDisconnect(id, label) {
+  disconnectTarget = id;
+  document.getElementById('dc-label').textContent = label;
+  document.getElementById('dc-password').value = '';
+  document.getElementById('dc-totp').value = '';
+  document.getElementById('dc-totp-wrap').classList.toggle('hidden', !HAS_2FA);
+  document.getElementById('dc-error').classList.add('hidden');
+  document.getElementById('disconnect-modal').classList.remove('hidden');
+}
+
+function closeDisconnect() {
+  document.getElementById('disconnect-modal').classList.add('hidden');
+  disconnectTarget = null;
+}
+
+async function submitDisconnect() {
+  if (!disconnectTarget) return;
+  const password = document.getElementById('dc-password').value;
+  const totp = document.getElementById('dc-totp').value.trim();
+  const errEl = document.getElementById('dc-error');
+  errEl.classList.add('hidden');
+
+  const btn = document.getElementById('dc-submit-btn');
+  btn.disabled = true;
+  btn.textContent = T.disconnecting;
+  try {
+    const r = await fetch('/api/broker/disconnect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: disconnectTarget, password, totp_code: totp }),
+    }).then(r => r.json());
+    if (!r.ok) {
+      // r.error, when present, is backend-authored (e.g. "Incorrect
+      // password", "Invalid 2FA code") — not translated here, same
+      // rationale as submitConnect()'s r.error above.
+      errEl.textContent = r.error || T.err_disconnect_failed;
+      errEl.classList.remove('hidden');
+      if (r.requires_2fa) document.getElementById('dc-totp-wrap').classList.remove('hidden');
+      btn.disabled = false;
+      btn.textContent = T.btn_disconnect;
+      return;
+    }
+    closeDisconnect();
+    loadConnections();
+  } catch {
+    errEl.textContent = T.err_network;
+    errEl.classList.remove('hidden');
+    btn.disabled = false;
+    btn.textContent = T.btn_disconnect;
+  }
+}
+
+loadPairs();
+loadConnections();
+checkHas2FA();
+</script>
+{% endblock %}

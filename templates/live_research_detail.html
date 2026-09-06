@@ -2,7 +2,6 @@
 {% block content %}
 
 {% set p = pair %}
-{% set pnl_class = 'text-green-400' if p.realized_pnl_pct >= 0 else 'text-red-400' %}
 {% set exchange = p.exchange | default('MEXC') %}
 {% set is_weex = exchange == 'WEEX' %}
 {% set accent = 'teal' if is_weex else 'purple' %}
@@ -17,7 +16,7 @@
     </a>
     <div class="flex-1 min-w-0">
       <div class="flex flex-wrap items-center gap-3">
-        <h1 class="text-xl font-bold text-white">{{ p.pair }}</h1>
+        <h1 class="text-xl font-bold text-white">{{ p.pair }} <span class="text-gray-500 text-base font-normal">({{ p.anon_label }})</span></h1>
         <span class="text-xs px-2 py-0.5 rounded-full font-semibold {{ 'bg-gray-800 text-gray-500' if p.suspended else 'bg-' + accent + '-900/40 text-' + accent + '-300' }}">
           {{ 'Suspended' if p.suspended else 'Live' }}
         </span>
@@ -35,57 +34,35 @@
     </div>
     <div class="text-right flex-shrink-0">
       <p class="text-gray-500 text-xs">Cumulative Realized P&amp;L</p>
-      <p class="text-xl font-bold {{ pnl_class }}">{{ '+' if p.realized_pnl_pct >= 0 else '' }}{{ '%.3f'|format(p.realized_pnl_pct) }}%</p>
-      <p class="text-xs text-gray-600 mt-0.5">% only — no dollar account balance in this system</p>
       {% if p.adjusted %}
       {% set a = p.adjusted %}
       {% set a_class = 'text-green-400' if a.realized_pnl_pct_adjusted >= 0 else 'text-red-400' %}
-      <p class="text-xs mt-1.5">
-        <span class="text-gray-600">adjusted (fill-prob + slippage):</span>
-        <span class="{{ a_class }} font-semibold">{{ '+' if a.realized_pnl_pct_adjusted >= 0 else '' }}{{ '%.3f'|format(a.realized_pnl_pct_adjusted) }}%</span>
-        <span class="text-gray-600">(&Delta; {{ '+' if a.delta_pp >= 0 else '' }}{{ '%.2f'|format(a.delta_pp) }}pp &middot; {{ a.confidence }})</span>
-      </p>
-      {% elif p.adjusted_note %}
-      <p class="text-xs mt-1.5 text-gray-600" title="{{ p.adjusted_note }}">adjusted P&amp;L: n/a</p>
+      <p class="text-xl font-bold {{ a_class }}">{{ '+' if a.realized_pnl_pct_adjusted >= 0 else '' }}{{ '%.3f'|format(a.realized_pnl_pct_adjusted) }}%</p>
+      {% else %}
+      <p class="text-xl font-bold text-gray-600">n/a</p>
+      {% if p.adjusted_note %}<p class="text-xs mt-1 text-gray-600" title="{{ p.adjusted_note }}">{{ p.adjusted_note }}</p>{% endif %}
       {% endif %}
-      {% set diag_class = 'text-green-400' if p.realized_pnl_pct_with_diagnostic_slippage >= 0 else 'text-red-400' %}
-      <p class="text-xs mt-1.5">
-        <span class="text-gray-600">w/ diagnostic exit slippage:</span>
-        <span class="{{ diag_class }} font-semibold">{{ '+' if p.realized_pnl_pct_with_diagnostic_slippage >= 0 else '' }}{{ '%.3f'|format(p.realized_pnl_pct_with_diagnostic_slippage) }}%</span>
-      </p>
+      <p class="text-xs text-gray-600 mt-0.5">% only — no dollar account balance in this system</p>
     </div>
   </div>
 
+  {% if is_weex %}
   <div class="bg-{{ accent }}-950/20 border border-{{ accent }}-900/40 rounded-xl px-4 py-3 text-xs text-gray-400">
-    <strong class="text-{{ accent }}-300">Diagnostic slippage note:</strong> this system does not model or log any
-    slippage — forced-close exits fill at the exact bar close price. The "w/ diagnostic exit slippage" figures
-    above and in the table below apply FlinkTrade DCA Bot's per-leg slippage assumption (0.05%) to forced-close
-    exit legs only, as a labeled what-if for comparison — it is <strong>not</strong> part of this system's real
-    P&amp;L and is likely a floor, not an accurate estimate, since that rate is calibrated for far more liquid
-    pairs than these. Complete round-trips (both legs resting maker orders) genuinely have zero slippage — not
-    adjusted. See KILL_LOG.md (2026-08-20) for the full investigation.
-    {% if is_weex %}
     Fee note: WEEX's real rate (0.1% maker / 0.1% taker) means complete round-trips here pay fee on
     <strong>both</strong> legs (0.2% total), unlike this page's MEXC pairs (0% maker) — already reflected in
     every Gross %/Fee %/Net P&amp;L % figure below, not a hidden cost.
-    {% endif %}
   </div>
+  {% endif %}
 
-  {% if p.adjusted %}
-  <div class="bg-{{ accent }}-950/20 border border-{{ accent }}-900/40 rounded-xl px-4 py-3 text-xs text-gray-400">
-    <strong class="text-{{ accent }}-300">Adjusted P&amp;L note:</strong> applies crypto_mm_mexc's fill-probability
-    (round-trips) and depth-slippage (forced closes) adjustment model on top of each trade's raw net %, from
-    <code class="text-gray-500">paper_trade_adjustments.csv</code>. Confidence chips reflect the number of order-book
-    depth snapshots behind that trade's estimate, passed through verbatim from the source system.
-    {% if p.adjustment_pending_count %}
-    <strong class="text-yellow-400">{{ p.adjustment_pending_count }}</strong> of {{ p.closed_trades|length }} trade(s)
-    below don't have an adjustment computed yet (closed since the last cron run) — shown as "pending" below, not
-    fabricated as zero or raw.
-    {% endif %}
+  {% if p.adjustment_pending_count %}
+  <div class="bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-xs text-gray-500">
+    <strong class="text-yellow-400">{{ p.adjustment_pending_count }}</strong> of {{ p.closed_trades|length }} forced-close
+    trade(s) below haven't settled yet (closed since the last hourly update) — shown as "pending" in the table,
+    not fabricated as zero cost.
   </div>
   {% elif p.adjusted_note %}
   <div class="bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-xs text-gray-500">
-    <strong class="text-gray-400">Adjusted P&amp;L note:</strong> {{ p.adjusted_note }}
+    {{ p.adjusted_note }}
   </div>
   {% endif %}
 
@@ -97,12 +74,13 @@
 
   <!-- Stats row -->
   <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    {% set net_cls = 'text-green-400' if p.adjusted and p.adjusted.realized_pnl_pct_adjusted >= 0 else ('text-red-400' if p.adjusted else 'text-gray-600') %}
     {% set stats = [
       ('Total Trades', p.complete_rts + p.forced_closes, 'text-white'),
       ('Win Rate', ('{:.1f}%'.format(p.win_rate) if p.win_rate is not none else '—'), 'text-white'),
-      ('Realized P&L', ('+' if p.realized_pnl_pct >= 0 else '') + '{:.3f}%'.format(p.realized_pnl_pct), pnl_class),
-      ('Best Trade', '+{:.3f}%'.format(p.best_trade_pct), 'text-green-400'),
-      ('Worst Trade', '{:.3f}%'.format(p.worst_trade_pct), 'text-red-400'),
+      ('Realized P&L', (('+' if p.adjusted.realized_pnl_pct_adjusted >= 0 else '') + '{:.3f}%'.format(p.adjusted.realized_pnl_pct_adjusted)) if p.adjusted else 'n/a', net_cls),
+      ('Best Trade', ('+{:.3f}%'.format(p.best_trade_pct_adjusted) if p.best_trade_pct_adjusted is not none else '—'), 'text-green-400'),
+      ('Worst Trade', ('{:.3f}%'.format(p.worst_trade_pct_adjusted) if p.worst_trade_pct_adjusted is not none else '—'), 'text-red-400'),
       ('Avg Duration', ('{:.1f}h'.format(p.avg_duration_hours) if p.avg_duration_hours else '—'), 'text-white'),
     ] %}
     {% for label, val, cls in stats %}
@@ -119,6 +97,18 @@
     {% if p.closed_trades %}
     <div class="h-48">
       <canvas id="equity-chart"></canvas>
+    </div>
+    {% else %}
+    <p class="text-gray-600 text-sm text-center py-10">No closed trades yet — curve will appear after the first round trip or forced close.</p>
+    {% endif %}
+  </div>
+
+  <!-- Win rate curve (cumulative %) -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+    <h2 class="text-white font-semibold text-sm mb-3">Cumulative Win Rate (%)</h2>
+    {% if p.win_rate_curve %}
+    <div class="h-48">
+      <canvas id="winrate-chart"></canvas>
     </div>
     {% else %}
     <p class="text-gray-600 text-sm text-center py-10">No closed trades yet — curve will appear after the first round trip or forced close.</p>
@@ -211,11 +201,8 @@
             <th class="text-right px-4 py-2">Exit</th>
             <th class="text-right px-4 py-2">Gross %</th>
             <th class="text-right px-4 py-2">Fee %</th>
+            <th class="text-right px-4 py-2">Slippage</th>
             <th class="text-right px-4 py-2">Net P&L %</th>
-            <th class="text-right px-4 py-2">Adjusted Net P&L %</th>
-            <th class="text-right px-4 py-2">
-              <span title="Diagnostic only — not part of this system's real P&L. See note above.">Slippage (diag.)</span>
-            </th>
             <th class="text-right px-4 py-2">Duration</th>
             <th class="text-left px-4 py-2">Reason</th>
             <th class="text-right px-4 py-2">Closed</th>
@@ -223,7 +210,6 @@
         </thead>
         <tbody>
           {% for t in p.closed_trades %}
-          {% set tc = 'text-green-400' if t.net_pct >= 0 else 'text-red-400' %}
           {% set gc = 'text-green-400' if t.gross_pct >= 0 else 'text-red-400' %}
           <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
             <td class="px-4 py-2.5 text-gray-600 text-xs font-mono">{{ p.closed_trades|length - loop.index0 }}</td>
@@ -232,23 +218,13 @@
             <td class="px-4 py-2.5 text-right text-gray-300 text-xs">{{ t.exit_price if t.exit_price is not none else '—' }}</td>
             <td class="px-4 py-2.5 text-right text-xs {{ gc }}">{{ '+' if t.gross_pct >= 0 else '' }}{{ '%.3f'|format(t.gross_pct) }}%</td>
             <td class="px-4 py-2.5 text-right text-orange-400/80 text-xs">{{ '-{:.3f}%'.format(t.fee_pct) if t.fee_pct else '—' }}</td>
-            <td class="px-4 py-2.5 text-right font-semibold text-sm {{ tc }}">{{ '+' if t.net_pct >= 0 else '' }}{{ '%.3f'|format(t.net_pct) }}%</td>
-            <td class="px-4 py-2.5 text-right text-xs">
+            <td class="px-4 py-2.5 text-right text-orange-400/80 text-xs">{{ '-{:.3f}%'.format(t.slippage_pct) if t.slippage_pct else '—' }}</td>
+            <td class="px-4 py-2.5 text-right text-sm">
               {% if t.net_pct_adjusted is not none %}
               {% set ac = 'text-green-400' if t.net_pct_adjusted >= 0 else 'text-red-400' %}
               <span class="{{ ac }} font-semibold">{{ '+' if t.net_pct_adjusted >= 0 else '' }}{{ '%.3f'|format(t.net_pct_adjusted) }}%</span>
-              {% if t.adjustment_confidence %}<div class="text-[10px] text-gray-600">{{ t.adjustment_confidence }}</div>{% endif %}
-              {% elif p.adjusted_note %}
-              <span class="text-gray-700" title="{{ p.adjusted_note }}">n/a</span>
               {% else %}
-              <span class="text-gray-600" title="Adjustment not yet computed for this trade (closed since the last cron run)">pending</span>
-              {% endif %}
-            </td>
-            <td class="px-4 py-2.5 text-right text-xs">
-              {% if t.slippage_diagnostic_pct is not none %}
-              <span class="text-gray-500">-{{ '%.3f'|format(t.slippage_diagnostic_pct) }}%</span>
-              {% else %}
-              <span class="text-gray-700">n/a</span>
+              <span class="text-gray-600 text-xs" title="Not yet computed for this trade (closed since the last hourly update)">pending</span>
               {% endif %}
             </td>
             <td class="px-4 py-2.5 text-right text-gray-500 text-xs">{{ t.duration_hours }}h</td>
@@ -277,9 +253,10 @@
 (function() {
   const raw     = {{ equity_json | safe }};
   const adj     = {{ equity_adjusted_json | safe }};
-  const labels  = raw.map(p => p.x);
-  const values  = raw.map(p => p.y);
   const hasAdj  = adj.length === raw.length && {{ 'true' if pair.adjusted else 'false' }};
+  const series  = hasAdj ? adj : raw;
+  const labels  = series.map(p => p.x);
+  const values  = series.map(p => p.y);
   const ctx     = document.getElementById('equity-chart');
   if (!ctx) return;
 
@@ -288,31 +265,15 @@
   const fillColor = positive ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)';
 
   const datasets = [{
-    label:           'Raw',
     data:            values,
     borderColor:     lineColor,
     backgroundColor: fillColor,
-    fill:            !hasAdj,
+    fill:            true,
     borderWidth:     2,
-    pointRadius:     raw.length <= 20 ? 3 : 0,
+    pointRadius:     values.length <= 20 ? 3 : 0,
     pointHoverRadius: 4,
     tension:         0.3,
   }];
-
-  if (hasAdj) {
-    datasets.push({
-      label:           'Adjusted (fill-prob + slippage)',
-      data:            adj.map(p => p.y),
-      borderColor:     '#a78bfa',
-      backgroundColor: 'rgba(167,139,250,0.06)',
-      fill:            true,
-      borderWidth:     2,
-      borderDash:      [4, 3],
-      pointRadius:     raw.length <= 20 ? 3 : 0,
-      pointHoverRadius: 4,
-      tension:         0.3,
-    });
-  }
 
   new Chart(ctx, {
     type: 'line',
@@ -321,13 +282,10 @@
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: {
-          display: hasAdj,
-          labels: { color: '#9ca3af', font: { size: 11 }, boxWidth: 12 }
-        },
+        legend: { display: false },
         tooltip: {
           callbacks: {
-            label: ctx => (ctx.dataset.label ? ctx.dataset.label + ': ' : '') + ctx.parsed.y.toFixed(3) + '%'
+            label: ctx => ctx.parsed.y.toFixed(3) + '%'
           }
         }
       },
@@ -338,6 +296,56 @@
             color: '#6b7280',
             font: { size: 10 },
             callback: v => v.toFixed(1) + '%'
+          },
+          grid: { color: '#1f2937' }
+        }
+      }
+    }
+  });
+})();
+{% endif %}
+{% if pair.win_rate_curve %}
+(function() {
+  const wr     = {{ win_rate_curve_json | safe }};
+  const labels = wr.map(p => p.x);
+  const values = wr.map(p => p.y);
+  const ctx    = document.getElementById('winrate-chart');
+  if (!ctx) return;
+
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data:             values,
+        borderColor:      '#60a5fa',
+        backgroundColor:  'rgba(96,165,250,0.08)',
+        fill:             true,
+        borderWidth:      2,
+        pointRadius:      values.length <= 20 ? 3 : 0,
+        pointHoverRadius: 4,
+        tension:          0.3,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.parsed.y.toFixed(1) + '%'
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#6b7280', font: { size: 10 }, maxTicksLimit: 8 }, grid: { color: '#1f2937' } },
+        y: {
+          min: 0, max: 100,
+          ticks: {
+            color: '#6b7280',
+            font: { size: 10 },
+            callback: v => v.toFixed(0) + '%'
           },
           grid: { color: '#1f2937' }
         }

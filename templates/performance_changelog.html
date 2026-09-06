@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
+  <title>Changelog — Live Performance — flinktrade.com</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 1rem; }
+  </style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav class="max-w-3xl mx-auto px-4 sm:px-6 py-4 border-b border-gray-800">
+  <div class="flex items-center justify-between">
+    <a href="/" class="flex items-center gap-3 flex-shrink-0">
+      <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
+      <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
+    </a>
+    <div class="hidden sm:flex items-center gap-4 text-sm">
+      <a href="/how-it-works" class="text-gray-400 hover:text-white transition">How It Works</a>
+      <a href="/pricing"      class="text-gray-400 hover:text-white transition">Pricing</a>
+      <a href="/signup" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">Get Started</a>
+    </div>
+  </div>
+</nav>
+
+<div class="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-6">
+
+  <a href="/performance" class="flex items-center gap-1.5 text-gray-500 hover:text-white text-sm transition w-fit">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+    Performance
+  </a>
+
+  <div>
+    <h1 class="text-2xl sm:text-3xl font-black text-white">Methodology Changelog</h1>
+    <p class="text-gray-400 text-sm mt-2 max-w-xl">
+      Real calculation/methodology changes to <a href="/performance" class="text-gray-300 underline hover:text-white">/performance</a>, in plain language, newest first.
+      UI-only changes aren't listed here — only things that changed what a number on that page means or how it's computed.
+    </p>
+  </div>
+
+  {% if changelog %}
+  <div class="space-y-4">
+    {% for entry in changelog %}
+    <div class="card p-5">
+      <div class="flex items-center gap-3 mb-2">
+        <span class="text-xs font-mono text-gray-500">{{ entry.date }}</span>
+        {% if entry.commit %}<span class="text-xs font-mono text-gray-700">commit {{ entry.commit }}</span>{% endif %}
+      </div>
+      <h2 class="text-white font-semibold text-sm mb-1">{{ entry.title }}</h2>
+      <p class="text-gray-400 text-sm leading-relaxed">{{ entry.detail }}</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card p-8 text-center">
+    <p class="text-gray-600 text-sm">No changes logged yet.</p>
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- Footer -->
+<footer class="border-t border-gray-800 py-8">
+  <div class="max-w-3xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row flex-wrap items-center justify-between gap-4 text-sm text-gray-600">
+    <span>flinktrade.com</span>
+    <div class="flex flex-wrap justify-center gap-4 sm:gap-5 text-xs sm:text-sm">
+      <a href="/"      class="hover:text-gray-400">Home</a>
+      <a href="/how-it-works" class="hover:text-gray-400">How It Works</a>
+      <a href="/pricing"      class="hover:text-gray-400">Pricing</a>
+      <a href="/legal/terms"  class="hover:text-gray-400">Terms</a>
+      <a href="/legal/risk"   class="hover:text-gray-400">Risk</a>
+      <a href="/contact"      class="hover:text-gray-400">Contact</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

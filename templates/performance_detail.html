@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
-  <title>{{ pair.pair }} — Live Performance — flinktrade.com</title>
+  <title>{{ pair.pair }} {{ t.title_suffix }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
@@ -30,20 +30,22 @@
 {% set status_cls_map = {'paper_validation': 'status-paper', 'stress_testing': 'status-stress', 'staged_live': 'status-staged', 'full_live': 'status-full'} %}
 {% set status_cls = status_cls_map.get(p.status, 'status-paper') %}
 
-{% macro closed_trades_table(trades) %}
+{# i18n_t (not "t") — the per-trade loop variable below is itself named "t", which would
+   shadow a same-named macro parameter. #}
+{% macro closed_trades_table(trades, i18n_t) %}
 <div class="overflow-x-auto">
   <table class="w-full text-sm">
     <thead>
       <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
-        <th class="text-left px-4 py-2">#</th>
-        <th class="text-left px-4 py-2">Position</th>
-        <th class="text-right px-4 py-2">Gross %</th>
-        <th class="text-right px-4 py-2">Fee %</th>
-        <th class="text-right px-4 py-2">Slippage</th>
-        <th class="text-right px-4 py-2">Net P&amp;L %</th>
-        <th class="text-right px-4 py-2">Duration</th>
-        <th class="text-left px-4 py-2">Reason</th>
-        <th class="text-right px-4 py-2">Closed</th>
+        <th class="text-left px-4 py-2">{{ i18n_t.th_num }}</th>
+        <th class="text-left px-4 py-2">{{ i18n_t.th_position }}</th>
+        <th class="text-right px-4 py-2">{{ i18n_t.th_gross_pct }}</th>
+        <th class="text-right px-4 py-2">{{ i18n_t.th_fee_pct }}</th>
+        <th class="text-right px-4 py-2">{{ i18n_t.th_slippage }}</th>
+        <th class="text-right px-4 py-2">{{ i18n_t.th_net_pnl_pct | safe }}</th>
+        <th class="text-right px-4 py-2">{{ i18n_t.th_duration }}</th>
+        <th class="text-left px-4 py-2">{{ i18n_t.th_reason }}</th>
+        <th class="text-right px-4 py-2">{{ i18n_t.th_closed }}</th>
       </tr>
     </thead>
     <tbody>
@@ -60,7 +62,7 @@
           {% set ac = 'text-green-400' if t.net_pct_adjusted >= 0 else 'text-red-400' %}
           <span class="{{ ac }} font-semibold">{{ '+' if t.net_pct_adjusted >= 0 else '' }}{{ '%.3f'|format(t.net_pct_adjusted) }}%</span>
           {% else %}
-          <span class="text-gray-600 text-xs" title="Not yet computed for this trade">pending</span>
+          <span class="text-gray-600 text-xs" title="{{ i18n_t.pending_tooltip }}">{{ i18n_t.pending }}</span>
           {% endif %}
         </td>
         <td class="px-4 py-2.5 text-right text-gray-500 text-xs">{{ t.duration_hours }}h</td>
@@ -82,9 +84,15 @@
       <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
     </a>
     <div class="hidden sm:flex items-center gap-4 text-sm">
-      <a href="/how-it-works" class="text-gray-400 hover:text-white transition">How It Works</a>
-      <a href="/pricing"      class="text-gray-400 hover:text-white transition">Pricing</a>
-      <a href="/signup" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">Get Started</a>
+      <a href="/how-it-works" class="text-gray-400 hover:text-white transition">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}"  class="text-gray-400 hover:text-white transition">{{ nav.methodology }}</a>
+      <a href="{{ urls.pricing }}"      class="text-gray-400 hover:text-white transition">{{ nav.pricing }}</a>
+      <a href="{{ urls.faq }}"          class="text-gray-400 hover:text-white transition">{{ nav.faq }}</a>
+      <a href="{{ urls.signup }}" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">{{ nav.get_started }}</a>
+      <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
+        <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+        <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+      </div>
     </div>
   </div>
 </nav>
@@ -93,47 +101,55 @@
 
   <a href="/performance" class="flex items-center gap-1.5 text-gray-500 hover:text-white text-sm transition w-fit">
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-    All Pairs
+    {{ t.all_pairs }}
   </a>
 
   <!-- Header -->
   <div class="flex flex-col sm:flex-row sm:items-start gap-4">
     <div class="flex-1 min-w-0">
       <div class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl sm:text-3xl font-black text-white">{{ p.pair.replace('USDT', '/USDT') }}</h1>
-        <span class="status-tag {{ 'exch-weex' if is_weex else 'exch-mexc' }}">{{ p.exchange }}</span>
+        <h1 class="text-2xl sm:text-3xl font-black text-white">{{ p.pair.replace('USDT', '/USDT') }} <span class="text-gray-500 font-bold">·</span> {{ p.exchange }}</h1>
         <span class="text-xs px-2 py-0.5 rounded-full font-semibold {{ 'bg-gray-800 text-gray-500' if p.suspended else 'bg-green-900/40 text-green-300' }}">
-          {{ 'Suspended' if p.suspended else 'Live' }}
+          {{ t.status_suspended if p.suspended else t.status_live }}
         </span>
         {% if p.status_label %}<span class="status-tag {{ status_cls }}" title="{{ p.paper_since_note or '' }}">{{ p.status_label }}</span>{% endif %}
       </div>
       <p class="text-gray-400 text-sm mt-1 max-w-2xl">
-        {{ 'WEEX spot' if is_weex else 'MEXC spot' }} market-making — quoting a resting bid/ask spread and recording every real fill
-        (see <a href="/performance#how-we-validate" class="text-gray-300 underline hover:text-white">How We Validate</a>).
-        {% if p.paper_since_note %}{{ p.paper_since_note }}{% else %}Started {{ p.start_date_utc[:10] if p.start_date_utc else '—' }}{% endif %}
-        ({{ p.days_running }} days running).
+        {{ t.desc_quoting.format(pair=p.pair) }}
+        {% if p.paper_since_note %}{{ p.paper_since_note }}{% else %}{{ t.desc_live_since.format(date=(p.start_date_utc[:10] if p.start_date_utc else '—')) }}{% endif %}
+        {{ t.desc_days_trades.format(days=p.days_running, trades=(p.complete_rts + p.forced_closes)) }}
+        {{ t.desc_see_validate | safe }}
       </p>
     </div>
   </div>
 
-  {% if p.risk_note %}
-  <div class="bg-yellow-950/20 border border-yellow-900/40 rounded-xl px-4 py-3 text-xs text-yellow-200">
-    <strong class="text-yellow-400">Risk note:</strong> {{ p.risk_note }}
+  <!-- What you should know. NOTE: p.risk_note is a backend-authored,
+       open-ended string (app.live_research / app.live_research_weex) —
+       intentionally NOT translated here, same as p.status_label above and
+       trade reason/direction below. See app/i18n.py module docstring. -->
+  <div class="card p-5 sm:p-6">
+    <h2 class="font-semibold text-white text-sm mb-2">{{ t.know_title }}</h2>
+    {% if p.risk_note %}
+    <p class="text-xs text-yellow-200 leading-relaxed">{{ p.risk_note }}</p>
+    {% elif p.is_weakest %}
+    <p class="text-xs text-gray-300 leading-relaxed">{{ t.know_weakest }}</p>
+    {% else %}
+    <p class="text-xs text-gray-400 leading-relaxed">{{ t.know_default.format(exchange=p.exchange, pair=p.pair, status=(p.status_label if p.status_label else 'paper validation'), days=p.days_running, trades=(p.complete_rts + p.forced_closes)) }}</p>
+    {% endif %}
   </div>
-  {% endif %}
 
   <!-- Stats -->
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
     <div class="card p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Total Trades</div>
+      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_total_trades }}</div>
       <div class="stat-val text-white">{{ p.complete_rts + p.forced_closes }}</div>
     </div>
     <div class="card p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Win Rate</div>
+      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_win_rate }}</div>
       <div class="stat-val text-green-400">{{ '%.1f'|format(p.win_rate) + '%' if p.win_rate is not none else '—' }}</div>
     </div>
     <div class="card p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Realized P&amp;L</div>
+      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_realized_pnl | safe }}</div>
       {% if p.adjusted %}
       {% set a = p.adjusted %}
       {% set a_class = 'text-green-400' if a.realized_pnl_pct_adjusted >= 0 else 'text-red-400' %}
@@ -144,7 +160,7 @@
       {% endif %}
     </div>
     <div class="card p-5">
-      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">Best / Worst Trade</div>
+      <div class="text-xs text-gray-500 uppercase tracking-wider mb-2">{{ t.stat_best_worst }}</div>
       {% if p.best_trade_pct_adjusted is not none and p.worst_trade_pct_adjusted is not none %}
       <div class="stat-val" style="font-size:1.2rem;"><span class="text-green-400">+{{ '%.3f'|format(p.best_trade_pct_adjusted) }}%</span> <span class="text-gray-600">/</span> <span class="text-red-400">{{ '%.3f'|format(p.worst_trade_pct_adjusted) }}%</span></div>
       {% else %}
@@ -155,56 +171,56 @@
 
   <!-- Equity curve -->
   <div class="card p-6">
-    <h2 class="font-semibold text-white text-sm mb-3">Cumulative P&amp;L (%)</h2>
+    <h2 class="font-semibold text-white text-sm mb-3">{{ t.chart_cum_pnl | safe }}</h2>
     {% if p.closed_trades %}
     <div class="h-56">
       <canvas id="equity-chart"></canvas>
     </div>
     {% else %}
-    <p class="text-gray-600 text-sm text-center py-10">No closed trades yet.</p>
+    <p class="text-gray-600 text-sm text-center py-10">{{ t.no_closed_trades }}</p>
     {% endif %}
   </div>
 
   <!-- Win rate curve -->
   <div class="card p-6">
-    <h2 class="font-semibold text-white text-sm mb-3">Cumulative Win Rate (%)</h2>
+    <h2 class="font-semibold text-white text-sm mb-3">{{ t.chart_cum_wr }}</h2>
     {% if p.win_rate_curve %}
     <div class="h-56">
       <canvas id="winrate-chart"></canvas>
     </div>
     {% else %}
-    <p class="text-gray-600 text-sm text-center py-10">No closed trades yet.</p>
+    <p class="text-gray-600 text-sm text-center py-10">{{ t.no_closed_trades }}</p>
     {% endif %}
   </div>
 
   <!-- Last 24 Hours -->
   <div class="card overflow-hidden">
     <div class="px-4 py-3 border-b border-gray-800">
-      <h2 class="text-white font-semibold text-sm">Last 24 Hours</h2>
+      <h2 class="text-white font-semibold text-sm">{{ t.last_24h }}</h2>
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4">
       <div>
-        <p class="text-gray-500 text-xs mb-1">Closed (24h)</p>
+        <p class="text-gray-500 text-xs mb-1">{{ t.closed_24h }}</p>
         <p class="text-white font-bold text-lg">{{ p.last_24h.closed_count }}</p>
       </div>
       <div>
-        <p class="text-gray-500 text-xs mb-1">Open Now</p>
+        <p class="text-gray-500 text-xs mb-1">{{ t.open_now }}</p>
         <p class="text-white font-bold text-lg">{{ p.last_24h.open_count }}</p>
       </div>
       {% if p.last_24h.breakdown %}
       {% set b = p.last_24h.breakdown %}
       <div>
-        <p class="text-gray-500 text-xs mb-1">Gross % (24h)</p>
+        <p class="text-gray-500 text-xs mb-1">{{ t.gross_24h }}</p>
         <p class="font-semibold text-sm {{ 'text-green-400' if b.gross_pct >= 0 else 'text-red-400' }}">{{ '+' if b.gross_pct >= 0 else '' }}{{ '%.3f'|format(b.gross_pct) }}%</p>
       </div>
       <div>
-        <p class="text-gray-500 text-xs mb-1">Net P&amp;L % (24h)</p>
+        <p class="text-gray-500 text-xs mb-1">{{ t.net_pnl_24h | safe }}</p>
         <p class="font-bold text-lg {{ 'text-green-400' if b.net_pct >= 0 else 'text-red-400' }}">{{ '+' if b.net_pct >= 0 else '' }}{{ '%.3f'|format(b.net_pct) }}%</p>
       </div>
       {% else %}
       <div class="col-span-2">
-        <p class="text-gray-600 text-xs mt-4">{{ 'No trades closed in the last 24h.' if not p.last_24h.closed_count else (p.last_24h.closed_count ~ ' closed, pending settlement.') }}</p>
+        <p class="text-gray-600 text-xs mt-4">{{ t.none_closed_24h if not p.last_24h.closed_count else t.pending_settlement.format(n=p.last_24h.closed_count) }}</p>
       </div>
       {% endif %}
     </div>
@@ -212,18 +228,18 @@
     {% if p.last_24h.breakdown %}
     {% set b = p.last_24h.breakdown %}
     <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-500 px-4 pb-4">
-      <span>Gross: <span class="{{ 'text-green-400' if b.gross_pct >= 0 else 'text-red-400' }}">{{ '+' if b.gross_pct >= 0 else '' }}{{ '%.3f'|format(b.gross_pct) }}%</span></span>
-      <span>Fee: <span class="text-orange-400/80">{{ '-{:.3f}%'.format(b.fee_pct) if b.fee_pct else '—' }}</span></span>
-      <span>Slippage: <span class="text-orange-400/80">{{ '-{:.3f}%'.format(b.slippage_pct) if b.slippage_pct else '—' }}</span></span>
-      <span>Net: <span class="{{ 'text-green-400' if b.net_pct >= 0 else 'text-red-400' }} font-semibold">{{ '+' if b.net_pct >= 0 else '' }}{{ '%.3f'|format(b.net_pct) }}%</span></span>
-      {% if b.pending_count %}<span class="text-gray-600">({{ b.pending_count }} of {{ p.last_24h.closed_count }} pending settlement)</span>{% endif %}
+      <span>{{ t.gross }} <span class="{{ 'text-green-400' if b.gross_pct >= 0 else 'text-red-400' }}">{{ '+' if b.gross_pct >= 0 else '' }}{{ '%.3f'|format(b.gross_pct) }}%</span></span>
+      <span>{{ t.fee }} <span class="text-orange-400/80">{{ '-{:.3f}%'.format(b.fee_pct) if b.fee_pct else '—' }}</span></span>
+      <span>{{ t.slippage }} <span class="text-orange-400/80">{{ '-{:.3f}%'.format(b.slippage_pct) if b.slippage_pct else '—' }}</span></span>
+      <span>{{ t.net }} <span class="{{ 'text-green-400' if b.net_pct >= 0 else 'text-red-400' }} font-semibold">{{ '+' if b.net_pct >= 0 else '' }}{{ '%.3f'|format(b.net_pct) }}%</span></span>
+      {% if b.pending_count %}<span class="text-gray-600">{{ t.n_of_m_pending.format(n=b.pending_count, m=p.last_24h.closed_count) }}</span>{% endif %}
     </div>
     {% endif %}
 
     <!-- Open Position -->
     <div class="border-t border-gray-800">
       <div class="px-4 py-3 border-b border-gray-800">
-        <h3 class="text-white font-semibold text-xs uppercase tracking-wider">Open Position</h3>
+        <h3 class="text-white font-semibold text-xs uppercase tracking-wider">{{ t.open_position }}</h3>
       </div>
       {% if p.open_position %}
       {% set op = p.open_position %}
@@ -231,11 +247,11 @@
         <table class="w-full text-sm">
           <thead>
             <tr class="text-gray-500 text-xs uppercase border-b border-gray-800">
-              <th class="text-left px-4 py-2">Position</th>
-              <th class="text-right px-4 py-2">Entry</th>
-              <th class="text-right px-4 py-2">Last-Bar Price</th>
-              <th class="text-right px-4 py-2">Unrealized P&amp;L</th>
-              <th class="text-right px-4 py-2">Time Open</th>
+              <th class="text-left px-4 py-2">{{ t.th_position }}</th>
+              <th class="text-right px-4 py-2">{{ t.th_entry }}</th>
+              <th class="text-right px-4 py-2">{{ t.th_last_bar }}</th>
+              <th class="text-right px-4 py-2">{{ t.th_unrealized | safe }}</th>
+              <th class="text-right px-4 py-2">{{ t.th_time_open }}</th>
             </tr>
           </thead>
           <tbody>
@@ -252,19 +268,19 @@
         </table>
       </div>
       {% else %}
-      <p class="text-gray-600 text-sm text-center py-6">No open position</p>
+      <p class="text-gray-600 text-sm text-center py-6">{{ t.no_open_position }}</p>
       {% endif %}
     </div>
 
     <!-- Closed Trades (24h) -->
     <div class="border-t border-gray-800">
       <div class="px-4 py-3 border-b border-gray-800">
-        <h3 class="text-white font-semibold text-xs uppercase tracking-wider">Closed Trades (24h) <span class="text-gray-600 font-normal normal-case">({{ p.last_24h.closed_trades|length }})</span></h3>
+        <h3 class="text-white font-semibold text-xs uppercase tracking-wider">{{ t.closed_trades_24h }} <span class="text-gray-600 font-normal normal-case">({{ p.last_24h.closed_trades|length }})</span></h3>
       </div>
       {% if p.last_24h.closed_trades %}
-      {{ closed_trades_table(p.last_24h.closed_trades) }}
+      {{ closed_trades_table(p.last_24h.closed_trades, t) }}
       {% else %}
-      <p class="text-gray-600 text-sm text-center py-8">No trades closed in the last 24 hours</p>
+      <p class="text-gray-600 text-sm text-center py-8">{{ t.none_closed_24h_full }}</p>
       {% endif %}
     </div>
   </div>
@@ -272,15 +288,21 @@
   <!-- Closed Trades (full history) -->
   <div class="card overflow-hidden">
     <div class="px-4 py-3 border-b border-gray-800">
-      <h2 class="text-white font-semibold text-sm">Closed Trades <span class="text-gray-600 font-normal">({{ p.closed_trades|length }})</span></h2>
+      <h2 class="text-white font-semibold text-sm">{{ t.closed_trades }} <span class="text-gray-600 font-normal">({{ p.closed_trades|length }})</span></h2>
     </div>
     {% if p.closed_trades %}
-    {{ closed_trades_table(p.closed_trades) }}
+    {{ closed_trades_table(p.closed_trades, t) }}
     {% else %}
     <div class="text-center py-12">
-      <p class="text-gray-600 text-sm">No closed trades yet</p>
+      <p class="text-gray-600 text-sm">{{ t.no_closed_yet }}</p>
     </div>
     {% endif %}
+  </div>
+
+  <!-- Connect CTA -->
+  <div class="card p-6 sm:p-8 text-center">
+    <p class="text-gray-400 text-sm mb-4">{{ t.connect_prompt }}</p>
+    <a href="{{ connect_href }}" class="inline-block bg-green-500 hover:bg-green-400 text-black font-bold px-6 py-2.5 rounded-xl transition text-sm">{{ t.connect_cta }}</a>
   </div>
 
 </div>
@@ -290,14 +312,22 @@
   <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row flex-wrap items-center justify-between gap-4 text-sm text-gray-600">
     <span>flinktrade.com</span>
     <div class="flex flex-wrap justify-center gap-4 sm:gap-5 text-xs sm:text-sm">
-      <a href="/"      class="hover:text-gray-400">Home</a>
-      <a href="/how-it-works" class="hover:text-gray-400">How It Works</a>
-      <a href="/pricing"      class="hover:text-gray-400">Pricing</a>
-      <a href="/legal/terms"  class="hover:text-gray-400">Terms</a>
-      <a href="/legal/risk"   class="hover:text-gray-400">Risk</a>
-      <a href="/contact"      class="hover:text-gray-400">Contact</a>
+      <a href="{{ urls.home }}" class="hover:text-gray-400">{{ nav.home }}</a>
+      <a href="/how-it-works"   class="hover:text-gray-400">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}"  class="hover:text-gray-400">{{ nav.methodology }}</a>
+      <a href="{{ urls.pricing }}"      class="hover:text-gray-400">{{ nav.pricing }}</a>
+      <a href="{{ urls.faq }}"          class="hover:text-gray-400">{{ nav.faq }}</a>
+      <a href="/legal/terms"    class="hover:text-gray-400">{{ nav.terms }}</a>
+      <a href="/legal/risk"     class="hover:text-gray-400">{{ nav.risk }}</a>
+      <a href="/contact"        class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
-    <p class="text-xs text-gray-700 text-center sm:text-right">Trading involves risk of loss. Past performance is not indicative of future results.</p>
+    <!--
+      Pending legal review — exact CFTC/hypothetical-performance disclosure
+      language required before this is finalized. The line below is a
+      generic interim placeholder, NOT the final disclosure. Deliberately
+      NOT translated — see app/i18n.py LEGAL_PLACEHOLDER_DISCLOSURE.
+    -->
+    <p class="text-xs text-gray-700 text-center sm:text-right">{{ legal_placeholder_disclosure }}</p>
   </div>
 </footer>
 

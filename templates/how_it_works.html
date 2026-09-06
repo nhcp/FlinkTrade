@@ -15,7 +15,7 @@
 <body>
 
 <!-- Nav -->
-<nav class="flex items-center justify-between px-4 sm:px-6 py-4 max-w-5xl mx-auto border-b border-gray-800">
+<nav class="flex items-center justify-between px-4 sm:px-6 py-4 max-w-3xl mx-auto border-b border-gray-800">
   <a href="/" class="flex items-center gap-3">
     <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
     <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
@@ -29,144 +29,84 @@
 <div class="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
 
   <h1 class="text-3xl sm:text-4xl font-black text-white mb-3">How FlinkTrade Works</h1>
-  <p class="text-gray-400 text-base sm:text-lg mb-10 sm:mb-12">From signal generation to trade execution — everything explained.</p>
+  <p class="text-gray-400 text-base sm:text-lg mb-10 sm:mb-12">From what each bot does to how you connect your account — everything explained.</p>
 
-  <!-- Section 1: Signal System -->
+  <!-- Section 1: What each bot does -->
   <section class="mb-14">
-    <h2 class="text-2xl font-bold text-white mb-6">1. Signal Generation</h2>
-    <p class="text-gray-400 mb-6">The bot continuously runs two independent signal engines on BTC/USD on Kraken Futures.</p>
-
-    <div class="space-y-4">
-      <!-- Version A -->
-      <div class="card p-5">
-        <div class="flex items-start gap-4">
-          <span class="bg-purple-500/20 border border-purple-500/40 text-purple-300 text-xs font-bold px-2.5 py-1 rounded-full mt-0.5">VER A</span>
-          <div>
-            <h3 class="text-white font-semibold mb-2">XGBoost → Rules Confirm</h3>
-            <p class="text-sm text-gray-400">Our AI model continuously analyses market conditions and generates a directional signal. A proprietary multi-layer technical engine then independently verifies it. Only when both systems agree does a trade fire.</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Version B -->
-      <div class="card p-5">
-        <div class="flex items-start gap-4">
-          <span class="bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-xs font-bold px-2.5 py-1 rounded-full mt-0.5">VER B</span>
-          <div>
-            <h3 class="text-white font-semibold mb-2">Rules Align → ML Confirms</h3>
-            <p class="text-sm text-gray-400">Three independent technical layers evaluate market trend, momentum, and volume conditions. Our AI model then confirms the direction with a minimum confidence threshold. Only when all layers and the AI agree does a trade fire.</p>
-          </div>
-        </div>
-      </div>
-
-      <p class="text-gray-500 text-sm px-1">Version A has priority. If no signal fires, the bot waits (HOLD). No overtrading.</p>
+    <h2 class="text-2xl font-bold text-white mb-6">1. What each bot actually does</h2>
+    <div class="card p-5 sm:p-6">
+      <p class="text-sm text-gray-400 leading-relaxed">Each of our 10 bots is a market maker — it independently quotes a resting bid and a resting ask on one pair (8 on MEXC, 2 on WEEX), aiming to capture the small difference between them as both sides fill. Every fill is recorded, including exchange fees and any slippage on a forced close, and the real, settled result for every bot is public on <a href="/performance" class="text-green-400 underline hover:text-green-300">/performance</a> — nothing is held back after the fact.</p>
     </div>
   </section>
 
-  <!-- Section 2: Trade Management -->
+  <!-- Section 2: Getting started -->
   <section class="mb-14">
-    <h2 class="text-2xl font-bold text-white mb-6">2. Trade Management</h2>
-    <p class="text-gray-400 mb-6">Once a signal fires, every aspect of the trade is managed automatically.</p>
-
+    <h2 class="text-2xl font-bold text-white mb-6">2. Getting started</h2>
     <div class="space-y-3">
       <div class="flex items-start gap-4 card p-4">
-        <div class="step-num bg-red-500/20 text-red-400 border border-red-500/30">SL</div>
+        <div class="step-num bg-blue-500/20 text-blue-400 border border-blue-500/30">1</div>
         <div>
-          <h4 class="text-white font-semibold mb-1">Dynamic Stop Loss</h4>
-          <p class="text-gray-400 text-sm">Stop loss is placed at a volatility-proportional distance from entry. Wider when markets are volatile, tighter when conditions are calm.</p>
+          <h4 class="text-white font-semibold mb-1">Sign up and review our live performance page</h4>
+          <p class="text-gray-400 text-sm">Every bot's real history — win rate, fees, drawdown, worst trade — is public before you create an account.</p>
         </div>
       </div>
       <div class="flex items-start gap-4 card p-4">
-        <div class="step-num bg-green-500/20 text-green-400 border border-green-500/30">TP</div>
+        <div class="step-num bg-green-500/20 text-green-400 border border-green-500/30">2</div>
         <div>
-          <h4 class="text-white font-semibold mb-1">Dynamic Take Profit</h4>
-          <p class="text-gray-400 text-sm">Take profit is set at a fixed 1:2 risk-reward ratio. For every $1 risked, $2 is targeted.</p>
+          <h4 class="text-white font-semibold mb-1">Choose a bot (or several) that fits your goals</h4>
+          <p class="text-gray-400 text-sm">Each pair has its own independent track record — pick the ones matching your own risk tolerance.</p>
         </div>
       </div>
       <div class="flex items-start gap-4 card p-4">
-        <div class="step-num bg-blue-500/20 text-blue-400 border border-blue-500/30">T1</div>
+        <div class="step-num bg-purple-500/20 text-purple-400 border border-purple-500/30">3</div>
         <div>
-          <h4 class="text-white font-semibold mb-1">Trailing Stop — Stage 1: Breakeven</h4>
-          <p class="text-gray-400 text-sm">Once the trade reaches a defined profit level, the stop loss moves to the entry price. The trade becomes risk-free.</p>
+          <h4 class="text-white font-semibold mb-1">Connect your exchange account via a trade-only API key</h4>
+          <p class="text-gray-400 text-sm">We walk you through the exact permissions needed on MEXC or WEEX — withdrawal access is never required, and we warn you if your key has it enabled.</p>
         </div>
       </div>
       <div class="flex items-start gap-4 card p-4">
-        <div class="step-num bg-blue-500/20 text-blue-400 border border-blue-500/30">T2</div>
+        <div class="step-num bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">4</div>
         <div>
-          <h4 class="text-white font-semibold mb-1">Trailing Stop — Stage 2: Lock-In</h4>
-          <p class="text-gray-400 text-sm">Once the trade extends further in your favour, the stop begins trailing behind the current price — locking in gains as the move continues.</p>
-        </div>
-      </div>
-      <div class="flex items-start gap-4 card p-4">
-        <div class="step-num bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">6H</div>
-        <div>
-          <h4 class="text-white font-semibold mb-1">Maximum Trade Duration — 6 Hours</h4>
-          <p class="text-gray-400 text-sm">Any trade open for 6 hours is closed automatically regardless of price. No overnight risk on intraday positions.</p>
+          <h4 class="text-white font-semibold mb-1">Track your real results on your personal dashboard</h4>
+          <p class="text-gray-400 text-sm">See your own account's live results, with reports whenever you want them.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Section 3: Risk Manager -->
+  <!-- Section 3: Custody -->
   <section class="mb-14">
-    <h2 class="text-2xl font-bold text-white mb-6">3. Risk Controls</h2>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="card p-5 text-center">
-        <div class="text-3xl font-black text-red-400 mb-1">3%</div>
-        <div class="text-white font-semibold text-sm">Daily Loss Limit</div>
-        <p class="text-gray-500 text-xs mt-1">Bot stops trading for the rest of the day once -3% is hit</p>
-      </div>
-      <div class="card p-5 text-center">
-        <div class="text-3xl font-black text-orange-400 mb-1">8%</div>
-        <div class="text-white font-semibold text-sm">Weekly Loss Limit</div>
-        <p class="text-gray-500 text-xs mt-1">Trading suspended for the remainder of the week</p>
-      </div>
-      <div class="card p-5 text-center">
-        <div class="text-3xl font-black text-yellow-400 mb-1">3</div>
-        <div class="text-white font-semibold text-sm">Max Open Positions</div>
-        <p class="text-gray-500 text-xs mt-1">No more than 3 concurrent trades at any time</p>
-      </div>
+    <h2 class="text-2xl font-bold text-white mb-6">3. Your funds stay yours</h2>
+    <div class="card p-5 sm:p-6">
+      <p class="text-sm text-gray-400 leading-relaxed">You connect your own MEXC or WEEX account with a trade-only API key. We can place and manage orders on your behalf — we cannot withdraw funds, and never ask for withdrawal permission. You can disconnect at any time from your dashboard, which immediately removes your stored credentials from our systems.</p>
     </div>
   </section>
 
-  <!-- Section 4: Profit Share -->
+  <!-- Section 4: How we get paid -->
   <section class="mb-14">
-    <h2 class="text-2xl font-bold text-white mb-6">4. How We Get Paid</h2>
+    <h2 class="text-2xl font-bold text-white mb-6">4. How we get paid</h2>
     <div class="card p-6">
-      <div class="space-y-4 text-gray-400 text-sm leading-relaxed">
-        <p>We charge <strong class="text-white">25% of your net monthly profits above the high watermark</strong>. Nothing else.</p>
-        <p><strong class="text-white">High watermark</strong> means we only invoice on new all-time highs. If you made $1,000 in month 1 and then lost $500 in month 2, we don't invoice in month 2. And in month 3, we only invoice on the profit above the month 1 high — not the recovered losses.</p>
-        <div class="grid grid-cols-3 gap-3 mt-4">
-          <div class="bg-gray-800/60 rounded-lg p-3 text-center">
-            <p class="text-xs text-gray-500 mb-1">Month 1 +$1,000</p>
-            <p class="text-green-400 font-bold">Invoice: $250</p>
-            <p class="text-xs text-gray-600">HWM → $11,000</p>
-          </div>
-          <div class="bg-gray-800/60 rounded-lg p-3 text-center">
-            <p class="text-xs text-gray-500 mb-1">Month 2 -$500</p>
-            <p class="text-gray-400 font-bold">Invoice: $0</p>
-            <p class="text-xs text-gray-600">HWM stays</p>
-          </div>
-          <div class="bg-gray-800/60 rounded-lg p-3 text-center">
-            <p class="text-xs text-gray-500 mb-1">Month 3 +$800</p>
-            <p class="text-yellow-400 font-bold">Invoice: $75</p>
-            <p class="text-xs text-gray-600">Only $300 above HWM</p>
-          </div>
-        </div>
-        <p>Invoices are sent via Stripe on the 1st of each month. You have 14 days to pay. The bot pauses automatically if unpaid, and resumes the moment payment clears.</p>
-      </div>
+      <p class="text-gray-400 text-sm leading-relaxed">We charge 50% of net profit, calculated monthly, after fees and costs. If a bot doesn't make you money in a given month, you owe nothing that month. See full details on <a href="/pricing" class="text-green-400 underline hover:text-green-300">Pricing</a>.</p>
+    </div>
+  </section>
+
+  <!-- Section 5: How we validate -->
+  <section class="mb-14">
+    <h2 class="text-2xl font-bold text-white mb-6">5. How each bot is validated before you see it</h2>
+    <div class="card p-6">
+      <p class="text-gray-400 text-sm leading-relaxed">Every bot goes through paper validation, stress testing, negative controls, and staged live testing before it's offered at full size — and we show every bot that's gone through this process, including the ones with weaker results. Read the full <a href="/methodology" class="text-green-400 underline hover:text-green-300">Methodology</a>.</p>
     </div>
   </section>
 
   <!-- CTA -->
   <div class="text-center card p-10">
     <h2 class="text-2xl font-bold text-white mb-3">Ready to get started?</h2>
-    <p class="text-gray-400 mb-6">Create an account, connect your Kraken API keys, and the bot starts running in paper mode immediately.</p>
+    <p class="text-gray-400 mb-6">Review live performance, then create a free account when you're ready.</p>
     <a href="/signup" class="inline-block bg-green-500 hover:bg-green-400 text-black font-bold px-8 py-3 rounded-xl transition text-base">
       Create Free Account
     </a>
     <p class="text-gray-600 text-sm mt-4">
-      <a href="/legal/risk" class="underline hover:text-gray-400">Read risk disclaimer</a> before trading live.
+      <a href="/legal/risk" class="underline hover:text-gray-400">Read risk disclaimer</a> before connecting a bot to live funds.
     </p>
   </div>
 
@@ -177,13 +117,22 @@
     <span>FlinkTrade</span>
     <div class="flex gap-5">
       <a href="/"             class="hover:text-gray-400">Home</a>
+      <a href="/performance"  class="hover:text-gray-400">Performance</a>
+      <a href="/methodology"  class="hover:text-gray-400">Methodology</a>
       <a href="/pricing"      class="hover:text-gray-400">Pricing</a>
+      <a href="/faq"          class="hover:text-gray-400">FAQ</a>
       <a href="/legal/terms"   class="hover:text-gray-400">Terms</a>
       <a href="/legal/privacy" class="hover:text-gray-400">Privacy</a>
       <a href="/legal/risk"    class="hover:text-gray-400">Risk</a>
       <a href="/contact"       class="hover:text-gray-400">Contact</a>
     </div>
   </div>
+  <!--
+    Pending legal review — exact CFTC/hypothetical-performance disclosure
+    language required before this is finalized. The line below is a
+    generic interim placeholder, NOT the final disclosure.
+  -->
+  <p class="max-w-5xl mx-auto px-4 sm:px-6 text-xs text-gray-700 mt-4">Trading involves risk. Past performance does not guarantee future results. FlinkTrade does not provide investment advice.</p>
 </footer>
 
 </body>

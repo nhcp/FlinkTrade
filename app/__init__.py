@@ -1,11 +1,23 @@
 import os
-from flask import Flask, session, jsonify
+import time
+from flask import Flask, session, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
+from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST, CollectorRegistry, multiprocess
 
+http_requests_total = Counter(
+    "http_requests_total",
+    "Total HTTP requests",
+    ["method", "endpoint", "status"]
+)
+
+http_request_duration_seconds = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request latency in seconds",
+    ["endpoint"]
+)
 
 def create_app():
     app = Flask(__name__, template_folder="../templates", static_folder="../static")
-
     from app.auth import init_db, get_secret_key
     app.secret_key = os.getenv('SECRET_KEY') or get_secret_key()
 
@@ -19,8 +31,12 @@ def create_app():
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
     init_db()
+
     from app.notifications import ensure_table as _ensure_notif_table
     _ensure_notif_table()
+
+    from app.broker_credentials import init_tables as _init_broker_cred_tables
+    _init_broker_cred_tables()
 
     # ── Rate limiting ────────────────────────────────────────────────────────
     try:
@@ -43,6 +59,12 @@ def create_app():
         _lim = app.extensions['limiter']
         _lim.limit("5 per minute")(app.view_functions['main.api_login'])
         _lim.limit("3 per hour")(app.view_functions['main.api_signup'])
+        # Coarse per-IP backstop on top of broker_credentials.py's own
+        # per-user 5/hour counter (which is the authoritative limit — see
+        # RATE_LIMIT_MAX_ATTEMPTS there). This just blunts a single IP
+        # hammering the endpoint across many accounts.
+        _lim.limit("20 per hour")(app.view_functions['main.api_broker_connect'])
+        _lim.limit("20 per hour")(app.view_functions['main.api_broker_reverify'])
 
     # ── Security + cache headers ──────────────────────────────────────────────
     @app.after_request
@@ -65,5 +87,28 @@ def create_app():
                 'email':    session.get('email', ''),
             }}
         return {'current_user': None}
+
+    # ── Prometheus metrics ──────────────────────────────────────────────────
+    @app.before_request
+    def start_metrics_timer():
+        request._metrics_start_time = time.time()
+
+    @app.after_request
+    def record_metrics(response):
+        if hasattr(request, "_metrics_start_time"):
+            latency = time.time() - request._metrics_start_time
+            http_request_duration_seconds.labels(endpoint=request.path).observe(latency)
+        http_requests_total.labels(
+            method=request.method,
+            endpoint=request.path,
+            status=response.status_code
+        ).inc()
+        return response
+
+    @app.route("/metrics")
+    def metrics():
+        registry = CollectorRegistry()
+        multiprocess.MultiProcessCollector(registry)
+        return generate_latest(registry), 200, {"Content-Type": CONTENT_TYPE_LATEST}
 
     return app

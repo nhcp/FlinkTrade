@@ -40,7 +40,9 @@
     <!-- Desktop links -->
     <div class="hidden sm:flex items-center gap-4 text-sm">
       <a href="/how-it-works" class="text-gray-400 hover:text-white transition">How It Works</a>
+      <a href="/methodology"  class="text-gray-400 hover:text-white transition">Methodology</a>
       <a href="/pricing"      class="text-gray-400 hover:text-white transition">Pricing</a>
+      <a href="/faq"          class="text-gray-400 hover:text-white transition">FAQ</a>
       <a href="/signup" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">Get Started</a>
     </div>
     <!-- Mobile: CTA + hamburger -->
@@ -56,7 +58,9 @@
   <div id="perf-mobile-menu" class="hidden sm:hidden mt-3 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
     <div class="flex flex-col divide-y divide-gray-800 text-sm">
       <a href="/how-it-works" class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">How It Works</a>
+      <a href="/methodology"  class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">Methodology</a>
       <a href="/pricing"      class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">Pricing</a>
+      <a href="/faq"          class="px-4 py-3 text-gray-300 hover:text-white hover:bg-gray-800 transition">FAQ</a>
       <a href="/signup"       class="px-4 py-3 text-green-400 font-semibold hover:bg-gray-800 transition">Get Started Free →</a>
     </div>
   </div>
@@ -286,7 +290,7 @@
     <!-- How we validate -->
     <div id="how-we-validate" class="card p-6 mb-12 scroll-mt-6">
       <h2 class="font-semibold text-white mb-1">How We Validate</h2>
-      <p class="text-gray-500 text-sm mb-5">Before a pair gets a slot on this page — and long before it would ever touch real capital — it goes through the same methodology every time. Everything below is a specific, already-run diagnostic against this cohort's own source systems (<code class="text-gray-400">crypto_mm_mexc</code> / <code class="text-gray-400">crypto_mm_weex</code>), not a description of a process we intend to run someday.</p>
+      <p class="text-gray-500 text-sm mb-5">Before a pair gets a slot on this page — and long before it would ever touch real capital — it goes through the same methodology every time. Everything below is a specific, already-run diagnostic against this cohort's own source systems (<code class="text-gray-400">crypto_mm_mexc</code> / <code class="text-gray-400">crypto_mm_weex</code>), not a description of a process we intend to run someday. See <a href="/methodology" class="text-gray-300 underline hover:text-white">Methodology</a> for the plain-language overview of these same stages.</p>
 
       <div class="space-y-6">
         <div>
@@ -343,12 +347,19 @@
     <div class="flex flex-wrap justify-center gap-4 sm:gap-5 text-xs sm:text-sm">
       <a href="/"      class="hover:text-gray-400">Home</a>
       <a href="/how-it-works" class="hover:text-gray-400">How It Works</a>
+      <a href="/methodology"  class="hover:text-gray-400">Methodology</a>
       <a href="/pricing"      class="hover:text-gray-400">Pricing</a>
+      <a href="/faq"          class="hover:text-gray-400">FAQ</a>
       <a href="/legal/terms"  class="hover:text-gray-400">Terms</a>
       <a href="/legal/risk"   class="hover:text-gray-400">Risk</a>
       <a href="/contact"      class="hover:text-gray-400">Contact</a>
     </div>
-    <p class="text-xs text-gray-700 text-center sm:text-right">Trading involves risk of loss. Past performance is not indicative of future results.</p>
+    <!--
+      Pending legal review — exact CFTC/hypothetical-performance disclosure
+      language required before this is finalized. The line below is a
+      generic interim placeholder, NOT the final disclosure.
+    -->
+    <p class="text-xs text-gray-700 text-center sm:text-right">Trading involves risk. Past performance does not guarantee future results. FlinkTrade does not provide investment advice.</p>
   </div>
 </footer>
 
@@ -575,8 +586,8 @@ async function load() {
 
   const h24OpenTbody = $('h24-open-table');
   h24OpenTbody.innerHTML = h24.open_positions.length ? h24.open_positions.map(op => `
-    <tr class="border-b border-gray-800/50">
-      <td class="px-3 py-2"><a href="/performance/${op.slug}" class="text-white font-semibold hover:text-green-400 transition">${op.pair}</a></td>
+    <tr class="border-b border-gray-800/50 hover:bg-gray-800/40 transition">
+      <td class="px-3 py-2"><a href="/performance/${op.slug}" class="group inline-flex items-center gap-1 text-green-400 font-semibold hover:text-green-300 transition">${op.pair}<svg class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg></a></td>
       <td class="px-3 py-2 font-semibold ${op.direction.startsWith('Bid') ? 'text-blue-400' : 'text-orange-400'}">${op.direction}</td>
       <td class="px-3 py-2 text-right text-gray-300">${op.entry_price}</td>
       <td class="px-3 py-2 text-right text-white">${op.last_bar_price != null ? op.last_bar_price : '—'}</td>
@@ -586,8 +597,8 @@ async function load() {
 
   const h24ClosedTbody = $('h24-closed-table');
   h24ClosedTbody.innerHTML = h24.closed_trades.length ? h24.closed_trades.map(t => `
-    <tr class="border-b border-gray-800/50 hover:bg-gray-800/20">
-      <td class="px-3 py-2"><a href="/performance/${t.slug}" class="text-white font-semibold hover:text-green-400 transition">${t.pair}</a></td>
+    <tr class="border-b border-gray-800/50 hover:bg-gray-800/40 transition">
+      <td class="px-3 py-2"><a href="/performance/${t.slug}" class="group inline-flex items-center gap-1 text-green-400 font-semibold hover:text-green-300 transition">${t.pair}<svg class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg></a></td>
       <td class="px-3 py-2 text-xs font-semibold ${t.direction.startsWith('Bid') ? 'text-blue-400' : (t.direction.startsWith('Ask') ? 'text-orange-400' : 'text-purple-400')}">${t.direction}</td>
       <td class="px-3 py-2 text-right text-xs ${t.gross_pct >= 0 ? 'text-green-400' : 'text-red-400'}">${fmtPct(t.gross_pct)}</td>
       <td class="px-3 py-2 text-right text-orange-400/80 text-xs">${t.fee_pct ? '-' + t.fee_pct.toFixed(3) + '%' : '—'}</td>

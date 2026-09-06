@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
-  <title>Pricing — FlinkTrade</title>
+  <title>{{ t.title }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
@@ -20,22 +20,32 @@
       <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-sm">FT</div>
       <span class="text-base font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
     </a>
-    <!-- Desktop nav -->
     <div class="hidden sm:flex items-center gap-5 text-sm text-gray-400">
-      <a href="/performance" class="hover:text-white transition">Performance</a>
-      <a href="/how-it-works" class="hover:text-white transition">How It Works</a>
-      <a href="/login"  class="hover:text-white transition">Sign In</a>
-      <a href="/signup" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">Get Started</a>
+      <a href="/performance" class="hover:text-white transition">{{ nav.performance }}</a>
+      <a href="/how-it-works" class="hover:text-white transition">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}" class="hover:text-white transition">{{ nav.methodology }}</a>
+      <a href="{{ urls.faq }}" class="hover:text-white transition">{{ nav.faq }}</a>
+      <a href="/login"  class="hover:text-white transition">{{ nav.sign_in }}</a>
+      <a href="{{ urls.signup }}" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg transition">{{ nav.get_started }}</a>
+      <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
+        <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+        <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+      </div>
     </div>
-    <!-- Mobile hamburger -->
     <button onclick="this.nextElementSibling.classList.toggle('hidden')" class="sm:hidden text-gray-400 hover:text-white p-1">
       <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div class="hidden sm:hidden absolute top-14 left-0 right-0 bg-gray-900 border-b border-gray-800 px-4 py-4 flex flex-col gap-3 text-sm z-50">
-      <a href="/performance" class="text-gray-300 hover:text-white py-1">Performance</a>
-      <a href="/how-it-works" class="text-gray-300 hover:text-white py-1">How It Works</a>
-      <a href="/login"  class="text-gray-300 hover:text-white py-1">Sign In</a>
-      <a href="/signup" class="bg-green-500 text-black font-bold px-4 py-2 rounded-lg text-center">Get Started</a>
+      <a href="/performance" class="text-gray-300 hover:text-white py-1">{{ nav.performance }}</a>
+      <a href="/how-it-works" class="text-gray-300 hover:text-white py-1">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}" class="text-gray-300 hover:text-white py-1">{{ nav.methodology }}</a>
+      <a href="{{ urls.faq }}" class="text-gray-300 hover:text-white py-1">{{ nav.faq }}</a>
+      <a href="/login"  class="text-gray-300 hover:text-white py-1">{{ nav.sign_in }}</a>
+      <a href="{{ urls.signup }}" class="bg-green-500 text-black font-bold px-4 py-2 rounded-lg text-center">{{ nav.get_started }}</a>
+      <div class="flex items-center gap-1 text-xs font-semibold pt-1" aria-label="Language">
+        <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+        <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+      </div>
     </div>
   </div>
 </nav>
@@ -43,91 +53,52 @@
 <div class="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
 
   <div class="text-center mb-8 sm:mb-12">
-    <h1 class="text-3xl sm:text-4xl font-bold text-white mb-3">Simple, Honest Pricing</h1>
+    <h1 class="text-3xl sm:text-4xl font-bold text-white mb-3">{{ t.h1 }}</h1>
     <p class="text-gray-400 text-base sm:text-lg max-w-2xl mx-auto">
-      We only make money when <strong class="text-white">you</strong> make money.
-      No subscription. No monthly fee. Just 25% of your profits.
+      {{ t.subhead }}
     </p>
   </div>
 
   <!-- Single pricing card -->
   <div class="max-w-lg mx-auto mb-10">
     <div class="bg-gray-900 border-2 border-green-500 rounded-2xl p-5 sm:p-8 text-center">
-      <div class="inline-block bg-green-500 text-black text-xs font-bold px-3 py-1 rounded-full mb-4">ONLY PLAN</div>
-      <div class="text-4xl sm:text-5xl font-black text-white mb-1">25%</div>
-      <p class="text-green-400 font-semibold mb-2">of monthly net profit</p>
-      <p class="text-gray-500 text-sm mb-6">You keep 75%. We take nothing on losing months.</p>
-
-      <ul class="space-y-3 text-sm text-left text-gray-300 mb-8">
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Full live trading on Kraken Futures</li>
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> ML + Rules signal engine (Version A &amp; B)</li>
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Smart stop loss + take profit — adapts to market volatility automatically</li>
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Risk manager (3% daily / 8% weekly limits)</li>
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Telegram trade alerts</li>
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Full dashboard, backtesting, trade history</li>
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> Paper trading (always free, no invoice)</li>
-        <li class="flex gap-3"><span class="text-green-400 text-base">✓</span> <strong class="text-white">Zero fee on losing months</strong></li>
-      </ul>
-
-      <a href="/signup" class="block w-full bg-green-500 hover:bg-green-400 text-black font-bold rounded-xl py-3 transition-colors text-center">
-        Get Started — It's Free
+      <div class="inline-block bg-green-500 text-black text-xs font-bold px-3 py-1 rounded-full mb-4">{{ t.badge }}</div>
+      <div class="text-4xl sm:text-5xl font-black text-white mb-1">50%</div>
+      <p class="text-green-400 font-semibold mb-2">{{ t.pct_label }}</p>
+      <p class="text-gray-400 mb-6 text-sm sm:text-base leading-relaxed">
+        {{ t.body }}
+      </p>
+      <a href="{{ urls.signup }}" class="block w-full bg-green-500 hover:bg-green-400 text-black font-bold rounded-xl py-3 transition-colors text-center">
+        {{ t.cta }}
       </a>
     </div>
   </div>
 
   <!-- How it works -->
   <div class="bg-gray-900 border border-gray-800 rounded-2xl p-5 sm:p-8 mb-8">
-    <h2 class="text-xl font-bold text-white mb-6 text-center">How Profit-Share Works</h2>
+    <h2 class="text-xl font-bold text-white mb-6 text-center">{{ t.how_title }}</h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
       <div>
         <div class="w-12 h-12 rounded-full bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-2xl font-bold text-blue-400 mx-auto mb-3">1</div>
-        <h3 class="font-semibold text-white mb-1">Trade for free</h3>
-        <p class="text-gray-500 text-sm">Bot trades using your Kraken API keys. No upfront cost. No subscription.</p>
+        <h3 class="font-semibold text-white mb-1">{{ t.step1_title }}</h3>
+        <p class="text-gray-500 text-sm">{{ t.step1_body }}</p>
       </div>
       <div>
         <div class="w-12 h-12 rounded-full bg-green-500/20 border border-green-500/40 flex items-center justify-center text-2xl font-bold text-green-400 mx-auto mb-3">2</div>
-        <h3 class="font-semibold text-white mb-1">We invoice monthly</h3>
-        <p class="text-gray-500 text-sm">On the 1st of each month, we calculate your net profit above the high watermark and invoice 25%.</p>
+        <h3 class="font-semibold text-white mb-1">{{ t.step2_title }}</h3>
+        <p class="text-gray-500 text-sm">{{ t.step2_body }}</p>
       </div>
       <div>
         <div class="w-12 h-12 rounded-full bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-2xl font-bold text-purple-400 mx-auto mb-3">3</div>
-        <h3 class="font-semibold text-white mb-1">You keep 75%</h3>
-        <p class="text-gray-500 text-sm">If you had a bad month, no invoice. Losses carry forward — we only bill on new all-time highs.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- High watermark explainer -->
-  <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 mb-8">
-    <h3 class="font-semibold text-white mb-3">High Watermark Protection</h3>
-    <div class="text-sm text-gray-400 space-y-2">
-      <p>Your account starts at $1,000. The <strong class="text-white">high watermark</strong> is the peak balance we've already applied profit-share to.</p>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
-        <div class="bg-gray-800 rounded-lg p-3 text-center">
-          <p class="text-xs text-gray-500 mb-1">Month 1</p>
-          <p class="text-white font-semibold">+$1,000 profit</p>
-          <p class="text-green-400 text-sm">Invoice: $250 (25%)</p>
-          <p class="text-gray-500 text-xs">HWM → $11,000</p>
-        </div>
-        <div class="bg-gray-800 rounded-lg p-3 text-center">
-          <p class="text-xs text-gray-500 mb-1">Month 2</p>
-          <p class="text-red-400 font-semibold">-$500 loss</p>
-          <p class="text-gray-400 text-sm">Invoice: $0</p>
-          <p class="text-gray-500 text-xs">HWM stays $11,000</p>
-        </div>
-        <div class="bg-gray-800 rounded-lg p-3 text-center">
-          <p class="text-xs text-gray-500 mb-1">Month 3</p>
-          <p class="text-white font-semibold">+$800 profit</p>
-          <p class="text-yellow-400 text-sm">Invoice: $75 (25% of $300*)</p>
-          <p class="text-gray-500 text-xs">*only the $300 above $11k HWM</p>
-        </div>
+        <h3 class="font-semibold text-white mb-1">{{ t.step3_title }}</h3>
+        <p class="text-gray-500 text-sm">{{ t.step3_body }}</p>
       </div>
     </div>
   </div>
 
   <p class="text-center text-gray-600 text-sm">
-    Live trading requires your own Kraken Futures API keys. All trades run on your account — we never hold your funds.
-    <a href="/legal/risk" class="text-gray-500 hover:text-gray-400 underline">Risk disclaimer</a>
+    {{ t.footnote }}
+    <a href="/legal/risk" class="text-gray-500 hover:text-gray-400 underline">{{ t.footnote_link }}</a>
   </p>
 
 </div>
@@ -136,15 +107,26 @@
   <div class="max-w-5xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-sm text-gray-600">
     <span>FlinkTrade</span>
     <div class="flex flex-wrap gap-5">
-      <a href="/"              class="hover:text-gray-400">Home</a>
-      <a href="/how-it-works"  class="hover:text-gray-400">How It Works</a>
-      <a href="/performance"   class="hover:text-gray-400">Performance</a>
-      <a href="/legal/terms"   class="hover:text-gray-400">Terms</a>
-      <a href="/legal/privacy" class="hover:text-gray-400">Privacy</a>
-      <a href="/legal/risk"    class="hover:text-gray-400">Risk</a>
-      <a href="/contact"       class="hover:text-gray-400">Contact</a>
+      <a href="{{ urls.home }}"  class="hover:text-gray-400">{{ nav.home }}</a>
+      <a href="/performance"     class="hover:text-gray-400">{{ nav.performance }}</a>
+      <a href="/how-it-works"    class="hover:text-gray-400">{{ nav.how_it_works }}</a>
+      <a href="{{ urls.methodology }}" class="hover:text-gray-400">{{ nav.methodology }}</a>
+      <a href="{{ urls.faq }}"         class="hover:text-gray-400">{{ nav.faq }}</a>
+      <a href="/legal/terms"     class="hover:text-gray-400">{{ nav.terms }}</a>
+      <a href="/legal/privacy"   class="hover:text-gray-400">{{ nav.privacy }}</a>
+      <a href="/legal/risk"      class="hover:text-gray-400">{{ nav.risk }}</a>
+      <a href="/contact"         class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
   </div>
+  <!--
+    Pending legal review — exact CFTC/hypothetical-performance disclosure
+    language required before this is finalized. The line below is a
+    generic interim placeholder, NOT the final disclosure. Deliberately
+    NOT translated — same English placeholder for both lang='en' and
+    lang='de' (see app/i18n.py LEGAL_PLACEHOLDER_DISCLOSURE) to avoid the
+    two locales drifting; both get the real copy at once when it's ready.
+  -->
+  <p class="max-w-5xl mx-auto px-4 sm:px-6 text-xs text-gray-700 mt-4">{{ legal_placeholder_disclosure }}</p>
 </footer>
 
 </body>

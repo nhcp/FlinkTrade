@@ -84,10 +84,16 @@ def login_page():
     return render_template('login.html')
 
 @bp.route('/signup')
+@bp.route('/en/signup')
+@bp.route('/de/signup')
 def signup_page():
     if session.get('user_id'):
         return redirect('/')
-    return render_template('signup.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = {'en': i18n.page_urls('en')['signup'], 'de': i18n.page_urls('de')['signup']}
+    return render_template('signup.html', lang=lang, t=i18n.t('signup', lang),
+                           nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/api/auth/signup', methods=['POST'])
 def api_signup():
@@ -248,6 +254,73 @@ def api_keys_status():
     return jsonify({'has_keys': has_api_keys(current_user_id())})
 
 
+# ── Broker credentials (Phase 1: storage + UI only, not wired into
+#    trading execution) ────────────────────────
+@bp.route('/broker-keys')
+@bp.route('/en/broker-keys')
+@bp.route('/de/broker-keys')
+@login_required
+def broker_keys_page():
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = {'en': i18n.page_urls('en')['broker_keys'], 'de': i18n.page_urls('de')['broker_keys']}
+    return render_template('broker_keys.html', server_ip=config.SERVER_PUBLIC_IP,
+                           lang=lang, t=i18n.t('broker_keys', lang), lang_urls=lang_urls)
+
+@bp.route('/api/broker/pairs')
+@login_required
+def api_broker_pairs():
+    from app.broker_credentials import list_available_pairs
+    return jsonify({'ok': True, 'pairs': list_available_pairs(), 'server_ip': config.SERVER_PUBLIC_IP})
+
+@bp.route('/api/broker/connections')
+@login_required
+def api_broker_connections():
+    from app.broker_credentials import list_connections
+    return jsonify({'ok': True, 'connections': list_connections(current_user_id())})
+
+@bp.route('/api/broker/connect', methods=['POST'])
+@login_required
+def api_broker_connect():
+    from app.broker_credentials import connect_or_reconnect
+    data = request.json or {}
+    result = connect_or_reconnect(
+        current_user_id(),
+        broker=data.get('broker', ''),
+        pair=data.get('pair', ''),
+        api_key=data.get('api_key', ''),
+        secret_key=data.get('secret_key', ''),
+        passphrase=data.get('passphrase', ''),
+        ip_address=request.remote_addr or '',
+    )
+    status_code = 429 if result.get('rate_limited') else (200 if result.get('ok') else 400)
+    return jsonify(result), status_code
+
+@bp.route('/api/broker/reverify/<int:cred_id>', methods=['POST'])
+@login_required
+def api_broker_reverify(cred_id):
+    from app.broker_credentials import reverify
+    result = reverify(cred_id, current_user_id(), ip_address=request.remote_addr or '')
+    status_code = 429 if result.get('rate_limited') else (200 if result.get('ok') else 400)
+    return jsonify(result), status_code
+
+@bp.route('/api/broker/disconnect', methods=['POST'])
+@login_required
+def api_broker_disconnect():
+    from app.broker_credentials import disconnect
+    data = request.json or {}
+    cred_id = data.get('id')
+    if not cred_id:
+        return jsonify({'ok': False, 'error': 'Missing connection id'}), 400
+    result = disconnect(
+        int(cred_id), current_user_id(),
+        password=data.get('password', ''),
+        totp_code=data.get('totp_code'),
+        ip_address=request.remote_addr or '',
+    )
+    return jsonify(result), (200 if result.get('ok') else 401)
+
+
 # ── Profile ───────────────────────────────────
 @bp.route('/api/user/profile')
 @login_required
@@ -312,121 +385,11 @@ def api_onboarding_complete():
     return jsonify({'ok': True})
 
 
-# ── Public performance page — risk-metric helpers ─────────────────────────
-# Read-only stats computed from existing trade records for /performance.
-# No trading logic, pair data, or clocks touched.
-
-# Fixed notional per fill, uniform across every pooled trade on both MEXC
-# and WEEX (see app.live_research / app.live_research_weex's own params) —
-# the basis for dollar-weighting the pooled headline stat in
-# api_performance() below.
-NOTIONAL_USDT_PER_FILL = 50
-
-def _days_running(first_iso):
-    """Whole days from an ISO UTC timestamp (with or without trailing 'Z')
-    to now. Never 0 once there's at least one trade, so the UI never
-    divides by zero."""
-    if not first_iso:
-        return 0
-    try:
-        first = datetime.fromisoformat(first_iso.replace('Z', '+00:00'))
-        now = datetime.now(first.tzinfo) if first.tzinfo else datetime.now()
-        return max(1, (now - first).days)
-    except Exception:
-        return 0
-
-
-def _max_consecutive_losses(returns):
-    worst = cur = 0
-    for r in returns:
-        if r < 0:
-            cur += 1
-            worst = max(worst, cur)
-        else:
-            cur = 0
-    return worst
-
-
-def _within_last_24h(trades):
-    """Trades whose closed_time_utc falls in the trailing 24h window from
-    now, newest first. Excludes anything with an unparseable/missing
-    closed_time_utc rather than guessing it belongs in the window."""
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
-    out = []
-    for t in trades:
-        ct = t.get('closed_time_utc')
-        if not ct:
-            continue
-        try:
-            dt = datetime.fromisoformat(ct.replace('Z', '+00:00'))
-        except Exception:
-            continue
-        if dt >= cutoff:
-            out.append(t)
-    out.sort(key=lambda t: t['closed_time_utc'], reverse=True)
-    return out
-
-
-def _breakdown_totals_pct(trades):
-    """Gross/Fee/Slippage/Net % totals for a set of trades, same convention
-    as _settled_totals in app.live_research: only trades whose
-    net_pct_adjusted has actually settled contribute (a still-pending
-    forced close is counted separately as pending_count, never assumed
-    zero-cost). Percentage sums — same unit as realized_pnl_pct_adjusted
-    used elsewhere on a single pair's page."""
-    settled = [t for t in trades if t.get('net_pct_adjusted') is not None]
-    pending = sum(1 for t in trades if t.get('net_pct_adjusted') is None)
-    if not settled:
-        return None
-    return {
-        'gross_pct':     round(sum(t['gross_pct'] for t in settled), 3),
-        'fee_pct':       round(sum(t['fee_pct'] for t in settled), 3),
-        'slippage_pct':  round(sum(t.get('slippage_pct') or 0 for t in settled), 3),
-        'net_pct':       round(sum(t['net_pct_adjusted'] for t in settled), 3),
-        'pending_count': pending,
-    }
-
-
-def _breakdown_totals_usd(trades, notional):
-    """Dollar equivalent of _breakdown_totals_pct, at a fixed notional per
-    trade — same dollar-weighted methodology as the rest of /performance's
-    pooled figures (see the headline-stat comment in api_performance)."""
-    settled = [t for t in trades if t.get('net_pct_adjusted') is not None]
-    pending = sum(1 for t in trades if t.get('net_pct_adjusted') is None)
-    if not settled:
-        return None
-    return {
-        'gross_usd':     round(sum(t['gross_pct'] / 100 * notional for t in settled), 2),
-        'fee_usd':       round(sum(t['fee_pct'] / 100 * notional for t in settled), 2),
-        'slippage_usd':  round(sum((t.get('slippage_pct') or 0) / 100 * notional for t in settled), 2),
-        'net_usd':       round(sum(t['net_pct_adjusted'] / 100 * notional for t in settled), 2),
-        'pending_count': pending,
-    }
-
-
-def _sharpe_sortino(trade_returns):
-    """Per-trade Sharpe/Sortino (mean / stdev of individual trade returns).
-    Deliberately NOT annualized: trades fire on signals, not on a fixed
-    interval, so scaling by sqrt(252) or similar would imply a precision
-    the sample doesn't support. Always paired with n in the response so
-    it's read next to its own sample size, not as a standalone figure."""
-    n = len(trade_returns)
-    if n < 5:
-        return {'sharpe': None, 'sortino': None, 'n': n}
-    mean = sum(trade_returns) / n
-    var  = sum((r - mean) ** 2 for r in trade_returns) / (n - 1)
-    std  = var ** 0.5
-    sharpe = round(mean / std, 2) if std > 0 else None
-    downside = [r for r in trade_returns if r < 0]
-    if len(downside) >= 2:
-        dstd = (sum(r ** 2 for r in downside) / len(downside)) ** 0.5
-        sortino = round(mean / dstd, 2) if dstd > 0 else None
-    else:
-        sortino = None
-    return {'sharpe': sharpe, 'sortino': sortino, 'n': n}
-
-
 # ── Public performance page ───────────────────
+# Risk-metric helpers and the expensive pooled computation now live in
+# app.performance_data (shared with scripts/build_performance_cache.py,
+# which precomputes api_performance()'s result on a cron interval — see
+# that module's docstring).
 @bp.route('/performance')
 def performance_page():
     from app.performance_changelog import CHANGELOG
@@ -442,278 +405,20 @@ def performance_changelog_page():
 @bp.route('/api/performance')
 def api_performance():
     """Public endpoint — real paper-trading results for the market-making
-    cohort shown on /performance: 8 pairs on MEXC (app.live_research) plus
-    2 pairs on WEEX (app.live_research_weex). Those modules only read their
-    source systems' already-computed state files
-    (/home/deploy/research/crypto_mm_mexc and .../crypto_mm_weex) — this
-    route pools their per-trade results into one combined book. Distinct
-    from the DCA bot and Strategy Lab elsewhere in this app."""
-    from app.live_research import get_live_research_detail as mexc_detail, PAIRS as MEXC_PAIRS
-    from app.live_research_weex import get_live_research_detail as weex_detail, PAIRS as WEEX_PAIRS
-
-    pair_details, pooled_trades, starts = [], [], []
-
-    for pair in MEXC_PAIRS:
-        d = mexc_detail(pair)
-        if not d:
-            continue
-        pair_details.append(d)
-        pooled_trades.extend(d['closed_trades'])
-        if d.get('start_date_utc'):
-            starts.append(d['start_date_utc'])
-
-    for pair in WEEX_PAIRS:
-        d = weex_detail(pair)
-        if not d:
-            continue
-        pair_details.append(d)
-        pooled_trades.extend(d['closed_trades'])
-        if d.get('start_date_utc'):
-            starts.append(d['start_date_utc'])
-
-    if not pooled_trades:
-        return jsonify({
-            'total_trades': 0, 'win_rate': 0, 'cumulative_net_pct': 0,
-            'avg_trade_pct': 0, 'best_trade_pct': 0, 'worst_trade_pct': 0,
-            'max_drawdown_pct': 0, 'sharpe': None, 'sortino': None,
-            'risk_sample_n': 0, 'max_consecutive_losses': 0,
-            'total_dollar_pnl': 0, 'equity_curve': [],
-            'cumulative_net_pct_adjusted': None, 'adjusted_trades_n': 0,
-            'avg_trade_pct_adjusted': None, 'best_trade_pct_adjusted': None,
-            'worst_trade_pct_adjusted': None, 'max_drawdown_pct_adjusted': None,
-            'sharpe_adjusted': None, 'sortino_adjusted': None,
-            'risk_sample_n_adjusted': 0, 'max_consecutive_losses_adjusted': None,
-            'total_dollar_pnl_adjusted': None, 'equity_curve_adjusted': [],
-            'win_rate_curve': [],
-            'days_running': 0, 'first_trade_date': None,
-            'pairs': [], 'notional_usdt_per_fill': 50,
-            'last_24h': {'closed_count': 0, 'open_count': 0, 'breakdown': None,
-                         'closed_trades': [], 'open_positions': []},
-        })
-
-    pooled_trades.sort(key=lambda t: t['closed_time_utc'])
-
-    total_trades = len(pooled_trades)
-
-    # Dollar-weighted pooled return — chosen over an equal-weighted average
-    # of the 10 pairs' own cumulative % because every trade across both
-    # exchanges already shares the same fixed $50 notional (see
-    # notional_usdt_per_fill), so dollar-weighting is directly supported by
-    # existing data rather than an invented allocation split. The previous
-    # version summed every trade's raw net_pct across all 10 independent
-    # pairs (e.g. ~294%) — that implicitly treats the pool as one $50 stake
-    # reused 518 times with zero cost of capital, not 518 independent $50
-    # bets, and is not a real portfolio return. Correct dollar-weighted
-    # return = total $ P&L / total $ deployed (each trade puts its own $50
-    # at risk), which for a uniform per-trade notional reduces exactly to
-    # the mean of each trade's own net_pct — verified by hand against each
-    # pair's own (cumulative % / trade count) figure, which lands in the
-    # same 0.3-0.8% band as this pooled result, not the old ~294%.
-    total_dollar_deployed = total_trades * NOTIONAL_USDT_PER_FILL
-    total_dollar_pnl = sum(t['net_pct'] / 100 * NOTIONAL_USDT_PER_FILL for t in pooled_trades)
-    cumulative_net_pct = round(total_dollar_pnl / total_dollar_deployed * 100, 3)
-    avg_trade_pct   = cumulative_net_pct  # same quantity: dollar-weighted mean == per-trade mean given uniform $50 sizing
-    best_trade_pct  = round(max(t['net_pct'] for t in pooled_trades), 4)
-    worst_trade_pct = round(min(t['net_pct'] for t in pooled_trades), 4)
-
-    # Pooled equity curve — cumulative DOLLAR P&L in time order, at the
-    # same fixed $50/trade notional used above. Dollars (not a re-summed
-    # %) because % is only additive across trades that share one common
-    # base — true here per-trade, but the curve needs a running total, and
-    # a dollar total is unambiguous where a running "cumulative %" isn't
-    # (see the headline-stat comment above for why the previous % version
-    # was misleading).
-    running_dollar = peak_dollar = 0.0
-    max_dd_dollar = 0.0
-    seen_ts = {}
-    for t in pooled_trades:
-        running_dollar = round(running_dollar + t['net_pct'] / 100 * NOTIONAL_USDT_PER_FILL, 2)
-        peak_dollar = max(peak_dollar, running_dollar)
-        max_dd_dollar = max(max_dd_dollar, peak_dollar - running_dollar)
-        try:
-            ts = int(datetime.fromisoformat(t['closed_time_utc'].replace('Z', '+00:00')).timestamp())
-        except Exception:
-            continue
-        seen_ts[ts] = running_dollar   # keep latest value per timestamp
-    equity = [{'time': ts, 'value': v} for ts, v in sorted(seen_ts.items())]
-    # Expressed as % of total $ deployed, same denominator as the headline
-    # return above, so the two figures are directly comparable.
-    max_drawdown_pct = round(max_dd_dollar / total_dollar_deployed * 100, 4)
-
-    trade_returns = [t['net_pct'] / 100 for t in pooled_trades]
-    risk = _sharpe_sortino(trade_returns)
-    max_consec = _max_consecutive_losses(trade_returns)
-
-    # Real settled equivalents of every stat above — same dollar-weighted
-    # methodology, restricted to trades that have actually settled
-    # (net_pct itself for a complete round-trip; net_pct minus real
-    # depth-modeled slippage for a forced close, once its adjustment cron
-    # run has picked it up — see app/live_research.py / app/
-    # live_research_weex.py's _load_adjustments/_apply_settlement).
-    # /performance renders ONLY these settled figures (raw stays in this
-    # response, just unused by the page) — a pair like NODLUSDT can have a
-    # positive raw sum but a negative real-slippage-adjusted one, so every
-    # figure here is computed from net_pct_adjusted directly rather than
-    # derived from (or assumed same-signed as) the raw figures above.
-    adjusted_trades = [t for t in pooled_trades if t.get('net_pct_adjusted') is not None]
-    if adjusted_trades:
-        total_dollar_deployed_adj = len(adjusted_trades) * NOTIONAL_USDT_PER_FILL
-        total_dollar_pnl_adj = sum(t['net_pct_adjusted'] / 100 * NOTIONAL_USDT_PER_FILL for t in adjusted_trades)
-        cumulative_net_pct_adjusted = round(total_dollar_pnl_adj / total_dollar_deployed_adj * 100, 3)
-        avg_trade_pct_adjusted   = cumulative_net_pct_adjusted
-        best_trade_pct_adjusted  = round(max(t['net_pct_adjusted'] for t in adjusted_trades), 4)
-        worst_trade_pct_adjusted = round(min(t['net_pct_adjusted'] for t in adjusted_trades), 4)
-
-        # Win rate off the same real settled figure — a still-pending
-        # forced close (excluded from adjusted_trades) contributes to
-        # neither wins nor the denominator, same as app/live_research.py's
-        # _win_rate().
-        win_rate = round(sum(1 for t in adjusted_trades if t['net_pct_adjusted'] > 0) / len(adjusted_trades) * 100, 1)
-
-        running_dollar_adj = peak_dollar_adj = 0.0
-        max_dd_dollar_adj = 0.0
-        seen_ts_adj = {}
-        # Cumulative win rate over time — same "as of this trade's close"
-        # logic as the equity curve below, tracking win rate instead of
-        # $P&L. adjusted_trades is already sorted by closed_time_utc
-        # (inherited from pooled_trades above), so this is a running
-        # count over the same sequence, deduping same-timestamp trades to
-        # their latest value exactly like the equity curve does.
-        wins_so_far = 0
-        seen_ts_wr = {}
-        for i, t in enumerate(adjusted_trades):
-            running_dollar_adj = round(running_dollar_adj + t['net_pct_adjusted'] / 100 * NOTIONAL_USDT_PER_FILL, 2)
-            peak_dollar_adj = max(peak_dollar_adj, running_dollar_adj)
-            max_dd_dollar_adj = max(max_dd_dollar_adj, peak_dollar_adj - running_dollar_adj)
-            if t['net_pct_adjusted'] > 0:
-                wins_so_far += 1
-            try:
-                ts = int(datetime.fromisoformat(t['closed_time_utc'].replace('Z', '+00:00')).timestamp())
-            except Exception:
-                continue
-            seen_ts_adj[ts] = running_dollar_adj
-            seen_ts_wr[ts] = round(wins_so_far / (i + 1) * 100, 1)
-        equity_adjusted = [{'time': ts, 'value': v} for ts, v in sorted(seen_ts_adj.items())]
-        win_rate_curve = [{'time': ts, 'value': v} for ts, v in sorted(seen_ts_wr.items())]
-        max_drawdown_pct_adjusted = round(max_dd_dollar_adj / total_dollar_deployed_adj * 100, 4)
-        total_dollar_pnl_adjusted = round(total_dollar_pnl_adj, 2)
-
-        trade_returns_adjusted = [t['net_pct_adjusted'] / 100 for t in adjusted_trades]
-        risk_adjusted = _sharpe_sortino(trade_returns_adjusted)
-        max_consec_adjusted = _max_consecutive_losses(trade_returns_adjusted)
-    else:
-        win_rate = 0
-        cumulative_net_pct_adjusted = None
-        avg_trade_pct_adjusted = None
-        best_trade_pct_adjusted = None
-        worst_trade_pct_adjusted = None
-        equity_adjusted = []
-        win_rate_curve = []
-        max_drawdown_pct_adjusted = None
-        total_dollar_pnl_adjusted = None
-        risk_adjusted = {'sharpe': None, 'sortino': None, 'n': 0}
-        max_consec_adjusted = None
-
-    first_start = min(starts) if starts else None
-
-    # Last 24 Hours — pooled across all 10 pairs. Built straight from each
-    # pair's own closed_trades/open_position (already computed above for
-    # pair_details), tagged with pair/exchange so the combined list reads
-    # sensibly. Same settled-only convention as the rest of the page for
-    # the dollar breakdown (see _breakdown_totals_usd) — a still-pending
-    # forced close counts toward closed_count but not the $ totals.
-    from app.pair_anonymizer import slug_for_key, scrub
-
-    last_24h_closed = []
-    for d in pair_details:
-        for t in d['closed_trades']:
-            tagged = dict(t)
-            tagged['pair'] = d['pair']
-            tagged['slug'] = slug_for_key(d['pair'])
-            tagged['exchange'] = d['exchange']
-            last_24h_closed.append(tagged)
-    last_24h_closed = _within_last_24h(last_24h_closed)
-
-    last_24h_open = []
-    for d in pair_details:
-        if d.get('open_position'):
-            op = dict(d['open_position'])
-            op['pair'] = d['pair']
-            op['slug'] = slug_for_key(d['pair'])
-            op['exchange'] = d['exchange']
-            last_24h_open.append(op)
-
-    last_24h = {
-        'closed_count':   len(last_24h_closed),
-        'open_count':     len(last_24h_open),
-        'breakdown':      _breakdown_totals_usd(last_24h_closed, NOTIONAL_USDT_PER_FILL),
-        'closed_trades':  last_24h_closed,
-        'open_positions': last_24h_open,
-    }
-
-    pairs_out = [{
-        'pair':              d['pair'],
-        'slug':              slug_for_key(d['pair']),
-        'exchange':          d['exchange'],
-        'suspended':         d['suspended'],
-        'days_running':      d['days_running'],
-        'trades':            d['complete_rts'] + d['forced_closes'],
-        'complete_rts':      d['complete_rts'],
-        'forced_closes':     d['forced_closes'],
-        'win_rate':          d['win_rate'],
-        'realized_pnl_pct':  d['realized_pnl_pct'],
-        'adjusted':          d.get('adjusted'),
-        'adjusted_note':     d.get('adjusted_note'),
-        'best_trade_pct':    d.get('best_trade_pct_adjusted'),
-        'worst_trade_pct':   d.get('worst_trade_pct_adjusted'),
-        'has_open_position': d['open_position'] is not None,
-        'risk_note':         d.get('risk_note'),
-        'status':            d.get('status'),
-        'status_label':      d.get('status_label'),
-        'live_since_utc':    d.get('live_since_utc'),
-        'paper_since_note':  d.get('paper_since_note'),
-    } for d in pair_details]
-
-    return jsonify(scrub({
-        'total_trades':       total_trades,
-        'win_rate':           win_rate,
-        # Raw figures — kept in the response for potential future reuse, but
-        # /performance no longer renders these; it shows the _adjusted
-        # fields below exclusively (see comment above adjusted_trades).
-        'cumulative_net_pct': cumulative_net_pct,
-        'avg_trade_pct':      avg_trade_pct,
-        'best_trade_pct':     best_trade_pct,
-        'worst_trade_pct':    worst_trade_pct,
-        'max_drawdown_pct':   max_drawdown_pct,
-        'sharpe':             risk['sharpe'],
-        'sortino':            risk['sortino'],
-        'risk_sample_n':      risk['n'],
-        'max_consecutive_losses': max_consec,
-        'total_dollar_pnl':   round(total_dollar_pnl, 2),
-        'equity_curve':       equity,
-        # Adjusted figures — what /performance actually displays.
-        'cumulative_net_pct_adjusted': cumulative_net_pct_adjusted,
-        'adjusted_trades_n':  len(adjusted_trades),
-        'avg_trade_pct_adjusted':      avg_trade_pct_adjusted,
-        'best_trade_pct_adjusted':     best_trade_pct_adjusted,
-        'worst_trade_pct_adjusted':    worst_trade_pct_adjusted,
-        'max_drawdown_pct_adjusted':   max_drawdown_pct_adjusted,
-        'sharpe_adjusted':             risk_adjusted['sharpe'],
-        'sortino_adjusted':            risk_adjusted['sortino'],
-        'risk_sample_n_adjusted':      risk_adjusted['n'],
-        'max_consecutive_losses_adjusted': max_consec_adjusted,
-        'total_dollar_pnl_adjusted':   total_dollar_pnl_adjusted,
-        'equity_curve_adjusted':       equity_adjusted,
-        'win_rate_curve':              win_rate_curve,
-        'days_running':       _days_running(first_start),
-        'first_trade_date':   first_start[:10] if first_start else None,
-        'pairs':              pairs_out,
-        'notional_usdt_per_fill': NOTIONAL_USDT_PER_FILL,
-        'last_24h':           last_24h,
-    }))
+    cohort shown on /performance: 8 pairs on MEXC plus 2 pairs on WEEX,
+    pooled into one combined book. The actual computation
+    (app.performance_data.compute_performance_data) is expensive — O(total
+    pooled trades), ~22k+ round trips and growing — so it is NOT run here.
+    It runs every 5 min from cron (scripts/build_performance_cache.py) and
+    this route just serves that cached result, which is why this needs no
+    per-request work beyond a file read."""
+    from app.performance_data import get_cached_performance
+    return jsonify(get_cached_performance())
 
 
 @bp.route('/performance/<path:pair>')
+@bp.route('/en/performance/<path:pair>')
+@bp.route('/de/performance/<path:pair>')
 def performance_detail_page(pair):
     """Public detail page for one of the 10 live market-making pairs listed
     on /performance (8 MEXC + 2 WEEX). Reuses the exact same
@@ -731,7 +436,8 @@ def performance_detail_page(pair):
     resolves to anything, by design."""
     from app.live_research import get_live_research_detail as mexc_detail, PAIRS as MEXC_PAIRS
     from app.live_research_weex import get_live_research_detail as weex_detail, PAIRS as WEEX_PAIRS
-    from app.pair_anonymizer import resolve_slug, scrub
+    from app.pair_anonymizer import resolve_slug, scrub, slug_for_key
+    from app.performance_data import _within_last_24h, _breakdown_totals_pct
     import json as _json
 
     key = resolve_slug(pair)
@@ -751,20 +457,52 @@ def performance_detail_page(pair):
         'breakdown':     _breakdown_totals_pct(last_24h_closed),
         'closed_trades': last_24h_closed,
     }
+
+    # "Weakest performer" flag for the "What you should know" section —
+    # derived from the same cached cohort win rates shown on /performance
+    # (lowest win rate among pairs with a settled win rate), never a
+    # hardcoded pair, so this tracks reality if the ranking ever changes.
+    from app.performance_data import get_cached_performance
+    cohort_pairs = get_cached_performance().get('pairs') or []
+    rated = [p for p in cohort_pairs if p.get('win_rate') is not None]
+    weakest_slug = min(rated, key=lambda p: p['win_rate'])['slug'] if rated else None
+    detail['is_weakest'] = (weakest_slug == slug_for_key(key))
+
     detail = scrub(detail)
 
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = {'en': f'/performance/{pair}', 'de': f'/de/performance/{pair}'}
     return render_template('performance_detail.html', pair=detail,
                            equity_json=_json.dumps(detail['equity']),
                            equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []),
-                           win_rate_curve_json=_json.dumps(detail.get('win_rate_curve') or []))
+                           win_rate_curve_json=_json.dumps(detail.get('win_rate_curve') or []),
+                           connect_href=i18n.page_urls(lang)['broker_keys'],
+                           lang=lang, t=i18n.t('performance_detail', lang), nav=i18n.nav(lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
 
 
 # ── Pages ─────────────────────────────────────
 @bp.route('/')
+@bp.route('/en')
+@bp.route('/de')
 def home():
     if session.get('user_id'):
         return redirect('/dashboard')
-    return render_template('landing.html')
+    from app.performance_data import get_cached_performance
+    import app.i18n as i18n
+    d = get_cached_performance()
+    stats = {
+        'pairs_count':  len(d.get('pairs') or []),
+        'total_trades': d.get('total_trades'),
+        'days_running': d.get('days_running'),
+    }
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = {'en': i18n.page_urls('en')['home'], 'de': i18n.page_urls('de')['home']}
+    return render_template('landing.html', stats=stats, lang=lang, t=i18n.t('landing', lang),
+                           nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
 
 @bp.route('/dashboard')
 @login_required
@@ -925,6 +663,29 @@ def twofa_setup_page():
 def how_it_works():
     return render_template('how_it_works.html')
 
+@bp.route('/methodology')
+@bp.route('/en/methodology')
+@bp.route('/de/methodology')
+def methodology_page():
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = {'en': i18n.page_urls('en')['methodology'], 'de': i18n.page_urls('de')['methodology']}
+    return render_template('methodology.html', lang=lang, t=i18n.t('methodology', lang),
+                           nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
+
+@bp.route('/faq')
+@bp.route('/en/faq')
+@bp.route('/de/faq')
+def faq_page():
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = {'en': i18n.page_urls('en')['faq'], 'de': i18n.page_urls('de')['faq']}
+    return render_template('faq.html', lang=lang, t=i18n.t('faq', lang), nav=i18n.nav(lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           faq_answer_placeholder=i18n.LEGAL_PLACEHOLDER_FAQ_ANSWER,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
+
 @bp.route('/legal/terms')
 def legal_terms():
     return render_template('legal/terms.html')
@@ -938,8 +699,15 @@ def legal_risk():
     return render_template('legal/risk.html')
 
 @bp.route('/pricing')
+@bp.route('/en/pricing')
+@bp.route('/de/pricing')
 def pricing_page():
-    return render_template('pricing.html', plans=PLANS)
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = {'en': i18n.page_urls('en')['pricing'], 'de': i18n.page_urls('de')['pricing']}
+    return render_template('pricing.html', plans=PLANS, lang=lang, t=i18n.t('pricing', lang),
+                           nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
 
 @bp.route('/billing')
 @login_required
@@ -1310,14 +1078,30 @@ def api_news():
 
 
 # ── Strategy Lab ──────────────────────────────
-# Real ticker names are shown as-is here, not anonymized — this whole
-# section sits behind strategy_lab_required (email allowlist), unlike
-# /performance below which is public and stays anonymized (see
-# app/pair_anonymizer.py, still used there).
+# Real ticker names are the primary display here — this whole section sits
+# behind strategy_lab_required (email allowlist), unlike /performance below
+# which is public and stays anonymized-only (see app/pair_anonymizer.py,
+# still used there). Every pair identifier on /strategy-lab additionally
+# shows its anonymized label alongside the real ticker (e.g.
+# "MINAUSDT (Pair A)") purely for cross-reference with /performance — same
+# mapping, sourced from app/pair_anonymizer.py, never duplicated here.
+def _add_display_labels(rows, id_key='pair'):
+    """Add the anonymized cross-reference label next to each row's real
+    pair identifier, without touching the identifier itself or adding a
+    URL slug — /strategy-lab's URLs stay real-ticker."""
+    from app.pair_anonymizer import anonymize_instance_id
+    label_field = 'anon_instance_label' if id_key == 'instance_id' else 'anon_label'
+    for row in rows:
+        row[label_field] = anonymize_instance_id(row[id_key])
+    return rows
+
+
 @bp.route('/strategy-lab')
 @strategy_lab_required
 def strategy_lab_page():
-    return render_template('strategy_lab.html')
+    from app.pair_anonymizer import label_for, REAL_SYMBOLS
+    pair_labels = {sym: label_for(sym) for sym in REAL_SYMBOLS}
+    return render_template('strategy_lab.html', pair_labels=pair_labels)
 
 @bp.route('/api/strategy-lab/public-stats')
 def api_strategy_lab_public_stats():
@@ -1342,7 +1126,7 @@ def api_strategy_lab_regime():
 def api_strategy_lab_live_research():
     """Read-only stats for MINA/SFP/XYO/GOAT/XPR/PIPPIN/S/NIL — separate MEXC market-making research system."""
     from app.live_research import get_live_research_stats
-    return jsonify(get_live_research_stats())
+    return jsonify(_add_display_labels(get_live_research_stats(), 'pair'))
 
 @bp.route('/api/strategy-lab/live-research-cohort')
 @strategy_lab_required
@@ -1351,7 +1135,7 @@ def api_strategy_lab_live_research_cohort():
     (7 pairs x 6 widths, started 2026-08-22) — same source system as
     live-research above, disjoint set of state keys."""
     from app.live_research import get_cohort_stats
-    return jsonify(get_cohort_stats())
+    return jsonify(_add_display_labels(get_cohort_stats(), 'instance_id'))
 
 @bp.route('/api/strategy-lab/live-research-hold-spread-matrix')
 @strategy_lab_required
@@ -1361,7 +1145,7 @@ def api_strategy_lab_live_research_hold_spread_matrix():
     2026-08-23) — same source system as live-research above, disjoint set
     of state keys from both the live pairs and the spread-width cohort."""
     from app.live_research import get_hold_spread_matrix_stats
-    return jsonify(get_hold_spread_matrix_stats())
+    return jsonify(_add_display_labels(get_hold_spread_matrix_stats(), 'instance_id'))
 
 @bp.route('/api/strategy-lab/live-research-nil-cohort')
 @strategy_lab_required
@@ -1371,7 +1155,7 @@ def api_strategy_lab_live_research_nil_cohort():
     disjoint set of state keys from the original 42-instance cohort (NIL
     is not one of that cohort's 7 pairs)."""
     from app.live_research import get_nil_cohort_stats
-    return jsonify(get_nil_cohort_stats())
+    return jsonify(_add_display_labels(get_nil_cohort_stats(), 'instance_id'))
 
 @bp.route('/api/strategy-lab/live-research-nil-hold-spread-matrix')
 @strategy_lab_required
@@ -1381,7 +1165,7 @@ def api_strategy_lab_live_research_nil_hold_spread_matrix():
     from the original 70-instance matrix (NIL is not one of that matrix's
     7 pairs)."""
     from app.live_research import get_nil_hold_spread_matrix_stats
-    return jsonify(get_nil_hold_spread_matrix_stats())
+    return jsonify(_add_display_labels(get_nil_hold_spread_matrix_stats(), 'instance_id'))
 
 @bp.route('/strategy-lab/live-research/<path:pair>')
 @strategy_lab_required
@@ -1393,10 +1177,12 @@ def live_research_detail_page(pair):
     of being misrouted. Real ticker in the URL — this page is behind
     strategy_lab_required, unlike the public /performance equivalent."""
     from app.live_research import get_live_research_detail
+    from app.pair_anonymizer import anonymize_instance_id
     import json as _json
     detail = get_live_research_detail(pair)
     if not detail:
         return redirect('/strategy-lab')
+    detail['anon_label'] = anonymize_instance_id(detail['pair'])
     return render_template('live_research_detail.html',
                            pair=detail, equity_json=_json.dumps(detail['equity']),
                            equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []),
@@ -1406,9 +1192,11 @@ def live_research_detail_page(pair):
 @strategy_lab_required
 def api_strategy_lab_live_research_detail(pair):
     from app.live_research import get_live_research_detail
+    from app.pair_anonymizer import anonymize_instance_id
     detail = get_live_research_detail(pair)
     if not detail:
         return jsonify({'error': 'Not found'}), 404
+    detail['anon_label'] = anonymize_instance_id(detail['pair'])
     return jsonify(detail)
 
 @bp.route('/api/strategy-lab/live-research-weex')
@@ -1418,7 +1206,7 @@ def api_strategy_lab_live_research_weex():
     market-making research system (different exchange, different fee
     schedule than the MEXC live-research above; see app/live_research_weex.py)."""
     from app.live_research_weex import get_live_research_stats
-    return jsonify(get_live_research_stats())
+    return jsonify(_add_display_labels(get_live_research_stats(), 'pair'))
 
 @bp.route('/api/strategy-lab/live-research-weex-cohort')
 @strategy_lab_required
@@ -1428,7 +1216,7 @@ def api_strategy_lab_live_research_weex_cohort():
     source system as live-research-weex above, disjoint set of state
     keys."""
     from app.live_research_weex import get_cohort_stats
-    return jsonify(get_cohort_stats())
+    return jsonify(_add_display_labels(get_cohort_stats(), 'instance_id'))
 
 @bp.route('/api/strategy-lab/live-research-weex-hold-spread-matrix')
 @strategy_lab_required
@@ -1438,7 +1226,7 @@ def api_strategy_lab_live_research_weex_hold_spread_matrix():
     same WEEX source system, disjoint set of state keys from both the live
     pairs and the spread-width cohort."""
     from app.live_research_weex import get_hold_spread_matrix_stats
-    return jsonify(get_hold_spread_matrix_stats())
+    return jsonify(_add_display_labels(get_hold_spread_matrix_stats(), 'instance_id'))
 
 @bp.route('/strategy-lab/live-research-weex/<path:pair>')
 @strategy_lab_required
@@ -1448,10 +1236,12 @@ def live_research_weex_detail_page(pair):
     systems' pair symbols aren't guaranteed disjoint long-term and the
     fee/params come from a different source file."""
     from app.live_research_weex import get_live_research_detail
+    from app.pair_anonymizer import anonymize_instance_id
     import json as _json
     detail = get_live_research_detail(pair)
     if not detail:
         return redirect('/strategy-lab')
+    detail['anon_label'] = anonymize_instance_id(detail['pair'])
     return render_template('live_research_detail.html',
                            pair=detail, equity_json=_json.dumps(detail['equity']),
                            equity_adjusted_json=_json.dumps(detail.get('equity_adjusted') or []),
@@ -1461,9 +1251,11 @@ def live_research_weex_detail_page(pair):
 @strategy_lab_required
 def api_strategy_lab_live_research_weex_detail(pair):
     from app.live_research_weex import get_live_research_detail
+    from app.pair_anonymizer import anonymize_instance_id
     detail = get_live_research_detail(pair)
     if not detail:
         return jsonify({'error': 'Not found'}), 404
+    detail['anon_label'] = anonymize_instance_id(detail['pair'])
     return jsonify(detail)
 
 @bp.route('/api/strategy-lab/toggle/<int:strategy_id>', methods=['POST'])

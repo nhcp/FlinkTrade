@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%2322c55e%22/><rect x=%223%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/><rect x=%223%22 y=%227%22 width=%2211%22 height=%223%22 fill=%22%23000%22/><rect x=%223%22 y=%2215%22 width=%228%22 height=%223%22 fill=%22%23000%22/><rect x=%2217%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23000%22/><rect x=%2221.5%22 y=%227%22 width=%223%22 height=%2218%22 fill=%22%23000%22/></svg>"><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22/><rect x=%228%22 y=%227%22 width=%224%22 height=%2218%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%227%22 width=%2216%22 height=%224%22 fill=%22%2322c55e%22/><rect x=%228%22 y=%2215%22 width=%2212%22 height=%224%22 fill=%22%2322c55e%22/></svg>">
-  <title>Sign Up — FlinkTrade</title>
+  <title>{{ t.title }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/static/css/style.css"/>
 </head>
@@ -12,75 +12,80 @@
 
   <div class="w-full max-w-md">
 
-    <!-- Logo -->
-    <div class="flex items-center justify-center gap-3 mb-8">
+    <!-- Logo + language toggle -->
+    <div class="flex items-center justify-center gap-3 mb-3 relative">
       <div class="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center text-black font-bold text-lg">FT</div>
       <span class="text-2xl font-bold text-white">Flink<span class="text-green-400">Trade</span></span>
+    </div>
+    <div class="flex items-center justify-center gap-1 text-xs font-semibold mb-5" aria-label="Language">
+      <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+      <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
     </div>
 
     <!-- Signup form -->
     <div id="form-card" class="bg-gray-900 border border-gray-800 rounded-2xl p-8">
-      <h1 class="text-xl font-bold text-white mb-1">Create account</h1>
-      <p class="text-gray-500 text-sm mb-6">Start paper trading with $1,000 virtual funds</p>
+      <h1 class="text-xl font-bold text-white mb-1">{{ t.h1 }}</h1>
+      <p class="text-gray-500 text-sm mb-2">{{ t.subhead }}</p>
+      <p class="mb-6"><a href="/performance" class="text-green-400 hover:text-green-300 text-sm font-medium underline">{{ t.view_performance }}</a></p>
 
       <div class="space-y-4">
 
         <!-- Full Name -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Full Name <span class="text-red-400">*</span></label>
-          <input id="full_name" type="text" placeholder="John Smith" class="input-field w-full" autocomplete="name"/>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_full_name }} <span class="text-red-400">*</span></label>
+          <input id="full_name" type="text" placeholder="{{ t.ph_full_name }}" class="input-field w-full" autocomplete="name"/>
         </div>
 
         <!-- Username -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Username <span class="text-red-400">*</span></label>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_username }} <span class="text-red-400">*</span></label>
           <input id="username" type="text" placeholder="satoshi" class="input-field w-full" autocomplete="username"/>
         </div>
 
         <!-- Email -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Email <span class="text-red-400">*</span></label>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_email }} <span class="text-red-400">*</span></label>
           <input id="email" type="email" placeholder="you@example.com" class="input-field w-full" autocomplete="email"/>
         </div>
 
         <!-- Phone -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Phone Number</label>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_phone }}</label>
           <input id="phone" type="tel" placeholder="+49 123 456 7890" class="input-field w-full" autocomplete="tel"/>
         </div>
 
         <!-- Address -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Address</label>
-          <input id="address" type="text" placeholder="Street, City, Country" class="input-field w-full" autocomplete="street-address"/>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_address }}</label>
+          <input id="address" type="text" placeholder="{{ t.ph_address }}" class="input-field w-full" autocomplete="street-address"/>
         </div>
 
         <!-- Password -->
         <div>
-          <label class="block text-xs text-gray-400 mb-1.5">Password <span class="text-red-400">*</span></label>
-          <input id="password" type="password" placeholder="At least 6 characters" class="input-field w-full" autocomplete="new-password"/>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_password }} <span class="text-red-400">*</span></label>
+          <input id="password" type="password" placeholder="{{ t.ph_password }}" class="input-field w-full" autocomplete="new-password"/>
         </div>
 
         <label class="flex items-start gap-2 cursor-pointer">
           <input type="checkbox" id="tos-check" class="mt-0.5 w-4 h-4 accent-green-500 cursor-pointer shrink-0"/>
-          <span class="text-xs text-gray-500">I agree to the <a href="/legal/terms" target="_blank" class="text-green-400 underline hover:no-underline">Terms of Service</a>, <a href="/legal/privacy" target="_blank" class="text-green-400 underline hover:no-underline">Privacy Policy</a>, and <a href="/legal/risk" target="_blank" class="text-green-400 underline hover:no-underline">Risk Disclosure</a>.</span>
+          <span class="text-xs text-gray-500">{{ t.tos_agree_pre }} <a href="/legal/terms" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_terms }}</a>{{ t.tos_and1 }} <a href="/legal/privacy" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_privacy }}</a>{{ t.tos_and2 }} <a href="/legal/risk" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_risk }}</a>{{ t.tos_end }}</span>
         </label>
 
         <div id="error-msg" class="hidden text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
 
         <button onclick="doSignup()" id="signup-btn"
           class="w-full py-2.5 bg-green-600 hover:bg-green-500 text-white font-semibold rounded-lg transition text-sm mt-2">
-          Create Account
+          {{ t.btn_create }}
         </button>
       </div>
 
       <div class="mt-5 bg-green-500/10 border border-green-500/20 rounded-lg px-3 py-2.5 text-xs text-green-400 text-center">
-        You'll start with <strong>$1,000 virtual USDT</strong> — no real money needed
+        {{ t.green_box | safe }}
       </div>
 
       <p class="text-center text-gray-500 text-sm mt-5">
-        Already have an account?
-        <a href="/login" class="text-green-400 hover:text-green-300 font-medium">Sign in</a>
+        {{ t.have_account }}
+        <a href="/login" class="text-green-400 hover:text-green-300 font-medium">{{ t.sign_in }}</a>
       </p>
     </div>
 
@@ -91,22 +96,23 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
         </svg>
       </div>
-      <h1 class="text-xl font-bold text-white mb-2">Check your email</h1>
-      <p class="text-gray-400 text-sm mb-1">We sent a verification link to</p>
+      <h1 class="text-xl font-bold text-white mb-2">{{ t.verify_h1 }}</h1>
+      <p class="text-gray-400 text-sm mb-1">{{ t.verify_sent_to }}</p>
       <p class="text-green-400 font-semibold text-sm mb-5" id="sent-to-email"></p>
-      <p class="text-gray-500 text-xs mb-6">Click the link in the email to activate your account. Check your spam folder if you don't see it.</p>
+      <p class="text-gray-500 text-xs mb-6">{{ t.verify_body }}</p>
       <button onclick="resendEmail()" id="resend-btn"
         class="w-full py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm rounded-lg transition mb-3">
-        Resend email
+        {{ t.btn_resend }}
       </button>
-      <a href="/login" class="block text-xs text-gray-600 hover:text-gray-400 transition">Back to login</a>
+      <a href="/login" class="block text-xs text-gray-600 hover:text-gray-400 transition">{{ t.back_to_login }}</a>
       <div id="resend-msg" class="hidden mt-3 text-xs text-green-400 bg-green-500/10 border border-green-500/20 rounded-lg px-3 py-2"></div>
     </div>
 
-    <p class="text-center text-gray-700 text-xs mt-6">Paper trading only — no real money involved</p>
+    <p class="text-center text-gray-700 text-xs mt-6">{{ t.bottom_note }}</p>
   </div>
 
   <script>
+  const T = {{ t | tojson }};
   let signedUpEmail = '';
   document.addEventListener('keydown', e => { if (e.key === 'Enter') doSignup(); });
 
@@ -119,15 +125,15 @@
     const password  = document.getElementById('password').value;
     const btn       = document.getElementById('signup-btn');
 
-    if (!full_name) { showError('Please enter your full name'); return; }
-    if (!username)  { showError('Please enter a username'); return; }
-    if (!email)     { showError('Please enter your email'); return; }
-    if (!password)  { showError('Please enter a password'); return; }
-    if (!document.getElementById('tos-check').checked) { showError('Please accept the Terms of Service to continue'); return; }
-    if (password.length < 6) { showError('Password must be at least 6 characters'); return; }
+    if (!full_name) { showError(T.err_full_name); return; }
+    if (!username)  { showError(T.err_username); return; }
+    if (!email)     { showError(T.err_email); return; }
+    if (!password)  { showError(T.err_password); return; }
+    if (!document.getElementById('tos-check').checked) { showError(T.err_tos); return; }
+    if (password.length < 6) { showError(T.err_pw_length); return; }
 
     btn.disabled    = true;
-    btn.textContent = 'Creating account...';
+    btn.textContent = T.btn_creating;
 
     try {
       const r = await fetch('/api/auth/signup', {
@@ -144,14 +150,18 @@
       } else if (r.ok) {
         window.location.href = r.redirect || '/login';
       } else {
-        showError(r.error || 'Signup failed');
+        // r.error, when present, is a backend-authored string (app/auth.py)
+        // shared with the English-only login/account flows — not
+        // translated here; T.err_signup_failed only covers the generic
+        // fallback when the backend gives no specific message.
+        showError(r.error || T.err_signup_failed);
         btn.disabled    = false;
-        btn.textContent = 'Create Account';
+        btn.textContent = T.btn_create;
       }
     } catch {
-      showError('Connection error — is the server running?');
+      showError(T.err_connection);
       btn.disabled    = false;
-      btn.textContent = 'Create Account';
+      btn.textContent = T.btn_create;
     }
   }
 
@@ -159,14 +169,14 @@
     const btn = document.getElementById('resend-btn');
     const msg = document.getElementById('resend-msg');
     btn.disabled = true;
-    btn.textContent = 'Sending...';
+    btn.textContent = T.resend_sending;
     await fetch('/api/auth/resend-verification', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({email: signedUpEmail})
     });
-    msg.textContent = 'Sent! Check your inbox and spam folder.';
+    msg.textContent = T.resend_msg;
     msg.classList.remove('hidden');
-    btn.textContent = 'Sent';
+    btn.textContent = T.resend_sent;
   }
 
   function showError(msg) {

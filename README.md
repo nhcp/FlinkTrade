@@ -330,6 +330,20 @@ All configuration is injected via environment variables — no hardcoded secrets
 | Brute force | Fail2ban on SSH |
 | Security headers | `X-Frame-Options`, `X-Content-Type-Options`, `X-XSS-Protection` |
 | Git hygiene | `.env`, `data/`, `*.db`, `*.pkl` all excluded from version control |
+| Broker credentials | Multi-user MEXC/WEEX API keys — Fernet-encrypted per-field, live-verified before storage, never displayed after saving, audit-logged (`app/broker_credentials.py`) |
+
+**⚠️ `ENCRYPTION_KEY` rotation is not implemented.** Both the legacy single-user
+Kraken key store (`app/crypto_keys.py`) and the multi-user broker credential
+store (`app/broker_credentials.py`, `user_broker_credentials` table) encrypt
+every field with Fernet under this one key. If `ENCRYPTION_KEY` in `.env` is
+ever changed, every already-stored ciphertext becomes permanently
+undecryptable (`Fernet.decrypt` fails under a different key) — this is not a
+theoretical edge case, it will silently break live trading for every
+connected user. Rotating the key requires a migration that, in one pass:
+decrypts every affected row under the OLD key, re-encrypts under the NEW
+key, and only then lets the old key be discarded. That migration does not
+exist yet — do not rotate `ENCRYPTION_KEY` in production without writing it
+first.
 
 ---
 

@@ -75,6 +75,12 @@ BOT_INTERVAL_SECONDS = 30
 DATA_FILE            = "data/trades.json"
 LOG_FILE             = "data/bot.log"
 
+# Server's outbound/public IP — shown to users during the broker-key connect
+# flow so they can allowlist it on their exchange account. Defaults to this
+# deployment's known IP (see CLAUDE.md "Server" section); override via .env
+# if the app ever moves hosts.
+SERVER_PUBLIC_IP = os.getenv("SERVER_PUBLIC_IP", "167.233.85.154")
+
 # ── Email (Resend.com) ────────────────────────
 RESEND_API_KEY              = os.getenv("RESEND_API_KEY", "")
 EMAIL_FROM                  = os.getenv("EMAIL_FROM", "FlinkTrade <noreply@flinktrade.com>")
