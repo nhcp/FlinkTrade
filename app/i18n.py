@@ -82,6 +82,18 @@ LEGAL_PLACEHOLDER_PERFORMANCE_DISCLAIMER = (
     "between simulated and real execution."
 )
 
+# Affiliate/referral sign-up links for the two supported brokers. These are
+# EXTERNAL destinations (weex.com / mexc.com), not internal site routes —
+# deliberately NOT part of page_urls()/toggle_urls(), which only ever
+# produce internal /de/ vs bare-English paths. The identical URL is used
+# regardless of site language; only the surrounding prompt text (in
+# BROKER_KEYS / PERFORMANCE_DETAIL's 'signup_prompt' / 'signup_here' keys)
+# is translated.
+REFERRAL_LINKS = {
+    'MEXC': 'https://www.mexc.com/acquisition/custom-sign-up?shareCode=mexc-4A1Ns',
+    'WEEX': 'https://www.weex.com/en/register?vipCode=j232',
+}
+
 
 def page_urls(lang: str) -> dict:
     """Lang-aware hrefs for the addressable in-scope pages (performance-
@@ -505,6 +517,8 @@ PERFORMANCE_DETAIL = {
         'pending_tooltip':   'Not yet computed for this trade',
         'connect_prompt':    'Ready to connect your own exchange account to this bot?',
         'connect_cta':       'Connect this bot →',
+        'signup_prompt':     "Don't have a {broker} account yet?",
+        'signup_here':       'Sign up here',
     },
     'de': {
         'title_suffix':      '— Live-Performance — flinktrade.com',
@@ -560,6 +574,8 @@ PERFORMANCE_DETAIL = {
         'pending_tooltip':   'Für diesen Trade noch nicht berechnet',
         'connect_prompt':    'Bereit, Ihr eigenes Exchange-Konto mit diesem Bot zu verbinden?',
         'connect_cta':       'Diesen Bot verbinden →',
+        'signup_prompt':     'Haben Sie noch kein {broker}-Konto?',
+        'signup_here':       'Hier registrieren',
     },
 }
 
@@ -597,6 +613,8 @@ BROKER_KEYS = {
         'label_pair':              'Trading Pair',
         'ph_select_broker_first':  'Select broker first…',
         'ph_select_pair':          'Select pair…',
+        'signup_prompt':           "Don't have a {broker} account yet?",
+        'signup_here':             'Sign up here',
         'btn_next':                'Next',
         'step2_title':             'Step 2 — Allowlist our server IP',
         'step2_sub':               "Add this IP address to your API key's IP allowlist on your broker — most exchanges reject API requests from unlisted IPs.",
@@ -670,6 +688,8 @@ BROKER_KEYS = {
         'label_pair':              'Handelspaar',
         'ph_select_broker_first':  'Zuerst Broker wählen…',
         'ph_select_pair':          'Paar wählen…',
+        'signup_prompt':           'Haben Sie noch kein {broker}-Konto?',
+        'signup_here':             'Hier registrieren',
         'btn_next':                'Weiter',
         'step2_title':             'Schritt 2 — Unsere Server-IP freischalten',
         'step2_sub':               'Fügen Sie diese IP-Adresse der IP-Allowlist Ihres API-Schlüssels bei Ihrem Broker hinzu — die meisten Exchanges lehnen API-Anfragen von nicht gelisteten IPs ab.',

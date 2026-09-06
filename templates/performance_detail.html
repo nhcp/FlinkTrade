@@ -303,6 +303,13 @@
   <div class="card p-6 sm:p-8 text-center">
     <p class="text-gray-400 text-sm mb-4">{{ t.connect_prompt }}</p>
     <a href="{{ connect_href }}" class="inline-block bg-green-500 hover:bg-green-400 text-black font-bold px-6 py-2.5 rounded-xl transition text-sm">{{ t.connect_cta }}</a>
+    {% if referral_link %}
+    <!-- External affiliate/referral link (weex.com / mexc.com) — deliberately
+         NOT run through urls.xxx (that helper is only for internal /de/
+         vs bare-English routing); only the surrounding prompt text is
+         translated via t.signup_prompt / t.signup_here. -->
+    <p class="text-gray-600 text-xs mt-4">{{ t.signup_prompt.format(broker=p.exchange) }} <a href="{{ referral_link }}" target="_blank" rel="noopener noreferrer" class="text-green-400 underline hover:text-green-300">{{ t.signup_here }}</a></p>
+    {% endif %}
   </div>
 
 </div>

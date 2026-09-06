@@ -286,7 +286,8 @@ def broker_keys_page():
     lang = i18n.resolve_lang(request.path)
     lang_urls = i18n.toggle_urls(i18n.page_urls('en')['broker_keys'], i18n.page_urls('de')['broker_keys'])
     return render_template('broker_keys.html', server_ip=config.SERVER_PUBLIC_IP,
-                           lang=lang, t=i18n.t('broker_keys', lang), lang_urls=lang_urls)
+                           lang=lang, t=i18n.t('broker_keys', lang), lang_urls=lang_urls,
+                           referral_links=i18n.REFERRAL_LINKS)
 
 @bp.route('/api/broker/pairs')
 @login_required
@@ -517,7 +518,8 @@ def performance_detail_page(pair):
                            connect_href=i18n.page_urls(lang)['broker_keys'],
                            lang=lang, t=i18n.t('performance_detail', lang), nav=i18n.nav(lang),
                            urls=i18n.page_urls(lang), lang_urls=lang_urls,
-                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE,
+                           referral_link=i18n.REFERRAL_LINKS.get(detail['exchange']))
 
 
 # ── Pages ─────────────────────────────────────
