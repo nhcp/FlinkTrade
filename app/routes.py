@@ -384,6 +384,39 @@ def api_live_portfolio_history():
         'summary': get_user_summary(current_user_id()),
     })
 
+@bp.route('/api/live-portfolio/report')
+@login_required
+def api_live_portfolio_report():
+    """On-demand PDF export (Phase 4). period comes from the client
+    (daily/weekly/monthly, validated against a fixed allowlist below); the
+    identity behind the report is ALWAYS current_user_id() — the session's
+    own user, matching every other route in this section. There is no
+    user_id/credential_id parameter here a client could pass to fetch
+    someone else's report (the IDOR case this whole section is built
+    around — see the block comment above live_portfolio_page()).
+
+    Report language is the account's stored preferred_language, not the
+    request path's lang — same precedent as transactional email (see
+    send_verification_email's lang=ulang call above); app.report_pdf's
+    module docstring has the full rationale."""
+    from app.report_pdf import generate_portfolio_report_pdf
+    from app.auth import get_user
+    from flask import Response
+
+    period = request.args.get('period', 'monthly')
+    if period not in ('daily', 'weekly', 'monthly'):
+        period = 'monthly'
+    user_id = current_user_id()
+    user = get_user(user_id) or {}
+    lang = user.get('preferred_language') or 'en'
+
+    pdf_bytes, filename = generate_portfolio_report_pdf(user_id, period, lang)
+    return Response(
+        pdf_bytes,
+        mimetype='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )
+
 
 # ── Profile ───────────────────────────────────
 @bp.route('/api/user/profile')

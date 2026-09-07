@@ -386,22 +386,37 @@ LEDGER_COLUMNS = [
 ]
 
 
-def list_user_trades(user_id: int, limit: int = 500) -> list[dict]:
+def list_user_trades(user_id: int, limit: int = 500, since: str | None = None,
+                      until: str | None = None) -> list[dict]:
     """Every ledger row for this user, most recent first — the per-user
     equivalent of crypto_mm_weex_live's real_trades.csv, scoped with the
     same WHERE user_id=? discipline as every other per-user query in this
     module/broker_credentials.py (no cross-user IDOR surface: callers pass
-    the SESSION's user_id, never a client-supplied one)."""
+    the SESSION's user_id, never a client-supplied one).
+
+    since/until optionally scope to a [since, until) timestamp_utc range —
+    same string-compare convention as get_user_realized_pnl below (pass in
+    the same 'YYYY-MM-DDTHH:MM:SSZ' shape). Added for the PDF report
+    (app.report_pdf), which needs a specific period's rows rather than
+    "most recent N"; every existing caller omits both and is unaffected."""
     conn = _conn()
-    rows = conn.execute(
-        'SELECT * FROM user_real_trades WHERE user_id=? ORDER BY timestamp_utc DESC, id DESC LIMIT ?',
-        (user_id, limit)
-    ).fetchall()
+    query = 'SELECT * FROM user_real_trades WHERE user_id=?'
+    params: list = [user_id]
+    if since is not None:
+        query += ' AND timestamp_utc >= ?'
+        params.append(since)
+    if until is not None:
+        query += ' AND timestamp_utc < ?'
+        params.append(until)
+    query += ' ORDER BY timestamp_utc DESC, id DESC LIMIT ?'
+    params.append(limit)
+    rows = conn.execute(query, params).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
 
-def get_user_performance_summary(user_id: int) -> dict:
+def get_user_performance_summary(user_id: int, since: str | None = None,
+                                  until: str | None = None) -> dict:
     """Realized-P&L summary from this user's own closed round trips only
     (event_type COMPLETE_RT / FORCED_CLOSE_BID / FORCED_CLOSE_ASK — the
     only rows with a net_pct, i.e. an actual settled trade; FILL_BID/
@@ -409,13 +424,22 @@ def get_user_performance_summary(user_id: int) -> dict:
     is net_pct applied to that trade's OWN notional_usdt (dollar-weighted,
     not a naive average of percentages — same methodology fix as
     app.performance_data's pooled headline stat, see that module's
-    'Fix inflated pooled headline stat' commit)."""
+    'Fix inflated pooled headline stat' commit).
+
+    since/until optionally scope to a [since, until) timestamp_utc range,
+    same convention as get_user_realized_pnl/list_user_trades — added for
+    the PDF report (app.report_pdf); existing callers omit both and get
+    the unscoped all-time summary exactly as before."""
     conn = _conn()
-    rows = conn.execute(
-        '''SELECT net_pct, notional_usdt FROM user_real_trades
-           WHERE user_id=? AND net_pct IS NOT NULL''',
-        (user_id,)
-    ).fetchall()
+    query = 'SELECT net_pct, notional_usdt FROM user_real_trades WHERE user_id=? AND net_pct IS NOT NULL'
+    params: list = [user_id]
+    if since is not None:
+        query += ' AND timestamp_utc >= ?'
+        params.append(since)
+    if until is not None:
+        query += ' AND timestamp_utc < ?'
+        params.append(until)
+    rows = conn.execute(query, params).fetchall()
     conn.close()
     closed = [dict(r) for r in rows]
     total_pnl_usd = sum((r['net_pct'] or 0) / 100 * (r['notional_usdt'] or 0) for r in closed)
@@ -429,6 +453,37 @@ def get_user_performance_summary(user_id: int) -> dict:
         'losses': losses,
         'win_rate': round(wins / num_trades * 100, 1) if num_trades else None,
     }
+
+
+def get_user_equity_curve(user_id: int, since: str | None = None,
+                           until: str | None = None) -> list[dict]:
+    """Cumulative dollar-P&L series for this user's closed real trades, in
+    chronological order — the per-user equivalent of app.performance_data's
+    pooled equity curve, same dollar-weighted methodology (each point is
+    net_pct applied to THAT trade's own notional_usdt, running total; see
+    get_user_performance_summary's docstring and performance_data.py's
+    'Pooled equity curve' comment). Returns
+    [{'timestamp_utc': ..., 'cumulative_pnl_usd': ...}, ...], oldest first.
+    Built for app.report_pdf's equity-curve chart; not used by the
+    dashboard (which only needs the single total_pnl_usd figure)."""
+    conn = _conn()
+    query = 'SELECT timestamp_utc, net_pct, notional_usdt FROM user_real_trades WHERE user_id=? AND net_pct IS NOT NULL'
+    params: list = [user_id]
+    if since is not None:
+        query += ' AND timestamp_utc >= ?'
+        params.append(since)
+    if until is not None:
+        query += ' AND timestamp_utc < ?'
+        params.append(until)
+    query += ' ORDER BY timestamp_utc ASC, id ASC'
+    rows = conn.execute(query, params).fetchall()
+    conn.close()
+    running = 0.0
+    curve = []
+    for r in rows:
+        running = round(running + (r['net_pct'] or 0) / 100 * (r['notional_usdt'] or 0), 4)
+        curve.append({'timestamp_utc': r['timestamp_utc'], 'cumulative_pnl_usd': running})
+    return curve
 
 
 def get_user_realized_pnl(user_id: int, since: str | None = None, until: str | None = None) -> float:

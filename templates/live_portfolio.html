@@ -22,8 +22,20 @@
   <div class="stat-card"><p class="stat-label">{{ t.stat_win_rate }}</p><p class="stat-value text-blue-400" id="sum-winrate">—</p></div>
   <div class="stat-card"><p class="stat-label">{{ t.stat_trades }}</p><p class="stat-value text-white" id="sum-trades">—</p></div>
 </div>
-<p id="summary-since" class="text-gray-600 text-xs mb-8"></p>
-<p id="summary-empty" class="hidden text-gray-600 text-sm mb-8">{{ t.no_summary_yet }}</p>
+<p id="summary-since" class="text-gray-600 text-xs mb-3"></p>
+<p id="summary-empty" class="hidden text-gray-600 text-sm mb-3">{{ t.no_summary_yet }}</p>
+
+<!-- PDF report download -->
+<div class="flex flex-wrap items-center gap-2 mb-8 bg-gray-900 border border-gray-800 rounded-xl px-4 py-3">
+  <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider mr-2">{{ t.report_heading }}</span>
+  <div class="flex items-center gap-1" role="group" aria-label="{{ t.report_heading }}">
+    <button type="button" data-range="daily" class="report-range-btn px-2.5 py-1 rounded-md text-xs font-semibold border border-gray-700 text-gray-300 hover:text-white">{{ t.range_daily }}</button>
+    <button type="button" data-range="weekly" class="report-range-btn px-2.5 py-1 rounded-md text-xs font-semibold border border-gray-700 text-gray-300 hover:text-white">{{ t.range_weekly }}</button>
+    <button type="button" data-range="monthly" class="report-range-btn px-2.5 py-1 rounded-md text-xs font-semibold border border-gray-700 text-gray-300 hover:text-white">{{ t.range_monthly }}</button>
+  </div>
+  <button id="download-pdf-btn" type="button" class="ml-auto px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white rounded-lg text-xs font-semibold transition">{{ t.btn_download_pdf }}</button>
+</div>
+<p id="pdf-error" class="hidden text-red-400 text-xs -mt-6 mb-8"></p>
 
 <!-- Connected bots + live balance/positions -->
 <div class="mb-4 flex items-center justify-between">
@@ -269,6 +281,58 @@ async function loadHistory() {
     document.getElementById('history-table-wrap').innerHTML = `<p class="text-center py-8 text-red-400 text-sm">${T.failed_to_load}</p>`;
   }
 }
+
+// ── PDF report download ──────────────────────────────────────────────
+let selectedRange = 'monthly';
+const rangeBtns = document.querySelectorAll('.report-range-btn');
+function paintRangeBtns() {
+  rangeBtns.forEach(b => {
+    const active = b.dataset.range === selectedRange;
+    b.classList.toggle('bg-gray-800', active);
+    b.classList.toggle('text-white', active);
+    b.classList.toggle('text-gray-300', !active);
+  });
+}
+rangeBtns.forEach(b => b.addEventListener('click', () => {
+  selectedRange = b.dataset.range;
+  paintRangeBtns();
+}));
+paintRangeBtns();
+
+function filenameFromDisposition(header, fallback) {
+  if (!header) return fallback;
+  const m = header.match(/filename="?([^"]+)"?/);
+  return m ? m[1] : fallback;
+}
+
+document.getElementById('download-pdf-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('download-pdf-btn');
+  const errEl = document.getElementById('pdf-error');
+  errEl.classList.add('hidden');
+  btn.disabled = true;
+  const originalLabel = btn.textContent;
+  btn.textContent = T.downloading_pdf;
+  try {
+    const resp = await fetch('/api/live-portfolio/report?period=' + encodeURIComponent(selectedRange));
+    if (!resp.ok) throw new Error('bad status');
+    const blob = await resp.blob();
+    const filename = filenameFromDisposition(resp.headers.get('Content-Disposition'), 'FlinkTrade-Report.pdf');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch {
+    errEl.textContent = T.err_pdf_failed;
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalLabel;
+  }
+});
 
 loadOverview();
 loadHistory();
