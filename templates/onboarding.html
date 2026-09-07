@@ -219,7 +219,7 @@ async function finish() {
   btn.disabled = true;
   btn.textContent = T.btn_loading;
   await fetch('/api/onboarding/complete', {method: 'POST'}).catch(() => {});
-  window.location.href = '{{ urls.home }}';
+  window.location.href = '{{ urls.live_portfolio }}';
 }
 </script>
 </body>
