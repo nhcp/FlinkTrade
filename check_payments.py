@@ -44,8 +44,8 @@ def _send_reminder_email(email: str, username: str, amount: float, days_overdue:
 Your FlinkTrade profit-share invoice of ${amount:.2f} is {days_overdue} days overdue.
 
 As a reminder, our model is simple:
-- You keep 75% of all profits
-- We take 25% only when you profit
+- You keep 50% of all profits
+- We take 50% only when you profit
 
 Please pay at {config.APP_URL}/billing to keep your bot running.
 

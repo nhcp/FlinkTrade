@@ -253,7 +253,15 @@ def connect_or_reconnect(user_id: int, broker: str, pair: str,
         return {'ok': False, 'error': error_msg}
 
     can_withdraw = bool(result.get('can_withdraw'))
-    if can_withdraw:
+    # WEEX is exempt: verified against WEEX's own API docs and a live call that
+    # canWithdraw on GET /api/v3/account is a vestigial, account-level field
+    # copied from Binance's schema — WEEX API keys can only ever be granted
+    # Read/Trade permissions (no Withdrawal option exists), and WEEX's Spot v3
+    # API has no withdrawal endpoint at all. So canWithdraw=True there is a
+    # false positive, not a real risk signal, and was blocking safe keys.
+    # Other brokers (e.g. MEXC) have not been verified the same way — keep
+    # blocking them until checked.
+    if can_withdraw and broker != 'WEEX':
         _audit(user_id, broker, 'withdrawal_permission_blocked',
                'Key has withdrawal permission enabled — rejected', ip_address)
         return {

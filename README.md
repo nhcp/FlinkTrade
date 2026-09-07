@@ -6,7 +6,7 @@
 ![Nginx](https://img.shields.io/badge/Nginx-reverse_proxy-green?logo=nginx)
 ![License](https://img.shields.io/badge/License-Private-red)
 
-Full-stack automated trading platform built with Python and Flask. Trades BTC/USD perpetual futures on Kraken Futures 24/7 using a proprietary dual-version AI signal engine. Monetised via a 25% profit-share model — no subscription, no flat fee.
+Full-stack automated trading platform built with Python and Flask. Trades BTC/USD perpetual futures on Kraken Futures 24/7 using a proprietary dual-version AI signal engine. Monetised via a 50% profit-share model — no subscription, no flat fee.
 
 Live at **[flinktrade.com](https://flinktrade.com)**
 
@@ -57,7 +57,7 @@ Live at **[flinktrade.com](https://flinktrade.com)**
 - **Contact form** — submissions stored in DB and optionally emailed
 
 ### Billing
-- 25% profit-share above a rolling high-watermark — no fee on losing months
+- 50% profit-share above a rolling high-watermark — no fee on losing months
 - Monthly Stripe invoicing with 14-day payment window
 - Bot auto-pauses on unpaid invoice, resumes on payment
 
@@ -141,7 +141,7 @@ FlinkTrade/
 │   ├── landing.html              # Public marketing homepage
 │   ├── how_it_works.html         # Public signal + risk explainer
 │   ├── performance.html          # Public live paper-trading results page
-│   ├── pricing.html              # Public pricing page (25% profit-share)
+│   ├── pricing.html              # Public pricing page (50% profit-share)
 │   ├── contact.html              # Public contact form
 │   ├── signup.html               # Registration with full profile fields
 │   ├── login.html                # Login with 2FA support

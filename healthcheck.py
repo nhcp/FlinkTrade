@@ -86,7 +86,7 @@ print(" REMAINING FROM ORIGINAL PLAN (not yet built)")
 print("=" * 50)
 remaining = [
     "Step 10: Dashboard UI — Version A/B panel, risk status panel, ML info panel",
-    "Step 12: Profit-share system (25%, high watermark, billing_cron.py)",
+    "Step 12: Profit-share system (50%, high watermark, billing_cron.py)",
     "Step 13: IC Markets IB referral tracker",
     "Step 14: Landing page + /how-it-works page",
     "Step 16: billing_cron.py + check_payments.py",

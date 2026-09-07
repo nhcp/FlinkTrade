@@ -17,14 +17,19 @@
 #    ACCESS-PASSPHRASE the account passphrase
 #    ACCESS-TIMESTAMP  same timestamp (ms since epoch) used in the signed string
 #
-#  Base URL: defaults to the public documented host (api-spot.weex.com),
-#  which is what an arbitrary end user's own API key/IP-allowlist pair
-#  authenticates against. One specific internal account on this host
-#  (~/research/crypto_mm_weex_live) needed a different, account-specific
-#  customer-API host per WEEX support — that is NOT a general requirement,
-#  so it is not defaulted here. If a future account needs a non-standard
-#  host, set WEEX_API_BASE_URL / WEEX_API_VERIFY_SSL in .env — never hardcode
-#  a second host in this file.
+#  Base URL: the general documented host (api-spot.weex.com) returns
+#  -1056 "Invalid IP address" for our accounts regardless of source IP —
+#  confirmed 2026-09-06 by WEEX support, who pointed both WEEX_LIVE and
+#  WEEX_WIFE at a dedicated customer-API host instead (self-signed cert,
+#  hence VERIFY_SSL defaulting to False). This mirrors DEFAULT_BASE_URL /
+#  DEFAULT_VERIFY_SSL in ~/research/crypto_mm_weex_live/src/brokers/weex.py,
+#  where that host was first verified live (GET /api/v3/time and GET
+#  /api/v3/account for both accounts). Per WEEX support's own wording: "if
+#  the service later changes IPs, ports, paths, or certificates, use the
+#  latest official access information." If that happens, do NOT edit the
+#  defaults below — instead set WEEX_API_BASE_URL (and, if a properly-signed
+#  cert is ever issued, WEEX_API_VERIFY_SSL=true) in .env, which overrides
+#  these defaults without touching this file.
 # ─────────────────────────────────────────────────────────────────────────────
 
 import base64
@@ -35,8 +40,11 @@ import time
 
 import requests
 
-BASE_URL = os.getenv('WEEX_API_BASE_URL', 'https://api-spot.weex.com')
-VERIFY_SSL = os.getenv('WEEX_API_VERIFY_SSL', 'true').strip().lower() not in ('false', '0', 'no')
+DEFAULT_BASE_URL = 'https://180.163.65.58:7036'
+DEFAULT_VERIFY_SSL = False
+
+BASE_URL = os.getenv('WEEX_API_BASE_URL', DEFAULT_BASE_URL)
+VERIFY_SSL = os.getenv('WEEX_API_VERIFY_SSL', str(DEFAULT_VERIFY_SSL)).strip().lower() not in ('false', '0', 'no')
 TIMEOUT_S = 15
 
 

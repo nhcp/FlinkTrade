@@ -71,7 +71,7 @@ def run():
         amount = inv['amount_owed']
         total_owed += amount
         _log(f"  {u['username']} ({u['email']}): net ${inv['net_above_hwm']:.2f} above HWM → "
-             f"invoice ${amount:.2f} (25%)")
+             f"invoice ${amount:.2f} (50%)")
 
         # Create Stripe invoice if configured
         stripe_key = os.getenv('STRIPE_SECRET_KEY', '')
