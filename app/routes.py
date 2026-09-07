@@ -13,15 +13,13 @@ from app.profit_share import (
     get_profit_share_status, get_invoices, is_bot_paused,
     handle_stripe_webhook as ps_stripe_webhook
 )
-from app.backtester import run_backtest
 from app.auth import (create_user, verify_user, verify_email_token, new_verification_token,
                       get_user_by_email, setup_2fa, enable_2fa, disable_2fa, verify_2fa,
                       update_profile, change_password)
 from app.email import send_verification_email, send_welcome_email
-from app.crypto_keys import save_api_keys, get_api_keys, has_api_keys, delete_api_keys
 from app.contact import save_message, send_contact_email, init_contact_table
 init_contact_table()
-import config, os, json, subprocess, signal as sig_module
+import config, os
 from datetime import datetime, timedelta, timezone
 
 bp = Blueprint('main', __name__)
@@ -256,30 +254,6 @@ def api_2fa_status():
     from app.auth import get_user
     user = get_user(current_user_id())
     return jsonify({'enabled': bool(user and user.get('totp_enabled'))})
-
-
-# ── API key routes ────────────────────────────
-@bp.route('/api/user/api-keys', methods=['POST'])
-@login_required
-def api_save_keys():
-    """Encrypt and store the user's Kraken API keys."""
-    data       = request.json or {}
-    api_key    = (data.get('api_key')    or '').strip()
-    api_secret = (data.get('api_secret') or '').strip()
-    if not api_key or not api_secret:
-        return jsonify({'ok': False, 'error': 'Both api_key and api_secret are required'})
-    return jsonify(save_api_keys(current_user_id(), api_key, api_secret))
-
-@bp.route('/api/user/api-keys', methods=['DELETE'])
-@login_required
-def api_delete_keys():
-    delete_api_keys(current_user_id())
-    return jsonify({'ok': True})
-
-@bp.route('/api/user/api-keys/status')
-@login_required
-def api_keys_status():
-    return jsonify({'has_keys': has_api_keys(current_user_id())})
 
 
 # ── Broker credentials (Phase 1: storage + UI only, not wired into
@@ -649,21 +623,11 @@ def portfolio():
 def history():
     return render_template('history.html')
 
-@bp.route('/backtest')
-@login_required
-def backtest_page():
-    return render_template('backtest.html')
-
 @bp.route('/account')
 @login_required
 def account_page():
     from app.auth import get_user
     return render_template('account.html', current_user=get_user(current_user_id()))
-
-@bp.route('/settings')
-@login_required
-def settings_page():
-    return render_template('settings.html')
 
 @bp.route('/settings/2fa')
 @login_required
@@ -750,11 +714,6 @@ def pricing_page():
 @login_required
 def billing_page():
     return render_template('billing.html')
-
-@bp.route('/logs')
-@login_required
-def logs_page():
-    return render_template('logs.html')
 
 @bp.route('/markets')
 @login_required
@@ -844,15 +803,6 @@ def api_risk_status():
         except Exception:
             pass
     return jsonify(data)
-
-
-@bp.route('/api/account-balance')
-@login_required
-def api_account_balance():
-    if config.TRADING_MODE != 'live':
-        return jsonify({'status': 'paper', 'message': 'Set TRADING_MODE=live in .env to see Kraken balance'})
-    from app.kraken_trader import get_account_balance
-    return jsonify(get_account_balance())
 
 
 # ── Billing ───────────────────────────────────────────────────────────────────
@@ -1453,15 +1403,6 @@ def api_reset():
     return jsonify(reset_paper_account(user_id=current_user_id()))
 
 
-# ── API: Backtesting ──────────────────────────
-@bp.route('/api/backtest')
-@login_required
-def api_backtest():
-    symbol = request.args.get('symbol', config.DEFAULT_COIN)
-    limit  = int(request.args.get('limit', 500))
-    return jsonify(run_backtest(symbol, candle_limit=limit))
-
-
 # ── API: Bot Control ──────────────────────────
 def _pid_file():
     return os.path.join(BASE_DIR, 'data', 'bot.pid')
@@ -1509,148 +1450,6 @@ def api_bot_status():
         except (ProcessLookupError, ValueError):
             os.remove(pid_file)
     return jsonify({'running': running, 'pid': pid})
-
-@bp.route('/api/bot/start', methods=['POST'])
-@login_required
-def api_bot_start():
-    pid_file   = _pid_file()
-    log_file   = os.path.join(BASE_DIR, config.LOG_FILE)
-    bot_script = os.path.join(BASE_DIR, 'bot.py')
-
-    if os.path.exists(pid_file):
-        try:
-            with open(pid_file) as f:
-                pid = int(f.read().strip())
-            os.kill(pid, 0)
-            return jsonify({'status': 'error', 'message': 'Bot already running'})
-        except (ProcessLookupError, ValueError):
-            os.remove(pid_file)
-
-    os.makedirs(os.path.join(BASE_DIR, 'data'), exist_ok=True)
-    log_handle = open(log_file, 'a')
-    proc = subprocess.Popen(['python3', bot_script], stdout=log_handle, stderr=log_handle, cwd=BASE_DIR)
-    with open(pid_file, 'w') as f:
-        f.write(str(proc.pid))
-    return jsonify({'status': 'ok', 'pid': proc.pid})
-
-@bp.route('/api/bot/stop', methods=['POST'])
-@login_required
-def api_bot_stop():
-    pid_file = _pid_file()
-    if not os.path.exists(pid_file):
-        return jsonify({'status': 'error', 'message': 'Bot not running'})
-    try:
-        with open(pid_file) as f:
-            pid = int(f.read().strip())
-        os.kill(pid, sig_module.SIGTERM)
-        os.remove(pid_file)
-        return jsonify({'status': 'ok'})
-    except (ProcessLookupError, ValueError):
-        if os.path.exists(pid_file):
-            os.remove(pid_file)
-        return jsonify({'status': 'ok', 'message': 'Already stopped'})
-
-
-# ── API: Logs ─────────────────────────────────
-@bp.route('/api/logs')
-@login_required
-def api_logs():
-    log_file = os.path.join(BASE_DIR, config.LOG_FILE)
-    try:
-        with open(log_file) as f:
-            lines = f.readlines()
-        return jsonify({'logs': [l.rstrip() for l in lines[-200:]]})
-    except FileNotFoundError:
-        return jsonify({'logs': []})
-
-@bp.route('/api/logs/clear', methods=['POST'])
-@login_required
-def api_logs_clear():
-    log_file = os.path.join(BASE_DIR, config.LOG_FILE)
-    open(log_file, 'w').close()
-    return jsonify({'status': 'ok'})
-
-
-# ── API: Settings ─────────────────────────────
-def _settings_file(user_id=None):
-    if user_id:
-        return os.path.join(BASE_DIR, 'data', 'users', str(user_id), 'settings.json')
-    return os.path.join(BASE_DIR, 'data', 'settings.json')
-
-def _load_settings(user_id=None):
-    path = _settings_file(user_id)
-    if os.path.exists(path):
-        with open(path) as f:
-            return json.load(f)
-    return {}
-
-@bp.route('/api/settings', methods=['GET'])
-@login_required
-def api_get_settings():
-    o = _load_settings(current_user_id())
-    return jsonify({
-        'coins':            o.get('coins',            config.COINS),
-        'default_coin':     o.get('default_coin',     config.DEFAULT_COIN),
-        'timeframe':        o.get('timeframe',        config.TIMEFRAME),
-        'risk_per_trade':   o.get('risk_per_trade',   config.RISK_PER_TRADE),
-        'stop_loss_pct':    o.get('stop_loss_pct',    config.STOP_LOSS_PCT),
-        'take_profit_pct':  o.get('take_profit_pct',  config.TAKE_PROFIT_PCT),
-        'rsi_oversold':              o.get('rsi_oversold',              config.RSI_OVERSOLD),
-        'rsi_overbought':            o.get('rsi_overbought',            config.RSI_OVERBOUGHT),
-        'atr_sl_mult':               o.get('atr_sl_mult',               config.ATR_SL_MULT),
-        'atr_tp_mult':               o.get('atr_tp_mult',               config.ATR_TP_MULT),
-        'trailing_start_mult':       o.get('trailing_start_mult',       config.TRAILING_START_MULT),
-        'trailing_sl_mult':          o.get('trailing_sl_mult',          config.TRAILING_SL_MULT),
-        'ml_confidence_threshold':   o.get('ml_confidence_threshold',   config.ML_CONFIDENCE_THRESHOLD),
-        'ml_confirm_threshold':      o.get('ml_confirm_threshold',      config.ML_CONFIRM_THRESHOLD),
-        'max_open_positions':        o.get('max_open_positions',        config.MAX_OPEN_POSITIONS),
-        'telegram_enabled':          o.get('telegram_enabled',          config.TELEGRAM_ENABLED),
-        'telegram_token':            o.get('telegram_token',            config.TELEGRAM_BOT_TOKEN),
-        'telegram_chat_id':          o.get('telegram_chat_id',          config.TELEGRAM_CHAT_ID),
-        'trading_mode':              config.TRADING_MODE,
-        'use_testnet':               o.get('use_testnet',               config.USE_TESTNET),
-    })
-
-@bp.route('/api/settings', methods=['POST'])
-@login_required
-def api_save_settings():
-    data    = request.json
-    uid     = current_user_id()
-    allowed = [
-        'timeframe', 'risk_per_trade', 'stop_loss_pct', 'take_profit_pct',
-        'rsi_oversold', 'rsi_overbought',
-        'atr_sl_mult', 'atr_tp_mult', 'trailing_start_mult', 'trailing_sl_mult',
-        'ml_confidence_threshold', 'ml_confirm_threshold', 'max_open_positions',
-        'telegram_enabled', 'telegram_token', 'telegram_chat_id',
-    ]
-
-    # Save per-user settings
-    user_path = _settings_file(uid)
-    os.makedirs(os.path.dirname(user_path), exist_ok=True)
-    current = _load_settings(uid)
-    for key in allowed:
-        if key in data:
-            current[key] = data[key]
-    with open(user_path, 'w') as f:
-        json.dump(current, f, indent=2)
-
-    # Also write to global data/settings.json so the bot process picks it up
-    global_path = os.path.join(BASE_DIR, 'data', 'settings.json')
-    try:
-        global_s = {}
-        if os.path.exists(global_path):
-            with open(global_path) as f:
-                global_s = json.load(f)
-        for key in allowed:
-            if key in data:
-                global_s[key] = data[key]
-        with open(global_path, 'w') as f:
-            json.dump(global_s, f, indent=2)
-    except Exception:
-        pass
-
-    return jsonify({'status': 'ok', 'message': 'Settings saved. Restart the bot for changes to take effect.'})
-
 
 # ── Notifications ─────────────────────────────────────────────────────────────
 

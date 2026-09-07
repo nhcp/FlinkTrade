@@ -51,7 +51,7 @@
     </div>
   </div>
 
-  <a href="/settings" class="text-sm text-gray-500 hover:text-white transition">← Back to Settings</a>
+  <a href="/account" class="text-sm text-gray-500 hover:text-white transition">← Back to Account</a>
 </div>
 
 <script>
@@ -91,7 +91,7 @@ async function enableTwoFA() {
   if (res.ok) {
     okEl.classList.remove('hidden');
     document.getElementById('enable-code').disabled = true;
-    setTimeout(() => window.location.href = '/settings', 2000);
+    setTimeout(() => window.location.href = '/account', 2000);
   } else {
     errEl.textContent = res.error || 'Invalid code — try again';
     errEl.classList.remove('hidden');

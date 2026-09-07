@@ -15,10 +15,6 @@ COINS          = ["PI_XBTUSD", "PI_ETHUSD", "PF_SOLUSD"]  # Version B trades all
 # Trading mode: "paper" (safe default) or "live"
 TRADING_MODE   = os.getenv("TRADING_MODE", "paper")
 
-# Kraken API credentials (only needed for live trading — Step 7)
-KRAKEN_API_KEY    = os.getenv("KRAKEN_API_KEY", "")
-KRAKEN_API_SECRET = os.getenv("KRAKEN_API_SECRET", "")
-
 # ── Timeframes ────────────────────────────────
 TIMEFRAME    = "5m"   # signal timeframe (5 min candles)
 TIMEFRAME_1H = "1h"   # trend filter timeframe

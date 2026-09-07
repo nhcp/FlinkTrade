@@ -81,7 +81,7 @@ import os
 import sqlite3
 from datetime import datetime, timedelta
 
-from app.crypto_keys import _get_fernet
+from app.crypto_utils import _get_fernet
 from app.brokers import get_account_balance as broker_get_account_balance
 from app.brokers import BrokerNotSupported
 

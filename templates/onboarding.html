@@ -205,12 +205,6 @@ function goStep2() {
 function goStep3() { setStep(3); }
 
 async function savePrefsAndNext() {
-  const tg = document.getElementById('ob-tg').checked;
-  // Save mode preference to settings (best-effort, non-blocking)
-  fetch('/api/settings', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ telegram_enabled: tg }),
-  }).catch(() => {});
   setStep(4);
 }
 

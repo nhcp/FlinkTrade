@@ -129,19 +129,6 @@ def open_trade(symbol, side, price, signal_data, atr=None, user_id=None):
     from app.telegram import alert_trade_opened
     alert_trade_opened(trade)
 
-    # ── Live execution ────────────────────────────
-    if config.TRADING_MODE == 'live':
-        from app.kraken_trader import place_order, btc_qty_to_contracts
-        contracts   = btc_qty_to_contracts(quantity, price)
-        live_result = place_order(symbol, side.lower(), contracts)
-        if live_result['status'] == 'ok':
-            trade['live_order_id'] = live_result['order_id']
-            state['positions'][symbol] = trade
-            _save_state(state, user_id)
-            _log(f"  🔴 LIVE order placed — ID: {live_result['order_id']} ({contracts} contracts)")
-        else:
-            _log(f"  ⚠️ LIVE order FAILED: {live_result['message']} (paper trade recorded)")
-
     return {'status': 'ok', 'trade': trade}
 
 
@@ -175,15 +162,6 @@ def close_trade(symbol, current_price, reason='manual', user_id=None):
     _log(f"CLOSED {pos['side']} {symbol} @ ${current_price:.4f} | PnL: ${pnl:.2f} ({closed['pnl_pct']}%) | {reason}")
     from app.telegram import alert_trade_closed
     alert_trade_closed(closed, state['balance'])
-
-    # ── Live execution ────────────────────────────
-    if config.TRADING_MODE == 'live':
-        from app.kraken_trader import close_position
-        live_result = close_position(symbol)
-        if live_result['status'] == 'ok':
-            _log(f"  🔴 LIVE position closed — ID: {live_result.get('order_id', '')}")
-        else:
-            _log(f"  ⚠️ LIVE close FAILED: {live_result['message']}")
 
     return {'status': 'ok', 'trade': closed}
 
