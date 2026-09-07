@@ -431,6 +431,27 @@ def get_user_performance_summary(user_id: int) -> dict:
     }
 
 
+def get_user_realized_pnl(user_id: int, since: str | None = None, until: str | None = None) -> float:
+    """Dollar-weighted realized P&L for this user's closed real trades
+    (net_pct applied to each trade's own notional_usdt — same methodology
+    as get_user_performance_summary's total_pnl_usd), optionally scoped to
+    a [since, until) timestamp_utc range for period-based billing. Bounds
+    are compared as strings, so pass them in the same 'YYYY-MM-DDTHH:MM:SSZ'
+    shape produced by live_trade.py's now_utc()."""
+    conn = _conn()
+    query = 'SELECT net_pct, notional_usdt FROM user_real_trades WHERE user_id=? AND net_pct IS NOT NULL'
+    params: list = [user_id]
+    if since is not None:
+        query += ' AND timestamp_utc >= ?'
+        params.append(since)
+    if until is not None:
+        query += ' AND timestamp_utc < ?'
+        params.append(until)
+    rows = conn.execute(query, params).fetchall()
+    conn.close()
+    return round(sum((r['net_pct'] or 0) / 100 * (r['notional_usdt'] or 0) for r in rows), 2)
+
+
 def append_trade_ledger(row: dict) -> None:
     """`row` must include user_id and credential_id plus whatever subset
     of LEDGER_COLUMNS applies to this event_type (missing keys stored as

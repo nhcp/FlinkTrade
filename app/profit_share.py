@@ -1,12 +1,12 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #  profit_share.py  —  FlinkTrade monetization engine
 #
-#  Model: FREE for everyone. 25% of net monthly profit above high watermark.
+#  Model: FREE for everyone. 50% of net monthly profit above high watermark.
 #
 #  High watermark logic:
 #    - HWM starts at STARTING_BALANCE ($10,000).
 #    - At month-end, net_profit = balance - HWM.
-#    - If net_profit > 0: invoice = net_profit × 25%; HWM updates to current balance.
+#    - If net_profit > 0: invoice = net_profit × 50%; HWM updates to current balance.
 #    - If net_profit <= 0: invoice = $0; HWM stays put (loss carry-forward).
 #    - Platform never collects on recovered losses, only on new all-time highs.
 #
@@ -23,7 +23,7 @@ import config
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH  = os.path.join(BASE_DIR, 'data', 'users.db')
 
-PROFIT_SHARE_PCT    = float(os.getenv('PROFIT_SHARE_PCT', '0.25'))
+PROFIT_SHARE_PCT    = float(os.getenv('PROFIT_SHARE_PCT', '0.5'))
 GRACE_PERIOD_DAYS   = int(os.getenv('PAYMENT_GRACE_DAYS', '14'))
 MIN_INVOICE_AMOUNT  = 1.00  # don't invoice under $1
 
@@ -40,7 +40,7 @@ def ensure_billing_table():
             gross_profit        REAL    NOT NULL DEFAULT 0.0,
             high_watermark      REAL    NOT NULL,
             net_above_hwm       REAL    NOT NULL DEFAULT 0.0,
-            share_pct           REAL    NOT NULL DEFAULT 0.25,
+            share_pct           REAL    NOT NULL DEFAULT 0.5,
             amount_owed         REAL    NOT NULL DEFAULT 0.0,
             amount_paid         REAL    NOT NULL DEFAULT 0.0,
             status              TEXT    NOT NULL DEFAULT 'pending',
@@ -83,19 +83,39 @@ def get_current_high_watermark(user_id: int) -> float:
 
 
 def get_monthly_profit(user_id: int, year: int, month: int) -> float:
-    """Sum of realised P&L for trades closed in the given calendar month."""
-    from app.trader import _load_state
-    state = _load_state(user_id)
-    total = 0.0
-    for t in state['trades']:
-        raw = t.get('exit_time') or ''
-        try:
-            dt = datetime.fromisoformat(raw)
-            if dt.year == year and dt.month == month:
-                total += t.get('pnl', 0)
-        except Exception:
-            pass
-    return round(total, 2)
+    """Sum of realised P&L (dollar-weighted, net of fees/slippage) for this
+    user's REAL closed trades in the given calendar month — from
+    user_real_trades, the same ledger /live-portfolio reads, not the paper
+    simulation state."""
+    from app.live_execution import get_user_realized_pnl
+    since = f'{year:04d}-{month:02d}-01T00:00:00Z'
+    if month == 12:
+        until = f'{year + 1:04d}-01-01T00:00:00Z'
+    else:
+        until = f'{year:04d}-{month + 1:02d}-01T00:00:00Z'
+    return get_user_realized_pnl(user_id, since=since, until=until)
+
+
+def get_real_balance(user_id: int) -> float:
+    """Notional account balance used for HWM comparisons: a fixed baseline
+    (config.STARTING_BALANCE) plus this user's all-time realized REAL P&L.
+    Replaces the old paper-simulation state.json balance, which started at
+    a fake $1,000 and never moved."""
+    from app.live_execution import get_user_realized_pnl
+    return round(config.STARTING_BALANCE + get_user_realized_pnl(user_id), 2)
+
+
+def get_user_share_pct(user_id: int) -> float:
+    """Effective profit-share rate for this user: an admin-set per-user
+    override (users.profit_share_pct) if one has been set, else the
+    platform default (PROFIT_SHARE_PCT). The DB column defaults to 0.0 and
+    no admin flow currently offers 0% as a deliberate choice, so a stored
+    0 is treated as 'no override' rather than 'comp this user to 0%'."""
+    conn = _conn()
+    row = conn.execute('SELECT profit_share_pct FROM users WHERE id=?', (user_id,)).fetchone()
+    conn.close()
+    pct = float(row['profit_share_pct']) if row and row['profit_share_pct'] else 0.0
+    return pct if pct > 0 else PROFIT_SHARE_PCT
 
 
 def calculate_monthly_invoice(user_id: int, year: int, month: int) -> dict:
@@ -118,12 +138,12 @@ def calculate_monthly_invoice(user_id: int, year: int, month: int) -> dict:
     hwm          = get_current_high_watermark(user_id)
     gross_profit = get_monthly_profit(user_id, year, month)
 
-    # Net profit above HWM
-    from app.trader import _load_state
-    current_balance = _load_state(user_id)['balance']
+    # Net profit above HWM, computed off the REAL trading ledger
+    current_balance = get_real_balance(user_id)
     net_above = max(0.0, current_balance - hwm)
 
-    amount_owed = round(net_above * PROFIT_SHARE_PCT, 2) if net_above > 0 else 0.0
+    share_pct   = get_user_share_pct(user_id)
+    amount_owed = round(net_above * share_pct, 2) if net_above > 0 else 0.0
 
     status   = 'zero' if amount_owed < MIN_INVOICE_AMOUNT else 'pending'
     due_date = (datetime.utcnow() + timedelta(days=GRACE_PERIOD_DAYS)).isoformat()
@@ -135,7 +155,7 @@ def calculate_monthly_invoice(user_id: int, year: int, month: int) -> dict:
         'gross_profit':  gross_profit,
         'high_watermark': hwm,
         'net_above_hwm': round(net_above, 2),
-        'share_pct':     PROFIT_SHARE_PCT,
+        'share_pct':     share_pct,
         'amount_owed':   amount_owed,
         'amount_paid':   0.0,
         'status':        status,
@@ -273,11 +293,13 @@ def create_stripe_invoice(user_id: int, invoice_id: int, amount: float,
             customer_id = cust.id
 
         # Create invoice item
+        share_pct = get_user_share_pct(user_id)
         stripe.InvoiceItem.create(
             customer=customer_id,
             amount=int(amount * 100),  # cents
             currency='usd',
-            description=f'FlinkTrade — profit share {period_label} (25% of ${amount/PROFIT_SHARE_PCT:.2f} net profit)',
+            description=f'FlinkTrade — profit share {period_label} '
+                        f'({share_pct*100:.0f}% of ${amount/share_pct:.2f} net profit)',
         )
 
         # Create and finalize invoice
@@ -341,16 +363,16 @@ def get_profit_share_status(user_id: int) -> dict:
     total_paid = sum(i['amount_paid'] for i in invoices if i['status'] == 'paid')
     total_owed = sum(i['amount_owed'] for i in unpaid)
 
-    from app.trader import _load_state
-    balance    = _load_state(user_id)['balance']
+    balance    = get_real_balance(user_id)
+    share_pct  = get_user_share_pct(user_id)
 
     return {
         'model':           'profit_share',
-        'share_pct':       PROFIT_SHARE_PCT,
+        'share_pct':       share_pct,
         'high_watermark':  hwm,
         'current_balance': balance,
         'unrealised_gain': round(max(0.0, balance - hwm), 2),
-        'projected_fee':   round(max(0.0, balance - hwm) * PROFIT_SHARE_PCT, 2),
+        'projected_fee':   round(max(0.0, balance - hwm) * share_pct, 2),
         'total_paid':      round(total_paid, 2),
         'total_owed':      round(total_owed, 2),
         'unpaid_invoices': len(unpaid),
