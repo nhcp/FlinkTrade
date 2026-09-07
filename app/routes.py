@@ -782,16 +782,34 @@ def faq_page():
                            legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
 
 @bp.route('/legal/terms')
+@bp.route('/en/legal/terms')
+@bp.route('/de/legal/terms')
 def legal_terms():
-    return render_template('legal/terms.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['terms'], i18n.page_urls('de')['terms'])
+    return render_template('legal/terms.html', lang=lang, t=i18n.t('terms', lang),
+                           nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/legal/privacy')
+@bp.route('/en/legal/privacy')
+@bp.route('/de/legal/privacy')
 def legal_privacy():
-    return render_template('legal/privacy.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['privacy'], i18n.page_urls('de')['privacy'])
+    return render_template('legal/privacy.html', lang=lang, t=i18n.t('privacy', lang),
+                           nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/legal/risk')
+@bp.route('/en/legal/risk')
+@bp.route('/de/legal/risk')
 def legal_risk():
-    return render_template('legal/risk.html')
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['risk'], i18n.page_urls('de')['risk'])
+    return render_template('legal/risk.html', lang=lang, t=i18n.t('risk', lang),
+                           nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls)
 
 @bp.route('/pricing')
 @bp.route('/en/pricing')

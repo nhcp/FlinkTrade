@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Risk Disclosure — flinktrade.com</title>
+  <title>{{ t.title }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>body { background: #030712; color: #f9fafb; font-family: system-ui, sans-serif; }
   .prose h2 { color: #f9fafb; font-size: 1.125rem; font-weight: 700; margin: 2rem 0 0.75rem; }
@@ -12,67 +12,76 @@
   </style>
 </head>
 <body>
-<nav class="flex items-center gap-3 px-6 py-4 max-w-3xl mx-auto border-b border-gray-800">
-  <a href="/" class="flex items-center gap-2">
+<nav class="flex items-center justify-between px-6 py-4 max-w-3xl mx-auto border-b border-gray-800">
+  <a href="{{ urls.home }}" class="flex items-center gap-2">
     <div class="w-7 h-7 bg-green-500 rounded-lg flex items-center justify-center text-black font-bold text-xs">FT</div>
     <span class="font-bold text-white text-sm">flinktrade.com</span>
   </a>
-  <span class="text-gray-700 text-sm ml-2">/ Risk Disclosure</span>
+  <div class="flex items-center gap-3">
+    <span class="text-gray-700 text-sm">{{ t.crumb }}</span>
+    <div class="flex items-center gap-1 text-xs font-semibold" aria-label="Language">
+      <a href="{{ lang_urls.en }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'en' else 'text-gray-500 hover:text-gray-300' }}">EN</a>
+      <a href="{{ lang_urls.de }}" class="px-1.5 py-0.5 rounded {{ 'text-white bg-gray-800' if lang == 'de' else 'text-gray-500 hover:text-gray-300' }}">DE</a>
+    </div>
+  </div>
 </nav>
 
 <div class="max-w-3xl mx-auto px-6 py-14 prose">
   <div class="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 mb-10">
-    <h1 class="text-2xl font-black text-white mb-2">Risk Disclosure Statement</h1>
-    <p class="text-red-300 font-semibold">Please read this document carefully before using live trading features.</p>
+    <h1 class="text-2xl font-black text-white mb-2">{{ t.h1 }}</h1>
+    <p class="text-red-300 font-semibold">{{ t.subhead }}</p>
   </div>
 
-  <h2>1. High Risk of Loss</h2>
-  <p>Trading cryptocurrency futures is highly speculative and involves a substantial risk of loss. You may lose all of your invested capital, and in some cases more. Only trade with money you can afford to lose entirely without affecting your financial wellbeing.</p>
+  <h2>{{ t.s1_h2 }}</h2>
+  <p>{{ t.s1_p }}</p>
 
-  <h2>2. Leverage Risk</h2>
-  <p>Kraken Futures products use leverage. Leveraged trading amplifies both gains and losses. A small adverse price movement can result in a loss much larger than your initial margin deposit.</p>
+  <h2>{{ t.s2_h2 }}</h2>
+  <p>{{ t.s2_p }}</p>
 
-  <h2>3. Algorithmic Trading Risk</h2>
-  <p>The bot operates on historical patterns and statistical models. These may not perform as expected in future market conditions. Software bugs, data feed interruptions, network outages, or exchange issues may cause the bot to behave unexpectedly or fail to execute trades.</p>
+  <h2>{{ t.s3_h2 }}</h2>
+  <p>{{ t.s3_p }}</p>
 
-  <h2>4. No Guarantee of Profit</h2>
-  <p>Past performance of the algorithm — whether in paper trading or live trading — is not indicative of future results. The paper trading results shown on our performance page were generated in simulated conditions and may not be achievable with real money under all market conditions.</p>
+  <h2>{{ t.s4_h2 }}</h2>
+  <p>{{ t.s4_p }}</p>
 
-  <h2>5. Market Risk</h2>
+  <h2>{{ t.s5_h2 | safe }}</h2>
+  <p>{{ t.s5_p | safe }}</p>
+
+  <h2>{{ t.s6_h2 }}</h2>
   <ul>
-    <li>Cryptocurrency markets operate 24/7 and can experience extreme volatility at any time</li>
-    <li>Liquidity may be insufficient to execute orders at expected prices (slippage)</li>
-    <li>Exchange downtime or maintenance may prevent trade execution</li>
-    <li>Regulatory changes may affect the legality or operation of cryptocurrency trading in your jurisdiction</li>
+    <li>{{ t.s6_li1 }}</li>
+    <li>{{ t.s6_li2 }}</li>
+    <li>{{ t.s6_li3 }}</li>
+    <li>{{ t.s6_li4 }}</li>
   </ul>
 
-  <h2>6. Technology Risk</h2>
+  <h2>{{ t.s7_h2 }}</h2>
   <ul>
-    <li>Server downtime may prevent the bot from monitoring or closing positions</li>
-    <li>API rate limits or changes by Kraken may affect bot functionality</li>
-    <li>Connectivity interruptions may result in missed trades or unclosed positions</li>
+    <li>{{ t.s7_li1 }}</li>
+    <li>{{ t.s7_li2 }}</li>
+    <li>{{ t.s7_li3 }}</li>
   </ul>
 
-  <h2>7. Start with Paper Trading</h2>
-  <p>We strongly recommend using paper trading mode for a minimum of 4–8 weeks before switching to live trading. This allows you to observe the bot's behaviour across different market conditions without risking real capital.</p>
+  <h2>{{ t.s8_h2 }}</h2>
+  <p>{{ t.s8_p }}</p>
 
-  <h2>8. Not Financial Advice</h2>
-  <p>Nothing on flinktrade.com constitutes financial, investment, or trading advice. You are solely responsible for your trading decisions and their outcomes.</p>
+  <h2>{{ t.s9_h2 }}</h2>
+  <p>{{ t.s9_p }}</p>
 
-  <h2>9. Regulatory Compliance</h2>
-  <p>It is your responsibility to ensure that using automated trading tools is legal in your jurisdiction. Some countries restrict or prohibit cryptocurrency trading. Consult a qualified legal advisor if in doubt.</p>
+  <h2>{{ t.s10_h2 }}</h2>
+  <p>{{ t.s10_p }}</p>
 
   <div class="mt-10 bg-gray-800/60 rounded-xl p-5 text-sm text-gray-400 border border-gray-700">
-    <strong class="text-white block mb-2">Summary</strong>
-    You can lose all your money. Past results don't predict future results. The bot may have bugs or fail. Only trade what you can afford to lose. Start with paper mode.
+    <strong class="text-white block mb-2">{{ t.summary_label }}</strong>
+    {{ t.summary_body }}
   </div>
 </div>
 
 <footer class="border-t border-gray-800 py-6 mt-8">
   <div class="max-w-3xl mx-auto px-6 flex gap-6 text-xs text-gray-600">
-    <a href="/legal/terms"   class="hover:text-gray-400">Terms</a>
-    <a href="/legal/privacy" class="hover:text-gray-400">Privacy</a>
-    <a href="/legal/risk"    class="hover:text-gray-400">Risk Disclosure</a>
+    <a href="{{ urls.terms }}"   class="hover:text-gray-400">{{ nav.terms }}</a>
+    <a href="{{ urls.privacy }}" class="hover:text-gray-400">{{ nav.privacy }}</a>
+    <a href="{{ urls.risk }}"    class="hover:text-gray-400">{{ nav.risk }}</a>
   </div>
 </footer>
 </body>

@@ -98,7 +98,7 @@
 
   <p class="text-center text-gray-600 text-sm">
     {{ t.footnote }}
-    <a href="/legal/risk" class="text-gray-500 hover:text-gray-400 underline">{{ t.footnote_link }}</a>
+    <a href="{{ urls.risk }}" class="text-gray-500 hover:text-gray-400 underline">{{ t.footnote_link }}</a>
   </p>
 
 </div>
@@ -112,9 +112,9 @@
       <a href="{{ urls.how_it_works }}"    class="hover:text-gray-400">{{ nav.how_it_works }}</a>
       <a href="{{ urls.methodology }}" class="hover:text-gray-400">{{ nav.methodology }}</a>
       <a href="{{ urls.faq }}"         class="hover:text-gray-400">{{ nav.faq }}</a>
-      <a href="/legal/terms"     class="hover:text-gray-400">{{ nav.terms }}</a>
-      <a href="/legal/privacy"   class="hover:text-gray-400">{{ nav.privacy }}</a>
-      <a href="/legal/risk"      class="hover:text-gray-400">{{ nav.risk }}</a>
+      <a href="{{ urls.terms }}"     class="hover:text-gray-400">{{ nav.terms }}</a>
+      <a href="{{ urls.privacy }}"   class="hover:text-gray-400">{{ nav.privacy }}</a>
+      <a href="{{ urls.risk }}"      class="hover:text-gray-400">{{ nav.risk }}</a>
       <a href="{{ urls.contact }}"         class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
   </div>

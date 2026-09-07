@@ -110,7 +110,7 @@
       {{ t.cta_btn }}
     </a>
     <p class="text-gray-600 text-sm mt-4">
-      <a href="/legal/risk" class="underline hover:text-gray-400">{{ t.cta_risk_link }}</a> {{ t.cta_risk_post }}
+      <a href="{{ urls.risk }}" class="underline hover:text-gray-400">{{ t.cta_risk_link }}</a> {{ t.cta_risk_post }}
     </p>
   </div>
 
@@ -125,9 +125,9 @@
       <a href="{{ urls.methodology }}" class="hover:text-gray-400">{{ nav.methodology }}</a>
       <a href="{{ urls.pricing }}"     class="hover:text-gray-400">{{ nav.pricing }}</a>
       <a href="{{ urls.faq }}"         class="hover:text-gray-400">{{ nav.faq }}</a>
-      <a href="/legal/terms"     class="hover:text-gray-400">{{ nav.terms }}</a>
-      <a href="/legal/privacy"   class="hover:text-gray-400">{{ nav.privacy }}</a>
-      <a href="/legal/risk"      class="hover:text-gray-400">{{ nav.risk }}</a>
+      <a href="{{ urls.terms }}"     class="hover:text-gray-400">{{ nav.terms }}</a>
+      <a href="{{ urls.privacy }}"   class="hover:text-gray-400">{{ nav.privacy }}</a>
+      <a href="{{ urls.risk }}"      class="hover:text-gray-400">{{ nav.risk }}</a>
       <a href="{{ urls.contact }}"     class="hover:text-gray-400">{{ nav.contact }}</a>
     </div>
   </div>

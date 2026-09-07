@@ -8,18 +8,20 @@
 #  catalog), which keeps a translator's job (or a future proofreader's job)
 #  simple: read en/de side by side for one page at a time.
 #
-#  SCOPE — deliberately limited to the 8 pages that got bilingual support:
-#  landing ("/"), pricing, faq, methodology, signup, the per-bot
-#  performance detail page, broker-keys (the credential connect/disconnect
-#  wizard), and live-portfolio (Phase 3's client portfolio dashboard).
+#  SCOPE — this started out limited to 8 pages and has grown since; see
+#  _PAGES below for the current, authoritative list (don't trust this
+#  comment's page count, it goes stale — check _PAGES). /legal/terms,
+#  /legal/privacy, and /legal/risk joined the bilingual set on 2026-09-07
+#  (the previous English-only versions incorrectly described a Kraken-
+#  Futures/leverage product FlinkTrade doesn't run — see git history for
+#  that fix) and are NOT an exception to the note below anymore.
 #  Everything else in the app (dashboard, account/settings, /performance
-#  leaderboard itself, /how-it-works, /login, /legal/*, /contact,
-#  strategy-lab, ...) stays English-only for now — those pages weren't
-#  asked for and translating them is a separate future pass. Nav links
-#  from a translated page to one of those still-English-only pages
-#  intentionally point at the plain English URL even when lang='de' —
-#  only the link LABEL is translated, not a destination that doesn't
-#  exist yet.
+#  leaderboard itself, /login, /contact, strategy-lab, ...) stays
+#  English-only for now — those pages weren't asked for and translating
+#  them is a separate future pass. Nav links from a translated page to one
+#  of those still-English-only pages intentionally point at the plain
+#  English URL even when lang='de' — only the link LABEL is translated,
+#  not a destination that doesn't exist yet.
 #
 #  broker-keys and live-portfolio are a special case: both
 #  `{% extends "base.html" %}` — the shared authenticated-app shell
@@ -118,6 +120,9 @@ def page_urls(lang: str) -> dict:
         'performance':           f'{prefix}/performance',
         'performance_changelog': f'{prefix}/performance/changelog',
         'twofa_verify':          f'{prefix}/2fa-verify',
+        'terms':                 f'{prefix}/legal/terms',
+        'privacy':               f'{prefix}/legal/privacy',
+        'risk':                  f'{prefix}/legal/risk',
     }
 
 
@@ -1479,6 +1484,325 @@ PERFORMANCE = {
     },
 }
 
+# ── Legal documents ─────────────────────────────────────────────────────────
+# Rewritten 2026-09-07: the previous versions of all three documents described
+# a different, non-existent product — "executes trades on Kraken Futures on
+# your behalf," "your Kraken API keys," leverage risk language. The actual
+# product: the user connects their OWN MEXC or WEEX account via a trade-only
+# API key (no withdrawal access ever requested); FlinkTrade never takes
+# custody of funds; there is no margin/leverage in the current bots. That
+# mismatch was a live legal-compliance defect (see the audit that found it),
+# not a translation gap, and it affected every signup in both languages
+# (German had no version of these pages at all).
+#
+# Two sections in TERMS (Limitation of Liability, Governing Law/Dispute
+# Resolution) are generic legal boilerplate carried over from the prior
+# draft essentially unchanged. That boilerplate was NOT rewritten here and
+# has NOT been reviewed by qualified legal counsel — see the HTML comments
+# at those exact spots in templates/legal/terms.html. Getting a company's
+# actual liability/jurisdiction/dispute-resolution position wrong (or
+# leaving in someone else's) has real consequences, and this is not something
+# to guess at from inside a codebase. The same applies to PRIVACY's "Your
+# Rights" section (GDPR is directly relevant given active German-language
+# marketing to EU customers) — flagged in templates/legal/privacy.html.
+#
+# RISK's "Execution & Data Accuracy Risk" section is a genuine, verified
+# disclosure, not defensive boilerplate: at least one live exchange
+# integration currently derives fee figures from that exchange's published
+# rate schedule rather than a per-trade fee the exchange itself confirmed
+# (its REST fill data has no fee field yet), and slippage isn't measured on
+# every leg of every trade. Phrased generically here (no broker/file names)
+# so it doesn't go stale the moment an integration improves, but it should
+# stay honest, not be softened into pure legal boilerplate, as integrations
+# change — see docs/ + this module's git history for the specifics that
+# justified this wording on the date above.
+TERMS = {
+    'en': {
+        'title':   'Terms of Service — flinktrade.com',
+        'crumb':   '/ Terms of Service',
+        'h1':      'Terms of Service',
+        'updated': 'Last updated: September 2026',
+
+        's1_h2': '1. Acceptance of Terms',
+        's1_p':  'By creating an account or using flinktrade.com (the "Service"), you agree to be bound by these Terms of Service. If you do not agree, do not use the Service.',
+
+        's2_h2': '2. Description of Service',
+        's2_p':  'FlinkTrade lists automated market-making trading bots that connect to a cryptocurrency exchange account you own and control — currently MEXC and WEEX, with more planned. You generate an API key on your own exchange account, restricted to trade-only permissions with no withdrawal access, and provide it to FlinkTrade so a bot can place and manage orders on your behalf on that exchange. FlinkTrade never takes custody of your funds — your assets remain in your own exchange account at all times. The Service includes a paper trading mode (simulated orders against real market prices, no real funds involved) and a live trading mode (real orders placed on your connected exchange account using your own funds). FlinkTrade does not provide financial, investment, or trading advice.',
+
+        's3_h2': '3. Eligibility',
+        's3_p':  'You must be at least 18 years old and legally permitted to trade financial instruments in your jurisdiction. Cryptocurrency trading is not available in all countries, and you are responsible for confirming it is permitted where you live before using the Service.',
+
+        's4_h2':  '4. Profit-Share Fee',
+        's4_li1': "The Service is free to use. We charge 50% of your net monthly trading profit, calculated per connected bot above that bot's high watermark (its highest previously-billed balance).",
+        's4_li2': 'If a bot has a losing month, no fee is charged for that bot and the loss is carried forward — you are never charged on recovering a previous loss, only on new net gains above your prior high watermark.',
+        's4_li3': "You are invoiced via Stripe on the 1st of each month for the prior month's profit.",
+        's4_li4': 'You have 14 days to pay. If payment is not received in that window, live trading is paused until the balance is cleared.',
+
+        's5_h2': '5. Risk Disclosure',
+        's5_p':  'Trading cryptocurrency — including the non-leveraged, spot market-making strategies offered here — involves a real risk of loss. Past performance of any bot, in paper trading or live trading, is not indicative of future results. You may lose some or all of the funds you allocate to a bot. Only trade with funds you can afford to lose entirely. See our full <a href="/legal/risk" class="text-green-400 hover:underline">Risk Disclosure</a> before enabling live trading.',
+
+        's6_h2':  '6. Your Responsibilities',
+        's6_li1': 'You are responsible for generating your exchange API key with trade-only permissions (no withdrawal access) and for keeping it and your account credentials secure.',
+        's6_li2': "You are responsible for monitoring your connected exchange account and for any activity that occurs on it, including activity initiated by a bot you've connected.",
+        's6_li3': 'You are responsible for all taxes and legal obligations arising from your trading activity in your jurisdiction.',
+        's6_li4': 'You must not use the Service for any unlawful purpose.',
+
+        's7_h2': '7. API Keys and Data',
+        's7_p':  "Your exchange API keys are encrypted at rest using AES-256 (Fernet symmetric encryption). We store only encrypted ciphertext, decrypt a key only in memory at the moment it's needed to sign a request to the exchange it belongs to, and never transmit your keys to any party other than that exchange. You may disconnect and delete your keys at any time from Broker Keys in your account.",
+
+        's8_h2': '8. Limitation of Liability',
+        's8_p':  'To the maximum extent permitted by law, flinktrade.com and its operators shall not be liable for any direct, indirect, incidental, or consequential damages arising from the use of the Service, including but not limited to trading losses, exchange outages, or losses arising from a connected exchange account.',
+
+        's9_h2': '9. Termination',
+        's9_p':  'We reserve the right to suspend or terminate accounts that violate these terms. You may delete your account at any time; doing so does not affect your own exchange account, which remains under your sole control.',
+
+        's10_h2': '10. Governing Law',
+        's10_p':  'These terms are governed by the laws of England and Wales. Disputes shall be resolved through binding arbitration.',
+
+        's11_h2': '11. Changes to Terms',
+        's11_p':  'We may update these terms from time to time. Continued use of the Service after changes constitutes acceptance of the new terms.',
+
+        'contact_h2': 'Contact',
+        'contact_p':  'For questions about these terms, <a href="/contact" class="text-green-400 hover:underline">contact us here</a>.',
+    },
+    'de': {
+        'title':   'Nutzungsbedingungen — flinktrade.com',
+        'crumb':   '/ Nutzungsbedingungen',
+        'h1':      'Nutzungsbedingungen',
+        'updated': 'Zuletzt aktualisiert: September 2026',
+
+        's1_h2': '1. Annahme der Bedingungen',
+        's1_p':  'Mit der Erstellung eines Kontos oder der Nutzung von flinktrade.com (der „Service") erklären Sie sich mit diesen Nutzungsbedingungen einverstanden. Falls Sie nicht einverstanden sind, nutzen Sie den Service bitte nicht.',
+
+        's2_h2': '2. Beschreibung des Service',
+        's2_p':  'FlinkTrade listet automatisierte Market-Making-Trading-Bots, die sich mit einem Kryptowährungs-Exchange-Konto verbinden, das Ihnen gehört und das Sie selbst kontrollieren — aktuell MEXC und WEEX, weitere sind geplant. Sie erstellen auf Ihrem eigenen Exchange-Konto einen API-Schlüssel mit ausschließlich Handelsrechten, ohne Auszahlungszugriff, und stellen ihn FlinkTrade zur Verfügung, damit ein Bot in Ihrem Namen Orders auf dieser Exchange platzieren und verwalten kann. FlinkTrade übernimmt zu keinem Zeitpunkt die Verwahrung Ihrer Gelder — Ihr Vermögen verbleibt jederzeit in Ihrem eigenen Exchange-Konto. Der Service umfasst einen Paper-Trading-Modus (simulierte Orders gegen echte Marktpreise, ohne echtes Geld) und einen Live-Trading-Modus (echte Orders auf Ihrem verbundenen Exchange-Konto mit Ihrem eigenen Geld). FlinkTrade erteilt keine Finanz-, Anlage- oder Handelsberatung.',
+
+        's3_h2': '3. Teilnahmeberechtigung',
+        's3_p':  'Sie müssen mindestens 18 Jahre alt und rechtlich berechtigt sein, in Ihrer Rechtsordnung mit Finanzinstrumenten zu handeln. Kryptowährungshandel ist nicht in allen Ländern verfügbar; Sie sind selbst dafür verantwortlich zu prüfen, ob er an Ihrem Wohnort zulässig ist, bevor Sie den Service nutzen.',
+
+        's4_h2':  '4. Gewinnbeteiligungsgebühr',
+        's4_li1': 'Die Nutzung des Service ist kostenlos. Wir berechnen 50 % Ihres monatlichen Nettohandelsgewinns, ermittelt je verbundenem Bot oberhalb des bisherigen Höchststands dieses Bots (des höchsten zuvor abgerechneten Kontostands).',
+        's4_li2': 'Erzielt ein Bot in einem Monat einen Verlust, fällt für diesen Bot keine Gebühr an, und der Verlust wird vorgetragen — Ihnen wird niemals etwas für das Aufholen eines früheren Verlusts berechnet, sondern nur für neue Nettogewinne oberhalb Ihres bisherigen Höchststands.',
+        's4_li3': 'Sie erhalten am 1. jedes Monats über Stripe eine Rechnung für den Gewinn des Vormonats.',
+        's4_li4': 'Sie haben 14 Tage Zeit zur Zahlung. Geht die Zahlung in diesem Zeitraum nicht ein, wird das Live-Trading pausiert, bis der offene Betrag beglichen ist.',
+
+        's5_h2': '5. Risikohinweis',
+        's5_p':  'Der Handel mit Kryptowährungen — einschließlich der hier angebotenen, nicht gehebelten Spot-Market-Making-Strategien — birgt ein reales Verlustrisiko. Die bisherige Wertentwicklung eines Bots, ob im Paper- oder im Live-Trading, lässt keine Rückschlüsse auf zukünftige Ergebnisse zu. Sie können einen Teil oder die gesamten einem Bot zugewiesenen Mittel verlieren. Handeln Sie nur mit Mitteln, deren vollständigen Verlust Sie sich leisten können. Lesen Sie unseren vollständigen <a href="/legal/risk" class="text-green-400 hover:underline">Risikohinweis</a>, bevor Sie Live-Trading aktivieren.',
+
+        's6_h2':  '6. Ihre Verantwortlichkeiten',
+        's6_li1': 'Sie sind dafür verantwortlich, Ihren Exchange-API-Schlüssel mit ausschließlich Handelsrechten (ohne Auszahlungszugriff) zu erstellen und diesen sowie Ihre Kontozugangsdaten sicher zu verwahren.',
+        's6_li2': 'Sie sind dafür verantwortlich, Ihr verbundenes Exchange-Konto zu überwachen, sowie für sämtliche darauf stattfindende Aktivität, einschließlich der von einem verbundenen Bot ausgelösten Aktivität.',
+        's6_li3': 'Sie sind für sämtliche Steuern und rechtlichen Verpflichtungen verantwortlich, die sich aus Ihrer Handelstätigkeit in Ihrer Rechtsordnung ergeben.',
+        's6_li4': 'Sie dürfen den Service nicht für rechtswidrige Zwecke nutzen.',
+
+        's7_h2': '7. API-Schlüssel und Daten',
+        's7_p':  'Ihre Exchange-API-Schlüssel werden mit AES-256 (Fernet, symmetrische Verschlüsselung) verschlüsselt gespeichert. Wir speichern ausschließlich verschlüsselten Chiffretext, entschlüsseln einen Schlüssel nur im Arbeitsspeicher und nur in dem Moment, in dem er benötigt wird, um eine Anfrage an die zugehörige Exchange zu signieren, und übermitteln Ihre Schlüssel niemals an eine andere Partei als diese Exchange. Sie können Ihre Schlüssel jederzeit unter „Broker-Keys" in Ihrem Konto trennen und löschen.',
+
+        's8_h2': '8. Haftungsbeschränkung',
+        's8_p':  'Im gesetzlich zulässigen Höchstumfang haften flinktrade.com und dessen Betreiber nicht für direkte, indirekte, beiläufig entstandene oder Folgeschäden aus der Nutzung des Service, einschließlich, aber nicht beschränkt auf Handelsverluste, Exchange-Ausfälle oder Verluste, die aus einem verbundenen Exchange-Konto entstehen.',
+
+        's9_h2': '9. Kündigung',
+        's9_p':  'Wir behalten uns das Recht vor, Konten zu sperren oder zu kündigen, die gegen diese Bedingungen verstoßen. Sie können Ihr Konto jederzeit löschen; dies hat keine Auswirkung auf Ihr eigenes Exchange-Konto, das weiterhin ausschließlich unter Ihrer Kontrolle steht.',
+
+        's10_h2': '10. Anwendbares Recht',
+        's10_p':  'Diese Bedingungen unterliegen dem Recht von England und Wales. Streitigkeiten werden durch ein bindendes Schiedsverfahren beigelegt.',
+
+        's11_h2': '11. Änderungen der Bedingungen',
+        's11_p':  'Wir können diese Bedingungen von Zeit zu Zeit aktualisieren. Die fortgesetzte Nutzung des Service nach einer Änderung gilt als Annahme der neuen Bedingungen.',
+
+        'contact_h2': 'Kontakt',
+        'contact_p':  'Bei Fragen zu diesen Bedingungen <a href="/contact" class="text-green-400 hover:underline">kontaktieren Sie uns hier</a>.',
+    },
+}
+
+PRIVACY = {
+    'en': {
+        'title':   'Privacy Policy — flinktrade.com',
+        'crumb':   '/ Privacy Policy',
+        'h1':      'Privacy Policy',
+        'updated': 'Last updated: September 2026',
+
+        's1_h2':  '1. Information We Collect',
+        's1_li1': '<strong class="text-white">Account data:</strong> username, email address, hashed password (bcrypt)',
+        's1_li2': "<strong class=\"text-white\">Broker connection data:</strong> which exchange(s) and trading pair(s) you've connected, and encrypted API credentials for them",
+        's1_li3': '<strong class="text-white">Trading data:</strong> trade history, balances, and P&amp;L reported by your connected exchange account, stored in an encrypted database on our server',
+        's1_li4': '<strong class="text-white">Usage data:</strong> server access logs, IP addresses (retained for 30 days)',
+        's1_li5': '<strong class="text-white">Payment data:</strong> handled entirely by Stripe — we store only invoice IDs and payment status, never card details',
+
+        's2_h2':  '2. How We Use Your Information',
+        's2_li1': "Sign and submit trade orders to the exchange you've connected, strictly to operate the bot(s) you've selected",
+        's2_li2': 'Send account verification and invoice emails',
+        's2_li3': 'Send Telegram trade alerts (if you enable them)',
+        's2_li4': 'Calculate profit-share invoices',
+        's2_li5': 'Detect and prevent fraud or abuse',
+
+        's3_h2':    '3. Data Sharing',
+        's3_intro': 'We do not sell, rent, or share your personal data with third parties for marketing purposes. We share data only with:',
+        's3_li1':   "<strong class=\"text-white\">Your connected exchange</strong> (MEXC, WEEX, or another exchange we support) — your encrypted API key is decrypted in memory only to sign the specific requests needed to operate your bot; those signed requests are sent directly to that exchange's own servers. We do not send your credentials anywhere else.",
+        's3_li2':   '<strong class="text-white">Stripe</strong> — for invoice and payment processing',
+        's3_li3':   'Law enforcement, if required by valid legal process',
+
+        's4_h2':  '4. Data Security',
+        's4_li1': 'All data is transmitted over HTTPS (TLS 1.2+)',
+        's4_li2': 'Passwords are hashed with bcrypt (never stored in plain text)',
+        's4_li3': 'API keys are encrypted with AES-256 at rest',
+        's4_li4': 'The server runs fail2ban and a UFW firewall',
+
+        's5_h2': '5. Data Retention',
+        's5_p':  'We retain your account and trade data for as long as your account is active. You may request deletion of your account and all associated data by contacting us. Trade history may be retained for up to 7 years for legal and tax compliance purposes.',
+
+        's6_h2': '6. Cookies',
+        's6_p':  'We use a single session cookie (Flask session) to keep you logged in and to remember your language preference. We do not use tracking cookies or third-party analytics.',
+
+        's7_h2': '7. Your Rights',
+        's7_p':  'Depending on your jurisdiction, you may have rights to access, correct, delete, restrict, or receive a copy of your personal data, and to object to certain processing. If you are in the EU/EEA, this includes the rights available to you under the General Data Protection Regulation (GDPR), including the right to lodge a complaint with your local data protection supervisory authority. To exercise any of these rights, <a href="/contact" class="text-green-400 hover:underline">contact us here</a>.',
+
+        's8_h2': '8. Changes',
+        's8_p':  'We will notify you via email of any material changes to this policy.',
+
+        'contact_h2': 'Contact',
+        'contact_p':  '<a href="/contact" class="text-green-400 hover:underline">Contact us via our contact form</a>.',
+    },
+    'de': {
+        'title':   'Datenschutzerklärung — flinktrade.com',
+        'crumb':   '/ Datenschutzerklärung',
+        'h1':      'Datenschutzerklärung',
+        'updated': 'Zuletzt aktualisiert: September 2026',
+
+        's1_h2':  '1. Daten, die wir erheben',
+        's1_li1': '<strong class="text-white">Kontodaten:</strong> Benutzername, E-Mail-Adresse, gehashtes Passwort (bcrypt)',
+        's1_li2': '<strong class="text-white">Broker-Verbindungsdaten:</strong> welche Exchange(s) und Handelspaar(e) Sie verbunden haben, sowie die dazugehörigen verschlüsselten API-Zugangsdaten',
+        's1_li3': '<strong class="text-white">Handelsdaten:</strong> Trade-Historie, Kontostände und P&amp;L, gemeldet von Ihrem verbundenen Exchange-Konto, gespeichert in einer verschlüsselten Datenbank auf unserem Server',
+        's1_li4': '<strong class="text-white">Nutzungsdaten:</strong> Server-Zugriffsprotokolle, IP-Adressen (30 Tage aufbewahrt)',
+        's1_li5': '<strong class="text-white">Zahlungsdaten:</strong> werden vollständig von Stripe verarbeitet — wir speichern nur Rechnungs-IDs und Zahlungsstatus, niemals Kartendaten',
+
+        's2_h2':  '2. Wie wir Ihre Daten verwenden',
+        's2_li1': 'Signieren und Übermitteln von Trade-Orders an die von Ihnen verbundene Exchange, ausschließlich um den bzw. die von Ihnen ausgewählten Bot(s) zu betreiben',
+        's2_li2': 'Versand von Kontobestätigungs- und Rechnungs-E-Mails',
+        's2_li3': 'Versand von Telegram-Trade-Benachrichtigungen (falls von Ihnen aktiviert)',
+        's2_li4': 'Berechnung der Gewinnbeteiligungsrechnungen',
+        's2_li5': 'Erkennung und Verhinderung von Betrug oder Missbrauch',
+
+        's3_h2':    '3. Datenweitergabe',
+        's3_intro': 'Wir verkaufen, vermieten oder teilen Ihre personenbezogenen Daten nicht zu Marketingzwecken mit Dritten. Wir geben Daten ausschließlich weiter an:',
+        's3_li1':   '<strong class="text-white">Die von Ihnen verbundene Exchange</strong> (MEXC, WEEX oder eine andere von uns unterstützte Exchange) — Ihr verschlüsselter API-Schlüssel wird nur im Arbeitsspeicher entschlüsselt, um die spezifischen Anfragen zu signieren, die zum Betrieb Ihres Bots nötig sind; diese signierten Anfragen werden direkt an die Server dieser Exchange gesendet. Wir übermitteln Ihre Zugangsdaten an niemanden sonst.',
+        's3_li2':   '<strong class="text-white">Stripe</strong> — für die Rechnungs- und Zahlungsabwicklung',
+        's3_li3':   'Strafverfolgungsbehörden, sofern durch ein gültiges rechtliches Verfahren gefordert',
+
+        's4_h2':  '4. Datensicherheit',
+        's4_li1': 'Alle Daten werden über HTTPS (TLS 1.2+) übertragen',
+        's4_li2': 'Passwörter werden mit bcrypt gehasht (niemals im Klartext gespeichert)',
+        's4_li3': 'API-Schlüssel werden mit AES-256 verschlüsselt gespeichert',
+        's4_li4': 'Der Server nutzt fail2ban und eine UFW-Firewall',
+
+        's5_h2': '5. Datenspeicherung',
+        's5_p':  'Wir speichern Ihre Konto- und Handelsdaten, solange Ihr Konto aktiv ist. Sie können die Löschung Ihres Kontos und aller zugehörigen Daten beantragen, indem Sie uns kontaktieren. Die Trade-Historie kann zu rechtlichen und steuerlichen Zwecken bis zu 7 Jahre aufbewahrt werden.',
+
+        's6_h2': '6. Cookies',
+        's6_p':  'Wir verwenden ein einzelnes Sitzungscookie (Flask-Session), um Sie angemeldet zu halten und Ihre Sprachpräferenz zu speichern. Wir verwenden keine Tracking-Cookies oder Analyse-Tools von Drittanbietern.',
+
+        's7_h2': '7. Ihre Rechte',
+        's7_p':  'Je nach Ihrer Rechtsordnung haben Sie unter Umständen das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung oder Erhalt einer Kopie Ihrer personenbezogenen Daten sowie das Recht, bestimmten Verarbeitungen zu widersprechen. Befinden Sie sich in der EU/im EWR, umfasst dies die Ihnen nach der Datenschutz-Grundverordnung (DSGVO) zustehenden Rechte, einschließlich des Rechts, Beschwerde bei Ihrer zuständigen Datenschutzaufsichtsbehörde einzulegen. Um eines dieser Rechte auszuüben, <a href="/contact" class="text-green-400 hover:underline">kontaktieren Sie uns hier</a>.',
+
+        's8_h2': '8. Änderungen',
+        's8_p':  'Wir werden Sie per E-Mail über wesentliche Änderungen dieser Richtlinie informieren.',
+
+        'contact_h2': 'Kontakt',
+        'contact_p':  '<a href="/contact" class="text-green-400 hover:underline">Kontaktieren Sie uns über unser Kontaktformular</a>.',
+    },
+}
+
+RISK = {
+    'en': {
+        'title':   'Risk Disclosure — flinktrade.com',
+        'crumb':   '/ Risk Disclosure',
+        'h1':      'Risk Disclosure Statement',
+        'subhead': 'Please read this document carefully before using live trading features.',
+
+        's1_h2': '1. High Risk of Loss',
+        's1_p':  'Trading cryptocurrency — including the non-leveraged, spot market-making strategies offered on FlinkTrade — is speculative and involves a substantial risk of loss. You may lose some or all of the funds you allocate to a bot. Only allocate funds you can afford to lose entirely without affecting your financial wellbeing.',
+
+        's2_h2': '2. No Leverage, But Not Risk-Free',
+        's2_p':  "The bots currently offered on FlinkTrade trade spot — they do not use margin or leverage, and only ever trade with the balance actually available in your connected exchange account. This means you cannot lose more than the funds you've allocated to a bot on that exchange. It does not mean trading is risk-free: adverse price moves, exchange fees, and slippage can still produce a net loss on any given trade or over any given period.",
+
+        's3_h2': '3. Algorithmic Trading Risk',
+        's3_p':  'Each bot operates on a fixed strategy and statistical assumptions that may not perform as expected in future market conditions. Software bugs, data feed interruptions, network outages, or exchange-side issues may cause a bot to behave unexpectedly, place unintended orders, or fail to execute or close trades when it should.',
+
+        's4_h2': '4. No Guarantee of Profit',
+        's4_p':  'Past performance of any bot — whether in paper trading or live trading — is not indicative of future results. The paper trading results shown on our performance page were generated in simulated conditions using real market prices, and may not be achievable with real funds under all market conditions.',
+
+        's5_h2': '5. Execution &amp; Data Accuracy Risk',
+        's5_p':  "Fee and slippage figures we record and display for a trade are calculated using the price and fee-schedule data available to us at the time. Depending on the exchange and the specific integration in use, this may be a good-faith estimate derived from that exchange's published rate schedule rather than a fee amount the exchange has separately confirmed for that specific trade, and slippage may not be separately measured on every leg of every trade. We work to make these figures as accurate as possible and improve them as our exchange integrations mature, but you should not treat a displayed fee, slippage, or P&amp;L figure as an exchange-certified statement.",
+
+        's6_h2':  '6. Market Risk',
+        's6_li1': 'Cryptocurrency markets operate 24/7 and can experience extreme volatility at any time',
+        's6_li2': 'Liquidity may be insufficient to fill orders at expected prices (slippage)',
+        's6_li3': 'Exchange downtime or maintenance may prevent trade execution',
+        's6_li4': 'Regulatory changes may affect the legality or operation of cryptocurrency trading in your jurisdiction',
+
+        's7_h2':  '7. Technology Risk',
+        's7_li1': 'Server downtime may prevent a bot from monitoring or closing positions',
+        's7_li2': "API rate limits, outages, or changes made by the exchange(s) you've connected (MEXC, WEEX, or others we support) may affect bot functionality",
+        's7_li3': 'Connectivity interruptions may result in missed trades or unclosed positions',
+
+        's8_h2': '8. Start with Paper Trading',
+        's8_p':  "We strongly recommend using paper trading mode for a minimum of several weeks before switching to live trading. This lets you observe a bot's behaviour across different market conditions without risking real funds.",
+
+        's9_h2': '9. Not Financial Advice',
+        's9_p':  'Nothing on flinktrade.com constitutes financial, investment, or trading advice. You are solely responsible for your own decision to connect a bot, allocate funds to it, and continue or stop using it.',
+
+        's10_h2': '10. Regulatory Compliance',
+        's10_p':  'It is your responsibility to ensure that using automated trading tools, and connecting a third-party API key to your exchange account, is legal in your jurisdiction. Some countries restrict or prohibit cryptocurrency trading. Consult a qualified legal advisor if in doubt.',
+
+        'summary_label': 'Summary',
+        'summary_body':  "You can lose some or all of the funds you allocate to a bot. Past results don't predict future results. Displayed fee and slippage figures may be estimates, not exchange-confirmed values. The bot may have bugs or fail. Only trade what you can afford to lose. Start with paper mode.",
+    },
+    'de': {
+        'title':   'Risikohinweis — flinktrade.com',
+        'crumb':   '/ Risikohinweis',
+        'h1':      'Risikohinweis',
+        'subhead': 'Bitte lesen Sie dieses Dokument sorgfältig, bevor Sie Live-Trading-Funktionen nutzen.',
+
+        's1_h2': '1. Hohes Verlustrisiko',
+        's1_p':  'Der Handel mit Kryptowährungen — einschließlich der auf FlinkTrade angebotenen, nicht gehebelten Spot-Market-Making-Strategien — ist spekulativ und mit einem erheblichen Verlustrisiko verbunden. Sie können einen Teil oder die gesamten einem Bot zugewiesenen Mittel verlieren. Weisen Sie nur Mittel zu, deren vollständigen Verlust Sie sich leisten können, ohne dass dies Ihre finanzielle Situation beeinträchtigt.',
+
+        's2_h2': '2. Kein Hebel, aber nicht risikofrei',
+        's2_p':  'Die derzeit auf FlinkTrade angebotenen Bots handeln im Spot-Markt — sie verwenden keine Margin und keinen Hebel und handeln ausschließlich mit dem Guthaben, das tatsächlich auf Ihrem verbundenen Exchange-Konto verfügbar ist. Das bedeutet, Sie können nicht mehr verlieren als die einem Bot auf dieser Exchange zugewiesenen Mittel. Es bedeutet nicht, dass der Handel risikofrei ist: ungünstige Preisbewegungen, Exchange-Gebühren und Slippage können weiterhin bei einzelnen Trades oder über einen bestimmten Zeitraum zu einem Nettoverlust führen.',
+
+        's3_h2': '3. Risiko des algorithmischen Handels',
+        's3_p':  'Jeder Bot arbeitet nach einer festen Strategie und statistischen Annahmen, die sich unter zukünftigen Marktbedingungen möglicherweise nicht wie erwartet verhalten. Softwarefehler, Unterbrechungen der Datenzufuhr, Netzwerkausfälle oder Probleme auf Seiten der Exchange können dazu führen, dass ein Bot sich unerwartet verhält, unbeabsichtigte Orders platziert oder Trades nicht wie vorgesehen ausführt oder schließt.',
+
+        's4_h2': '4. Keine Gewinngarantie',
+        's4_p':  'Die bisherige Wertentwicklung eines Bots — ob im Paper- oder im Live-Trading — lässt keine Rückschlüsse auf zukünftige Ergebnisse zu. Die auf unserer Performance-Seite gezeigten Paper-Trading-Ergebnisse wurden unter simulierten Bedingungen mit echten Marktpreisen erzielt und sind unter Umständen mit echten Mitteln nicht unter allen Marktbedingungen erreichbar.',
+
+        's5_h2': '5. Ausführungs- und Datenrichtigkeitsrisiko',
+        's5_p':  'Die von uns erfassten und angezeigten Gebühren- und Slippage-Werte für einen Trade werden anhand der uns zum jeweiligen Zeitpunkt vorliegenden Preis- und Gebührentabellendaten berechnet. Je nach Exchange und der jeweils verwendeten Anbindung kann es sich dabei um eine nach bestem Wissen erstellte Schätzung auf Basis der veröffentlichten Gebührentabelle dieser Exchange handeln, statt um einen von der Exchange für diesen konkreten Trade gesondert bestätigten Betrag; Slippage wird möglicherweise nicht bei jedem Teilschritt jedes Trades gesondert gemessen. Wir bemühen uns, diese Werte so genau wie möglich zu halten und sie mit fortschreitender Reife unserer Exchange-Anbindungen zu verbessern — Sie sollten einen angezeigten Gebühren-, Slippage- oder P&amp;L-Wert jedoch nicht als von der Exchange bestätigte Angabe betrachten.',
+
+        's6_h2':  '6. Marktrisiko',
+        's6_li1': 'Kryptowährungsmärkte sind 24/7 geöffnet und können jederzeit extreme Volatilität aufweisen',
+        's6_li2': 'Die Liquidität kann unzureichend sein, um Orders zu den erwarteten Preisen auszuführen (Slippage)',
+        's6_li3': 'Ausfallzeiten oder Wartungsarbeiten der Exchange können die Ausführung von Trades verhindern',
+        's6_li4': 'Regulatorische Änderungen können die Zulässigkeit oder den Betrieb des Kryptowährungshandels in Ihrer Rechtsordnung beeinträchtigen',
+
+        's7_h2':  '7. Technologierisiko',
+        's7_li1': 'Server-Ausfallzeiten können einen Bot daran hindern, Positionen zu überwachen oder zu schließen',
+        's7_li2': 'API-Ratenlimits, Ausfälle oder Änderungen seitens der von Ihnen verbundenen Exchange(s) (MEXC, WEEX oder andere von uns unterstützte) können die Funktionsfähigkeit des Bots beeinträchtigen',
+        's7_li3': 'Verbindungsunterbrechungen können zu verpassten Trades oder nicht geschlossenen Positionen führen',
+
+        's8_h2': '8. Beginnen Sie mit Paper-Trading',
+        's8_p':  'Wir empfehlen dringend, den Paper-Trading-Modus mindestens mehrere Wochen lang zu nutzen, bevor Sie zum Live-Trading wechseln. So können Sie das Verhalten eines Bots unter verschiedenen Marktbedingungen beobachten, ohne echte Mittel zu riskieren.',
+
+        's9_h2': '9. Keine Finanzberatung',
+        's9_p':  'Nichts auf flinktrade.com stellt eine Finanz-, Anlage- oder Handelsberatung dar. Sie sind allein verantwortlich für Ihre eigene Entscheidung, einen Bot zu verbinden, ihm Mittel zuzuweisen sowie die Nutzung fortzusetzen oder zu beenden.',
+
+        's10_h2': '10. Regulatorische Compliance',
+        's10_p':  'Es liegt in Ihrer Verantwortung sicherzustellen, dass die Nutzung automatisierter Handelswerkzeuge sowie das Verbinden eines API-Schlüssels eines Drittanbieters mit Ihrem Exchange-Konto in Ihrer Rechtsordnung zulässig ist. Manche Länder schränken den Kryptowährungshandel ein oder verbieten ihn. Wenden Sie sich im Zweifel an einen qualifizierten Rechtsberater.',
+
+        'summary_label': 'Zusammenfassung',
+        'summary_body':  'Sie können einen Teil oder die gesamten einem Bot zugewiesenen Mittel verlieren. Vergangene Ergebnisse sagen zukünftige Ergebnisse nicht voraus. Angezeigte Gebühren- und Slippage-Werte können Schätzungen sein, keine von der Exchange bestätigten Werte. Der Bot kann Fehler aufweisen oder ausfallen. Handeln Sie nur mit Mitteln, deren Verlust Sie verkraften können. Beginnen Sie mit dem Paper-Modus.',
+    },
+}
+
 _PAGES = {
     'landing':               LANDING,
     'pricing':                PRICING,
@@ -1497,6 +1821,9 @@ _PAGES = {
     'how_it_works':            HOW_IT_WORKS,
     'performance_changelog':   PERFORMANCE_CHANGELOG,
     'performance':             PERFORMANCE,
+    'terms':                   TERMS,
+    'privacy':                 PRIVACY,
+    'risk':                    RISK,
 }
 
 

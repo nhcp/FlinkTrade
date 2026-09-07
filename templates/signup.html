@@ -83,7 +83,7 @@
 
         <label class="flex items-start gap-2 cursor-pointer">
           <input type="checkbox" id="tos-check" class="mt-0.5 w-4 h-4 accent-green-500 cursor-pointer shrink-0"/>
-          <span class="text-xs text-gray-500">{{ t.tos_agree_pre }} <a href="/legal/terms" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_terms }}</a>{{ t.tos_and1 }} <a href="/legal/privacy" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_privacy }}</a>{{ t.tos_and2 }} <a href="/legal/risk" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_risk }}</a>{{ t.tos_end }}</span>
+          <span class="text-xs text-gray-500">{{ t.tos_agree_pre }} <a href="{{ urls.terms }}" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_terms }}</a>{{ t.tos_and1 }} <a href="{{ urls.privacy }}" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_privacy }}</a>{{ t.tos_and2 }} <a href="{{ urls.risk }}" target="_blank" class="text-green-400 underline hover:no-underline">{{ t.tos_risk }}</a>{{ t.tos_end }}</span>
         </label>
 
         <div id="error-msg" class="hidden text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></div>
