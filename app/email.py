@@ -175,7 +175,7 @@ def send_profit_share_invoice(to: str, amount: float, month: str, breakdown: dic
 
 
 def send_bot_alert(to: str, subject: str, message: str) -> bool:
-    url  = f'{_app_url()}/dashboard'
+    url  = f'{_app_url()}/live-portfolio'
     body = f'<p style="margin:0;color:#374151;line-height:1.6;">{message}</p>'
     return _send(to, f'FlinkTrade — {subject}', _html(body, 'Go to Dashboard', url))
 

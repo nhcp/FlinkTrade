@@ -609,144 +609,35 @@ def performance_detail_page(pair):
 @bp.route('/en')
 @bp.route('/de')
 def home():
-    if session.get('user_id'):
-        return redirect('/dashboard')
-    from app.performance_data import get_cached_performance
     import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    if session.get('user_id'):
+        return redirect(i18n.page_urls(lang)['live_portfolio'])
+    from app.performance_data import get_cached_performance
     d = get_cached_performance()
     stats = {
         'pairs_count':  len(d.get('pairs') or []),
         'total_trades': d.get('total_trades'),
         'days_running': d.get('days_running'),
     }
-    lang = i18n.resolve_lang(request.path)
     lang_urls = i18n.toggle_urls(i18n.page_urls('en')['home'], i18n.page_urls('de')['home'])
     return render_template('landing.html', stats=stats, lang=lang, t=i18n.t('landing', lang),
                            nav=i18n.nav(lang), urls=i18n.page_urls(lang), lang_urls=lang_urls,
                            legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
 
 @bp.route('/dashboard')
+@bp.route('/en/dashboard')
+@bp.route('/de/dashboard')
 @login_required
 def dashboard():
-    uid  = current_user_id()
-    coin = getattr(config, 'DEFAULT_COIN', 'PI_XBTUSD')
-
-    def _m(n):
-        try:    return f'${float(n):,.2f}'
-        except: return '$—'
-    def _pp(n, signed=False):
-        try:
-            v = float(n); px = ('+' if v >= 0 else '') if signed else ''
-            return f'{px}{v:.2f}%'
-        except: return '—'
-    def _nd(n, d=1):
-        try:    return f'{float(n):.{d}f}'
-        except: return '—'
-    def _bar(pnl, lim):
-        try:    return round(min(abs(float(pnl)) / max(abs(float(lim)), 0.01) * 100, 100), 1)
-        except: return 0.0
-    def _bcls(pct, weekly=False):
-        if pct > 80: return 'bg-red-500'
-        if pct > 50: return 'bg-yellow-500'
-        return 'bg-blue-500' if weekly else 'bg-green-500'
-    def _scls(s):
-        if s == 'BUY':  return 'bg-green-600/40 text-green-300'
-        if s == 'SELL': return 'bg-red-600/40 text-red-300'
-        return 'bg-gray-700 text-gray-400'
-
-    try:    port  = get_portfolio(user_id=uid)
-    except: port  = {}
-    try:    risk  = get_risk_status(user_id=uid)
-    except: risk  = {}
-    try:    stats = get_24h_stats(coin)
-    except: stats = {}
-    try:    fg    = get_fear_greed_index()
-    except: fg    = {}
-    try:    mlm   = get_model_info()
-    except: mlm   = {}
-    try:    sig   = get_combined_signal(coin)
-    except: sig   = {}
-
-    # Candle data embedded in page so chart renders without an API call
-    try:
-        import json as _json
-        _df = get_candles(coin, interval='5m', limit=250)
-        if _df is not None and not _df.empty:
-            candles_json = _json.dumps([{
-                'time': int(r['time'].timestamp()),
-                'open': float(r['open']), 'high': float(r['high']),
-                'low':  float(r['low']),  'close': float(r['close']),
-                'volume': float(r['volume']),
-            } for _, r in _df.iterrows()])
-        else:
-            candles_json = '[]'
-    except Exception:
-        candles_json = '[]'
-
-    pnl_f  = float(port.get('total_pnl')  or 0)
-    dp_f   = float(risk.get('daily_pnl')  or 0)
-    wp_f   = float(risk.get('weekly_pnl') or 0)
-    ver_a  = (sig.get('version_a') or {})
-    ver_b  = (sig.get('version_b') or {})
-    ml_s   = (sig.get('ml')        or {})
-    rules  = (sig.get('rules')     or {})
-    db_pct = _bar(dp_f, risk.get('daily_limit'))
-    wb_pct = _bar(wp_f, risk.get('weekly_limit'))
-
-    sv = dict(
-        balance       = _m(port.get('balance')),
-        pnl           = ('+' if pnl_f >= 0 else '') + f'${pnl_f:,.2f}',
-        pnl_cls       = 'text-green-400' if pnl_f >= 0 else 'text-red-400',
-        pnl_pct       = _pp(port.get('total_pnl_pct'), signed=True),
-        trades        = f"{port.get('total_trades', 0)} trades",
-        winrate       = f"{port.get('win_rate', 0)}%",
-        wl            = f"{port.get('wins', 0)} W / {port.get('losses', 0)} L",
-        fg_val        = str(fg['value']) if fg and fg.get('value') is not None else '—',
-        fg_label      = (fg.get('label') or '—') if fg else '—',
-        price         = _m(stats.get('price')),
-        change        = _pp(stats.get('change_pct'), signed=True),
-        change_up     = float(stats.get('change_pct') or 0) >= 0,
-        high          = _m(stats.get('high_24h')),
-        low           = _m(stats.get('low_24h')),
-        vol           = f"{int(float(stats.get('volume_24h') or 0)):,}" if stats.get('volume_24h') else '—',
-        sig_signal    = sig.get('signal') or 'HOLD',
-        sig_badge_cls = 'buy-badge' if sig.get('signal') == 'BUY' else ('sell-badge' if sig.get('signal') == 'SELL' else 'hold-badge'),
-        sig_reason    = sig.get('reason') or '—',
-        sig_reasons   = list(rules.get('reasons') or sig.get('reasons') or []),
-        sig_version   = sig.get('version'),
-        ver_a_sig     = ver_a.get('signal') or 'HOLD',
-        ver_a_cls     = _scls(ver_a.get('signal')),
-        ver_a_reason  = ver_a.get('reason') or '—',
-        ver_b_sig     = ver_b.get('signal') or 'HOLD',
-        ver_b_cls     = _scls(ver_b.get('signal')),
-        ver_b_reason  = ver_b.get('reason') or '—',
-        ml_sig        = ml_s.get('signal') or '—',
-        ml_conf       = f"({_nd(float(ml_s.get('confidence') or 0)*100, 0)}%)" if ml_s.get('confidence') is not None else '',
-        rules_sig     = rules.get('signal') or '—',
-        rsi           = _nd(rules.get('rsi')),
-        risk_ok       = bool(risk.get('allowed', True)),
-        risk_ok_cls   = 'bg-green-500/20 border border-green-500/40 text-green-400' if risk.get('allowed', True) else 'bg-red-500/20 border border-red-500/40 text-red-400',
-        risk_dp       = ('+$' if dp_f >= 0 else '-$') + f'{abs(dp_f):.2f}',
-        risk_dp_cls   = 'text-green-400' if dp_f >= 0 else 'text-red-400',
-        risk_dl       = f"Limit: ${abs(float(risk.get('daily_limit') or 0)):,.0f}",
-        risk_db_pct   = db_pct,
-        risk_db_cls   = _bcls(db_pct),
-        risk_wp       = ('+$' if wp_f >= 0 else '-$') + f'{abs(wp_f):.2f}',
-        risk_wp_cls   = 'text-green-400' if wp_f >= 0 else 'text-red-400',
-        risk_wl       = f"Limit: ${abs(float(risk.get('weekly_limit') or 0)):,.0f}",
-        risk_wb_pct   = wb_pct,
-        risk_wb_cls   = _bcls(wb_pct, weekly=True),
-        risk_pos      = f"{risk.get('open_positions', 0)} / {risk.get('max_positions', 3)}",
-        risk_dd       = _nd(risk.get('drawdown_pct')) + '%',
-        risk_dd_cls   = 'text-red-400' if float(risk.get('drawdown_pct') or 0) > 10 else 'text-white',
-        risk_block    = (risk.get('block_reason') or None) if not risk.get('allowed') else None,
-        ml_name       = (mlm.get('model_name') or '—') if mlm else '—',
-        ml_acc        = f"{float(mlm.get('accuracy') or 0)*100:.1f}%" if (mlm and mlm.get('accuracy')) else '—',
-        ml_samples    = f"{int(mlm.get('n_samples') or 0):,} candles" if (mlm and mlm.get('n_samples')) else '—',
-        ml_status     = 'Loaded' if (mlm and mlm.get('loaded')) else 'Not loaded',
-        ml_status_cls = 'text-green-400' if (mlm and mlm.get('loaded')) else 'text-red-400',
-    )
-    return render_template('index.html', sv=sv, candles_json=candles_json)
+    """Legacy Kraken/BTC ML signal dashboard (XGBoost model, Version A/B
+    ensemble, manual BTC/ETH/SOL trade panel) removed 2026-09-07 — none of
+    it belongs to the current MEXC/WEEX live-trading product. This URL is
+    kept only as a redirect to /live-portfolio, the same fix already
+    applied to onboarding's finish button (see templates/onboarding.html)."""
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    return redirect(i18n.page_urls(lang)['live_portfolio'])
 
 @bp.route('/portfolio')
 @login_required
