@@ -20,7 +20,7 @@ def _from_addr() -> str:
     return os.getenv('EMAIL_FROM', 'FlinkTrade <noreply@flinktrade.com>')
 
 
-def _html(body_html: str, cta_text: str = None, cta_url: str = None) -> str:
+def _html(body_html: str, cta_text: str = None, cta_url: str = None, lang: str = 'en') -> str:
     """Wrap body content in the dark-themed FlinkTrade email shell."""
     cta = ''
     if cta_text and cta_url:
@@ -32,7 +32,7 @@ def _html(body_html: str, cta_text: str = None, cta_url: str = None) -> str:
         )
     base = _app_url()
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
@@ -93,46 +93,54 @@ def _send(to: str, subject: str, html: str) -> bool:
         return False
 
 
-def send_verification_email(to: str, token: str, username: str) -> bool:
-    url  = f'{_app_url()}/verify-email/{token}'
+def send_verification_email(to: str, token: str, username: str, lang: str = 'en') -> bool:
+    import app.i18n as i18n
+    e   = i18n.t('email', lang)
+    url = f'{_app_url()}/verify-email/{token}'
     body = f"""
-<h2 style="margin:0 0 12px;color:#111827;font-size:20px;">Verify your email</h2>
-<p style="margin:0 0 8px;color:#374151;line-height:1.6;">Hi {username},</p>
+<h2 style="margin:0 0 12px;color:#111827;font-size:20px;">{e['verify_h2']}</h2>
+<p style="margin:0 0 8px;color:#374151;line-height:1.6;">{e['verify_hi'].format(username=username)}</p>
 <p style="margin:0 0 20px;color:#374151;line-height:1.6;">
-  Welcome to FlinkTrade. Please verify your email address to activate your account.
+  {e['verify_intro']}
 </p>
 <p style="margin:24px 0 0;color:#6b7280;font-size:13px;line-height:1.6;">
-  This link expires in <strong style="color:#374151;">24 hours</strong>.
-  If you did not create an account, you can safely ignore this email.
+  {e['verify_expiry']}
 </p>"""
-    return _send(to, 'Verify your FlinkTrade account', _html(body, 'Verify Email Address', url))
+    return _send(to, e['verify_subject'], _html(body, e['verify_cta'], url, lang=lang))
 
 
-def send_welcome_email(to: str, username: str) -> bool:
-    url  = f'{_app_url()}/dashboard'
+def send_welcome_email(to: str, username: str, lang: str = 'en') -> bool:
+    import app.i18n as i18n
+    e   = i18n.t('email', lang)
+    url = f'{_app_url()}/broker-keys'
     body = f"""
-<h2 style="margin:0 0 12px;color:#111827;font-size:20px;">You're all set!</h2>
-<p style="margin:0 0 8px;color:#374151;line-height:1.6;">Hi {username},</p>
+<h2 style="margin:0 0 12px;color:#111827;font-size:20px;">{e['welcome_h2']}</h2>
+<p style="margin:0 0 8px;color:#374151;line-height:1.6;">{e['welcome_hi'].format(username=username)}</p>
 <p style="margin:0 0 20px;color:#374151;line-height:1.6;">
-  Your account is verified. Your paper trading bot is now active with
-  <strong>$1,000 virtual balance</strong>.
+  {e['welcome_intro']}
 </p>
 <ul style="margin:0 0 20px;padding-left:20px;color:#374151;line-height:2.2;">
-  <li>Your bot monitors BTC/USD 24/7</li>
-  <li>It trades automatically when signals align</li>
-  <li>Check your Strategy Lab to see 10 strategies competing</li>
+  <li>{e['welcome_li1']}</li>
+  <li>{e['welcome_li2']}</li>
+  <li>{e['welcome_li3']}</li>
 </ul>
 <p style="margin:0;color:#6b7280;font-size:13px;">
-  We only charge 25% of profits — nothing on losses.
+  {e['welcome_pricing']}
 </p>"""
-    return _send(to, 'Welcome to FlinkTrade — your bot is ready', _html(body, 'Go to Dashboard', url))
+    return _send(to, e['welcome_subject'], _html(body, e['welcome_cta'], url, lang=lang))
 
 
 def send_profit_share_invoice(to: str, amount: float, month: str, breakdown: dict) -> bool:
-    url       = f'{_app_url()}/billing'
-    gross     = breakdown.get('gross_profit', 0.0)
-    net_above = breakdown.get('net_above_hwm', breakdown.get('net_above', 0.0))
-    user_cut  = round(net_above * 0.75, 2)
+    url        = f'{_app_url()}/billing'
+    gross      = breakdown.get('gross_profit', 0.0)
+    net_above  = breakdown.get('net_above_hwm', breakdown.get('net_above', 0.0))
+    # Derive the split from the actual share_pct on the invoice rather than a
+    # hardcoded number, so the line items never drift out of sync with
+    # whatever's actually being charged (current pricing: 50% of net profit).
+    share_pct  = breakdown.get('share_pct', 0.5)
+    user_cut   = round(net_above * (1 - share_pct), 2)
+    user_pct   = round((1 - share_pct) * 100)
+    flink_pct  = round(share_pct * 100)
     body = f"""
 <h2 style="margin:0 0 12px;color:#111827;font-size:20px;">Your profit share invoice</h2>
 <p style="margin:0 0 20px;color:#374151;line-height:1.6;">
@@ -145,11 +153,11 @@ def send_profit_share_invoice(to: str, amount: float, month: str, breakdown: dic
     <td style="padding:11px 16px;color:#111827;font-weight:600;text-align:right;">${gross:,.2f}</td>
   </tr>
   <tr>
-    <td style="padding:11px 16px;color:#6b7280;">Your share (75%)</td>
+    <td style="padding:11px 16px;color:#6b7280;">Your share ({user_pct}%)</td>
     <td style="padding:11px 16px;color:#16a34a;font-weight:600;text-align:right;">${user_cut:,.2f}</td>
   </tr>
   <tr style="background:#f9fafb;">
-    <td style="padding:11px 16px;color:#6b7280;">FlinkTrade share (25%)</td>
+    <td style="padding:11px 16px;color:#6b7280;">FlinkTrade share ({flink_pct}%)</td>
     <td style="padding:11px 16px;color:#111827;font-weight:600;text-align:right;">${amount:,.2f}</td>
   </tr>
   <tr style="border-top:2px solid #e5e7eb;">

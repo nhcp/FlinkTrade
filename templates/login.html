@@ -84,7 +84,7 @@
       if (r.ok && r.needs_2fa) {
         window.location.href = '{{ urls.twofa_verify }}';
       } else if (r.ok && r.needs_onboarding) {
-        window.location.href = '/onboarding';
+        window.location.href = '{{ urls.onboarding }}';
       } else if (r.ok) {
         window.location.href = '{{ urls.home }}';
       } else if (r.unverified) {

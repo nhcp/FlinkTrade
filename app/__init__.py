@@ -38,6 +38,12 @@ def create_app():
     from app.broker_credentials import init_tables as _init_broker_cred_tables
     _init_broker_cred_tables()
 
+    from app.live_execution import init_tables as _init_live_execution_tables
+    _init_live_execution_tables()
+
+    from app.portfolio_view import init_tables as _init_portfolio_view_tables
+    _init_portfolio_view_tables()
+
     # ── Rate limiting ────────────────────────────────────────────────────────
     try:
         from flask_limiter import Limiter
@@ -91,6 +97,11 @@ def create_app():
         # hammering the endpoint across many accounts.
         _lim.limit("20 per hour")(app.view_functions['main.api_broker_connect'])
         _lim.limit("20 per hour")(app.view_functions['main.api_broker_reverify'])
+        # Coarse per-IP backstop on top of app.portfolio_view's own
+        # per-credential 8s cache (the authoritative rate limit there) —
+        # blunts a single IP hammering the live-fetch endpoint directly
+        # (bypassing the page's own reload cadence) across many accounts.
+        _lim.limit("30 per minute")(app.view_functions['main.api_live_portfolio_overview'])
 
     # ── Security + cache headers ──────────────────────────────────────────────
     @app.after_request

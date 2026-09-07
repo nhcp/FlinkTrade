@@ -130,62 +130,14 @@
       </div>
     </div>
 
-    <!-- Kraken API Keys -->
+    <!-- Broker connections (MEXC / WEEX — managed on the Broker Keys page) -->
     <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
-      <div class="flex items-center justify-between mb-2">
-        <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Kraken API Keys</h2>
-        <span id="keys-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold bg-gray-700 text-gray-400">Loading…</span>
-      </div>
-      <p class="text-xs text-gray-500 mb-4">Encrypted at rest with AES-256 (Fernet). Required for live trading.</p>
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs text-gray-400 mb-1.5">API Key</label>
-          <input id="kraken-key" type="password" class="input-field w-full font-mono text-xs" placeholder="Enter Kraken API Key"/>
-        </div>
-        <div>
-          <label class="block text-xs text-gray-400 mb-1.5">API Secret</label>
-          <input id="kraken-secret" type="password" class="input-field w-full font-mono text-xs" placeholder="Enter Kraken API Secret"/>
-        </div>
-        <div id="keys-error"   class="hidden text-xs text-red-400"></div>
-        <div id="keys-success" class="hidden text-xs text-green-400"></div>
-        <div class="flex gap-3">
-          <button onclick="saveKeys()"
-                  class="px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">
-            Save Keys
-          </button>
-          <button id="delete-keys-btn" onclick="deleteKeys()"
-                  class="hidden px-5 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold transition">
-            Delete Keys
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Kraken setup guide -->
-    <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
-      <h3 class="font-semibold text-white mb-4">Kraken Futures Setup</h3>
-      <div class="space-y-3 text-sm text-gray-400">
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">1</div>
-          <div>Log in to <span class="text-green-400">futures.kraken.com</span> and go to Settings → API</div>
-        </div>
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">2</div>
-          <div>Create a key with <span class="text-white">General + Trade</span> permissions (no withdraw)</div>
-        </div>
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">3</div>
-          <div>Paste the key and secret into the form above — they're encrypted before saving</div>
-        </div>
-        <div class="flex gap-3">
-          <div class="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold shrink-0">4</div>
-          <div>Switch the bot to <span class="text-white">LIVE mode</span> from the dashboard header</div>
-        </div>
-      </div>
-      <div class="mt-4 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-        <p class="text-yellow-400 text-xs font-semibold mb-1">Important</p>
-        <p class="text-yellow-300/70 text-xs">Run in paper mode for at least 2 weeks before switching to live.</p>
-      </div>
+      <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">Broker API Keys</h2>
+      <p class="text-xs text-gray-500 mb-4">Connect your own MEXC or WEEX account via API key — trade-only permissions, no withdrawal access, ever. Keys are encrypted at rest and are never shown again after saving.</p>
+      <a href="/broker-keys"
+         class="inline-flex items-center gap-2 px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-semibold transition">
+        Manage Broker Connections →
+      </a>
     </div>
 
   </div>
@@ -314,56 +266,7 @@ async function disableTwoFA() {
   }
 }
 
-// ── API Keys ──────────────────────────────────
-async function loadKeysStatus() {
-  const res    = await fetch('/api/user/api-keys/status').then(r => r.json());
-  const badge  = document.getElementById('keys-badge');
-  const delBtn = document.getElementById('delete-keys-btn');
-  if (res.has_keys) {
-    badge.textContent = '● Saved';
-    badge.className   = 'text-xs px-2 py-0.5 rounded-full font-semibold bg-green-500/20 text-green-400';
-    delBtn.classList.remove('hidden');
-  } else {
-    badge.textContent = 'Not set';
-    badge.className   = 'text-xs px-2 py-0.5 rounded-full font-semibold bg-gray-700 text-gray-400';
-    delBtn.classList.add('hidden');
-  }
-}
-
-async function saveKeys() {
-  const api_key    = document.getElementById('kraken-key').value.trim();
-  const api_secret = document.getElementById('kraken-secret').value.trim();
-  const errEl = document.getElementById('keys-error');
-  const okEl  = document.getElementById('keys-success');
-  errEl.classList.add('hidden');
-  okEl.classList.add('hidden');
-
-  const res = await fetch('/api/user/api-keys', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({api_key, api_secret}),
-  }).then(r => r.json());
-
-  if (res.ok) {
-    okEl.textContent = 'Keys saved and encrypted.';
-    okEl.classList.remove('hidden');
-    document.getElementById('kraken-key').value    = '';
-    document.getElementById('kraken-secret').value = '';
-    loadKeysStatus();
-  } else {
-    errEl.textContent = res.error || 'Failed to save keys';
-    errEl.classList.remove('hidden');
-  }
-}
-
-async function deleteKeys() {
-  if (!confirm('Delete your stored API keys? Live trading will stop working.')) return;
-  await fetch('/api/user/api-keys', {method: 'DELETE'});
-  document.getElementById('keys-success').classList.add('hidden');
-  loadKeysStatus();
-}
-
 loadProfile();
 load2FAStatus();
-loadKeysStatus();
 </script>
 {% endblock %}

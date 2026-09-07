@@ -8,27 +8,29 @@
 #  catalog), which keeps a translator's job (or a future proofreader's job)
 #  simple: read en/de side by side for one page at a time.
 #
-#  SCOPE — deliberately limited to the 7 pages that got bilingual support:
+#  SCOPE — deliberately limited to the 8 pages that got bilingual support:
 #  landing ("/"), pricing, faq, methodology, signup, the per-bot
-#  performance detail page, and broker-keys (the credential connect/
-#  disconnect wizard). Everything else in the app (dashboard,
-#  account/settings, /performance leaderboard itself, /how-it-works,
-#  /login, /legal/*, /contact, strategy-lab, ...) stays English-only for
-#  now — those pages weren't asked for and translating them is a separate
-#  future pass. Nav links from a translated page to one of those still-
-#  English-only pages intentionally point at the plain English URL even
-#  when lang='de' — only the link LABEL is translated, not a destination
-#  that doesn't exist yet.
+#  performance detail page, broker-keys (the credential connect/disconnect
+#  wizard), and live-portfolio (Phase 3's client portfolio dashboard).
+#  Everything else in the app (dashboard, account/settings, /performance
+#  leaderboard itself, /how-it-works, /login, /legal/*, /contact,
+#  strategy-lab, ...) stays English-only for now — those pages weren't
+#  asked for and translating them is a separate future pass. Nav links
+#  from a translated page to one of those still-English-only pages
+#  intentionally point at the plain English URL even when lang='de' —
+#  only the link LABEL is translated, not a destination that doesn't
+#  exist yet.
 #
-#  broker-keys is a special case: it `{% extends "base.html" %}` — the
-#  shared authenticated-app shell (sidebar nav, header) used by every
-#  other logged-in page (dashboard, account, settings, strategy-lab, ...).
-#  Translating that shell is out of scope (it would half-translate every
-#  other English-only authenticated page too), so base.html's sidebar/
-#  header stay English even when lang='de' on broker-keys; only
-#  broker_keys.html's own {% block content %}/{% block scripts %} content
-#  is bilingual, with its own compact language toggle inside that block
-#  (base.html has no toggle of its own). base.html's `<html lang="...">`
+#  broker-keys and live-portfolio are a special case: both
+#  `{% extends "base.html" %}` — the shared authenticated-app shell
+#  (sidebar nav, header) used by every other logged-in page (dashboard,
+#  account, settings, strategy-lab, ...). Translating that shell is out of
+#  scope (it would half-translate every other English-only authenticated
+#  page too), so base.html's sidebar/header stay English even when
+#  lang='de' on either page; only each page's own
+#  {% block content %}/{% block scripts %} content is bilingual, with its
+#  own compact language toggle inside that block (base.html has no toggle
+#  of its own). base.html's `<html lang="...">`
 #  now accepts an optional `lang` context var (defaults to 'en' via
 #  Jinja's `default` filter) so broker-keys can correctly declare
 #  lang="de" without affecting any other page that doesn't pass it.
@@ -107,7 +109,9 @@ def page_urls(lang: str) -> dict:
         'faq':                   f'{prefix}/faq',
         'methodology':           f'{prefix}/methodology',
         'signup':                f'{prefix}/signup',
+        'onboarding':            f'{prefix}/onboarding',
         'broker_keys':           f'{prefix}/broker-keys',
+        'live_portfolio':        f'{prefix}/live-portfolio',
         'login':                 f'{prefix}/login',
         'contact':               f'{prefix}/contact',
         'how_it_works':          f'{prefix}/how-it-works',
@@ -379,9 +383,14 @@ SIGNUP = {
         'label_email':      'Email',
         'label_phone':      'Phone Number',
         'label_address':    'Address',
+        'label_country':    'Country',
+        'label_preferred_language': 'Email Language',
+        'lang_option_en':   'English',
+        'lang_option_de':   'German',
         'label_password':   'Password',
         'ph_full_name':     'John Smith',
         'ph_address':       'Street, City, Country',
+        'ph_country':       'Country',
         'ph_password':      'At least 6 characters',
         'tos_agree_pre':    'I agree to the',
         'tos_terms':        'Terms of Service',
@@ -423,9 +432,14 @@ SIGNUP = {
         'label_email':      'E-Mail',
         'label_phone':      'Telefonnummer',
         'label_address':    'Adresse',
+        'label_country':    'Land',
+        'label_preferred_language': 'E-Mail-Sprache',
+        'lang_option_en':   'Englisch',
+        'lang_option_de':   'Deutsch',
         'label_password':   'Passwort',
         'ph_full_name':     'Max Mustermann',
         'ph_address':       'Straße, Stadt, Land',
+        'ph_country':       'Land',
         'ph_password':      'Mindestens 6 Zeichen',
         'tos_agree_pre':    'Ich stimme den',
         'tos_terms':        'Nutzungsbedingungen',
@@ -456,6 +470,102 @@ SIGNUP = {
         'resend_sending':   'Wird gesendet …',
         'resend_sent':      'Gesendet',
         'resend_msg':       'Gesendet! Prüfen Sie Ihren Posteingang und Spam-Ordner.',
+    },
+}
+
+# Post-signup onboarding wizard (4 steps). bullet3 on step 1 reuses
+# LEGAL_PLACEHOLDER_DISCLOSURE directly (see module docstring) rather than
+# a lang-keyed key here — same placeholder string in both locales.
+ONBOARDING = {
+    'en': {
+        'title':              'Getting Started — FlinkTrade',
+        'step1_h1':            'Welcome to FlinkTrade',
+        'step1_sub':           'Before you start, please read and accept the following.',
+        'bullet1':             'Every bot is paper-validated first — weeks of live paper trading against real market prices, no real money involved. When you\'re ready for live trading, connect your own MEXC or WEEX account via API key — trade-only permissions, no withdrawal access, ever. Your money never leaves your exchange account.',
+        'bullet2':             'We charge 50% of net profit, calculated monthly, above your high watermark. Nothing charged on a losing month.',
+        'check_risk':          'I understand that trading involves risk of loss, and past performance is not indicative of future results.',
+        'tos_pre':             'I agree to the',
+        'tos_terms':           'Terms of Service',
+        'tos_mid':             'and',
+        'tos_privacy':         'Privacy Policy',
+        'tos_end':             '.',
+        'err_checkboxes':      'Please accept both checkboxes to continue.',
+        'btn_continue1':       'I Understand — Continue →',
+
+        'step2_h2':            'Connect a Broker',
+        'step2_sub':           'Optional — needed only for live trading. Paper trading works without this.',
+        'step2_info':          'Connect your own MEXC or WEEX account via API key — trade-only permissions, no withdrawal access, ever. Keys are encrypted at rest and verified live against your broker before anything is saved — we never see them in plain text.',
+        'btn_connect_broker':  'Connect a Broker →',
+        'btn_skip_broker':     "Skip — I'll connect later",
+
+        'step3_h2':            'Quick Preferences',
+        'step3_sub':           'These can be changed any time in Settings.',
+        'mode_label':          'How do you want to start?',
+        'mode_paper_title':    '📄 Paper Trading',
+        'mode_paper_body':     'Real market prices, no real money, no risk.',
+        'mode_live_title':     '🔴 Live Trading',
+        'mode_live_body':      'Real money. Requires a connected MEXC or WEEX account.',
+        'telegram_label':      'Telegram Alerts',
+        'telegram_sub':        'Get trade notifications on your phone. You can configure this in Settings.',
+        'telegram_enable':     'Enable Telegram alerts',
+        'btn_save_continue':   'Save &amp; Continue →',
+
+        'step4_h2':            "You're all set!",
+        'step4_sub':           'Your paper trading account is ready. The bot will start scanning for signals immediately.',
+        'stat1_value':         'PAPER',
+        'stat1_label':         'Trading mode',
+        'stat2_value':         'MEXC &amp; WEEX',
+        'stat2_label':         'Supported exchanges',
+        'stat3_value':         '50%',
+        'stat3_label':         'Profit share',
+        'btn_dashboard':       'Go to Dashboard →',
+        'btn_loading':         'Loading…',
+        'footnote':            'You can change all settings from the sidebar at any time.',
+    },
+    'de': {
+        'title':              'Erste Schritte — FlinkTrade',
+        'step1_h1':            'Willkommen bei FlinkTrade',
+        'step1_sub':           'Bevor Sie starten, lesen und akzeptieren Sie bitte Folgendes.',
+        'bullet1':             'Jeder Bot wird zunächst im Paper-Trading validiert — wochenlanges Live-Paper-Trading gegen echte Marktpreise, ohne echtes Geld. Sobald Sie bereit für Live-Trading sind, verbinden Sie Ihr eigenes MEXC- oder WEEX-Konto per API-Schlüssel — ausschließlich Handelsrechte, niemals Auszahlungszugriff. Ihr Geld verlässt Ihr Exchange-Konto zu keinem Zeitpunkt.',
+        'bullet2':             'Wir berechnen 50 % des Nettogewinns, monatlich ermittelt, oberhalb Ihres bisherigen Höchststands. In einem Verlustmonat fällt keine Gebühr an.',
+        'check_risk':          'Mir ist bewusst, dass beim Handel ein Verlustrisiko besteht und vergangene Wertentwicklungen kein Indikator für zukünftige Ergebnisse sind.',
+        'tos_pre':             'Ich stimme den',
+        'tos_terms':           'Nutzungsbedingungen',
+        'tos_mid':             'und der',
+        'tos_privacy':         'Datenschutzerklärung',
+        'tos_end':             'zu.',
+        'err_checkboxes':      'Bitte akzeptieren Sie beide Kontrollkästchen, um fortzufahren.',
+        'btn_continue1':       'Verstanden — Weiter →',
+
+        'step2_h2':            'Broker verbinden',
+        'step2_sub':           'Optional — nur für Live-Trading nötig. Paper-Trading funktioniert auch ohne dies.',
+        'step2_info':          'Verbinden Sie Ihr eigenes MEXC- oder WEEX-Konto per API-Schlüssel — ausschließlich Handelsrechte, niemals Auszahlungszugriff. Schlüssel werden verschlüsselt gespeichert und live bei Ihrem Broker verifiziert, bevor etwas gespeichert wird — wir sehen sie nie im Klartext.',
+        'btn_connect_broker':  'Broker verbinden →',
+        'btn_skip_broker':     'Überspringen — ich verbinde später',
+
+        'step3_h2':            'Kurze Einstellungen',
+        'step3_sub':           'Diese können jederzeit in den Einstellungen geändert werden.',
+        'mode_label':          'Wie möchten Sie starten?',
+        'mode_paper_title':    '📄 Paper-Trading',
+        'mode_paper_body':     'Echte Marktpreise, kein echtes Geld, kein Risiko.',
+        'mode_live_title':     '🔴 Live-Trading',
+        'mode_live_body':      'Echtes Geld. Erfordert ein verbundenes MEXC- oder WEEX-Konto.',
+        'telegram_label':      'Telegram-Benachrichtigungen',
+        'telegram_sub':        'Erhalten Sie Trade-Benachrichtigungen auf Ihr Telefon. Sie können dies in den Einstellungen konfigurieren.',
+        'telegram_enable':     'Telegram-Benachrichtigungen aktivieren',
+        'btn_save_continue':   'Speichern &amp; Weiter →',
+
+        'step4_h2':            'Alles bereit!',
+        'step4_sub':           'Ihr Paper-Trading-Konto ist bereit. Der Bot beginnt sofort mit der Signalsuche.',
+        'stat1_value':         'PAPER',
+        'stat1_label':         'Trading-Modus',
+        'stat2_value':         'MEXC &amp; WEEX',
+        'stat2_label':         'Unterstützte Exchanges',
+        'stat3_value':         '50%',
+        'stat3_label':         'Gewinnbeteiligung',
+        'btn_dashboard':       'Zum Dashboard →',
+        'btn_loading':         'Wird geladen…',
+        'footnote':            'Sie können alle Einstellungen jederzeit über die Seitenleiste ändern.',
     },
 }
 
@@ -748,6 +858,125 @@ BROKER_KEYS = {
     },
 }
 
+LIVE_PORTFOLIO = {
+    'en': {
+        'h1':                       'Live Portfolio',
+        'subhead':                  'Your own connected bots, live balances, open positions, and closed-trade history — real broker data, visible only to you.',
+        'loading':                  'Loading…',
+        'failed_to_load':           'Failed to load your portfolio.',
+        'no_connections':           'No broker connections yet.',
+        'no_connections_cta':       'Connect a broker',
+        'connections_heading':      'Connected Bots',
+        'connected_on':             'Connected {date}',
+        'status_active':            'Active',
+        'status_needs_reconnection': 'Needs Reconnection',
+        'status_insufficient_balance': 'Insufficient Balance',
+        'status_paused_error':      'Paused (Error)',
+        'status_revoked':           'Revoked',
+        'balance_heading':          'Live Balance',
+        'updated_live':             'Updated just now',
+        'updated_cached':           'Last updated {rel} · showing cached balance',
+        'btn_refresh':              'Refresh',
+        'refreshing':               'Refreshing…',
+        'badge_live':               'Live',
+        'badge_cached':             'Cached',
+        'no_balances':              'No balances yet — account is empty or funds not yet deposited.',
+        'skip_needs_reconnection':  'This key needs to be reconnected before we can check its live balance.',
+        'skip_revoked':             'This connection was revoked.',
+        'link_reconnect':           'Reconnect on Broker Keys →',
+        'err_live_fetch':           'Could not fetch live data right now — showing no data rather than a stale balance.',
+        'position_heading':         'Open Position',
+        'no_position':              'No open position',
+        'side_long':                'LONG',
+        'side_short':               'SHORT',
+        'entry_price':              'Entry Price',
+        'current_price':            'Current Price',
+        'quantity':                 'Quantity',
+        'unrealized_pnl':           'Unrealized P&amp;L',
+        'opened':                   'Opened {rel}',
+        'price_unavailable':        'Current price unavailable',
+        'summary_heading':          'Performance Summary',
+        'stat_total_pnl':           'Total P&amp;L',
+        'stat_win_rate':            'Win Rate',
+        'stat_trades':              'Closed Trades',
+        'stat_since':               'Trading since {date}',
+        'no_summary_yet':           'No closed trades yet — your summary will appear here once your first round trip settles.',
+        'history_heading':          'Closed Trade History',
+        'no_history':               'No closed trades yet.',
+        'th_closed':                'Closed',
+        'th_bot':                   'Bot',
+        'th_gross':                 'Gross',
+        'th_fee':                   'Fee',
+        'th_slippage':              'Slippage',
+        'th_net':                   'Net P&amp;L',
+        'th_duration':              'Duration',
+        'rel_just_now':             'just now',
+        'rel_seconds':              '{n}s ago',
+        'rel_minutes':              '{n}m ago',
+        'rel_hours':                '{n}h ago',
+        'rel_days':                 '{n}d ago',
+        'locale':                   'en-US',
+    },
+    'de': {
+        'h1':                       'Live-Portfolio',
+        'subhead':                  'Ihre verbundenen Bots, Live-Guthaben, offene Positionen und Ihr Handelsverlauf — echte Broker-Daten, nur für Sie sichtbar.',
+        'loading':                  'Wird geladen…',
+        'failed_to_load':           'Ihr Portfolio konnte nicht geladen werden.',
+        'no_connections':           'Noch keine Broker-Verbindungen.',
+        'no_connections_cta':       'Broker verbinden',
+        'connections_heading':      'Verbundene Bots',
+        'connected_on':             'Verbunden am {date}',
+        'status_active':            'Aktiv',
+        'status_needs_reconnection': 'Erneute Verbindung nötig',
+        'status_insufficient_balance': 'Guthaben unzureichend',
+        'status_paused_error':      'Pausiert (Fehler)',
+        'status_revoked':           'Widerrufen',
+        'balance_heading':          'Live-Guthaben',
+        'updated_live':             'Gerade aktualisiert',
+        'updated_cached':           'Zuletzt aktualisiert {rel} · zeigt zwischengespeichertes Guthaben',
+        'btn_refresh':              'Aktualisieren',
+        'refreshing':               'Wird aktualisiert…',
+        'badge_live':               'Live',
+        'badge_cached':             'Zwischengespeichert',
+        'no_balances':              'Noch kein Guthaben — Konto ist leer oder noch nicht aufgeladen.',
+        'skip_needs_reconnection':  'Dieser Schlüssel muss erneut verbunden werden, bevor wir das Live-Guthaben prüfen können.',
+        'skip_revoked':             'Diese Verbindung wurde widerrufen.',
+        'link_reconnect':           'Bei Broker-API-Schlüsseln erneut verbinden →',
+        'err_live_fetch':           'Live-Daten konnten gerade nicht abgerufen werden — es wird kein veraltetes Guthaben angezeigt.',
+        'position_heading':         'Offene Position',
+        'no_position':              'Keine offene Position',
+        'side_long':                'LONG',
+        'side_short':               'SHORT',
+        'entry_price':              'Einstiegspreis',
+        'current_price':            'Aktueller Preis',
+        'quantity':                 'Menge',
+        'unrealized_pnl':           'Unrealisierter G&amp;V',
+        'opened':                   'Eröffnet {rel}',
+        'price_unavailable':        'Aktueller Preis nicht verfügbar',
+        'summary_heading':          'Leistungsübersicht',
+        'stat_total_pnl':           'Gesamt-G&amp;V',
+        'stat_win_rate':            'Gewinnrate',
+        'stat_trades':              'Abgeschlossene Trades',
+        'stat_since':               'Handelt seit {date}',
+        'no_summary_yet':           'Noch keine abgeschlossenen Trades — Ihre Übersicht erscheint hier, sobald Ihr erster Round-Trip abgerechnet ist.',
+        'history_heading':          'Handelsverlauf',
+        'no_history':               'Noch keine abgeschlossenen Trades.',
+        'th_closed':                'Geschlossen',
+        'th_bot':                   'Bot',
+        'th_gross':                 'Brutto',
+        'th_fee':                   'Gebühr',
+        'th_slippage':              'Slippage',
+        'th_net':                   'Netto-G&amp;V',
+        'th_duration':              'Dauer',
+        'rel_just_now':             'gerade eben',
+        'rel_seconds':              'vor {n}s',
+        'rel_minutes':              'vor {n}m',
+        'rel_hours':                'vor {n}h',
+        'rel_days':                 'vor {n}d',
+        'locale':                   'de-DE',
+    },
+}
+
 LOGIN = {
     'en': {
         'title':          'Login — FlinkTrade',
@@ -874,6 +1103,47 @@ VERIFY_EMAIL = {
         'invalid_title':      'Ungültiger Link',
         'invalid_body':       'Dieser Bestätigungslink ist ungültig oder wurde bereits verwendet.',
         'btn_back_login':     'Zurück zum Login',
+    },
+}
+
+# Transactional emails sent from app/email.py. Copy reused verbatim from the
+# homepage/pricing/how-it-works rewrite (LANDING, PRICING, HOW_IT_WORKS above)
+# rather than invented separately, so the emails stay in sync with what the
+# site actually says about the bot/broker model and the 50%-of-net-profit fee.
+EMAIL = {
+    'en': {
+        'verify_subject':    'Verify your FlinkTrade account',
+        'verify_h2':         'Verify your email',
+        'verify_hi':         'Hi {username},',
+        'verify_intro':      'Welcome to FlinkTrade. Please verify your email address to activate your account.',
+        'verify_cta':        'Verify Email Address',
+        'verify_expiry':     'This link expires in <strong style="color:#374151;">24 hours</strong>. If you did not create an account, you can safely ignore this email.',
+        'welcome_subject':   'Welcome to FlinkTrade — connect your first bot',
+        'welcome_h2':        "You're verified!",
+        'welcome_hi':        'Hi {username},',
+        'welcome_intro':     'Your account is active. FlinkTrade runs 10 market-making bots live on MEXC and WEEX — connect your own exchange account with a trade-only API key and start tracking your own results.',
+        'welcome_li1':       "Every bot's real history — win rate, fees, drawdown, worst trade — is public on our performance page.",
+        'welcome_li2':       'Connect your own MEXC or WEEX account via API key — trade-only permissions, no withdrawal access, ever.',
+        'welcome_li3':       'Track your real results on your personal dashboard, with reports whenever you want them.',
+        'welcome_pricing':   "We charge 50% of net profit, calculated monthly, after fees and costs. If a bot doesn't make you money in a given month, you owe nothing that month.",
+        'welcome_cta':       'Connect a Bot',
+    },
+    'de': {
+        'verify_subject':    'Bestätigen Sie Ihr FlinkTrade-Konto',
+        'verify_h2':         'E-Mail-Adresse bestätigen',
+        'verify_hi':         'Hallo {username},',
+        'verify_intro':      'Willkommen bei FlinkTrade. Bitte bestätigen Sie Ihre E-Mail-Adresse, um Ihr Konto zu aktivieren.',
+        'verify_cta':        'E-Mail-Adresse bestätigen',
+        'verify_expiry':     'Dieser Link ist <strong style="color:#374151;">24 Stunden</strong> gültig. Falls Sie kein Konto erstellt haben, können Sie diese E-Mail ignorieren.',
+        'welcome_subject':   'Willkommen bei FlinkTrade — verbinden Sie Ihren ersten Bot',
+        'welcome_h2':        'Bestätigt!',
+        'welcome_hi':        'Hallo {username},',
+        'welcome_intro':     'Ihr Konto ist aktiv. FlinkTrade betreibt 10 Market-Making-Bots live auf MEXC und WEEX — verbinden Sie Ihr eigenes Exchange-Konto mit einem reinen Handels-API-Schlüssel und verfolgen Sie Ihre eigenen Ergebnisse.',
+        'welcome_li1':       'Die echte Historie jedes Bots — Gewinnrate, Gebühren, Drawdown, schlechtester Trade — ist öffentlich auf unserer Performance-Seite einsehbar.',
+        'welcome_li2':       'Verbinden Sie Ihr eigenes MEXC- oder WEEX-Konto per API-Schlüssel — ausschließlich Handelsrechte, niemals Auszahlungszugriff.',
+        'welcome_li3':       'Verfolgen Sie Ihre echten Ergebnisse im persönlichen Dashboard, mit Reports, wann immer Sie sie wollen.',
+        'welcome_pricing':   'Wir berechnen 50 % des Nettogewinns, monatlich ermittelt, nach Gebühren und Kosten. Erwirtschaftet ein Bot in einem Monat kein Geld für Sie, zahlen Sie in diesem Monat nichts.',
+        'welcome_cta':       'Bot verbinden',
     },
 }
 
@@ -1215,11 +1485,14 @@ _PAGES = {
     'faq':                    FAQ,
     'methodology':             METHODOLOGY,
     'signup':                  SIGNUP,
+    'onboarding':              ONBOARDING,
     'performance_detail':      PERFORMANCE_DETAIL,
     'broker_keys':             BROKER_KEYS,
+    'live_portfolio':          LIVE_PORTFOLIO,
     'login':                   LOGIN,
     'contact':                 CONTACT,
     'verify_email':            VERIFY_EMAIL,
+    'email':                   EMAIL,
     'twofa_verify':            TWOFA_VERIFY,
     'how_it_works':            HOW_IT_WORKS,
     'performance_changelog':   PERFORMANCE_CHANGELOG,

@@ -62,3 +62,26 @@ def get_account_balance(api_key: str, secret_key: str, passphrase: str | None = 
         'can_trade': data.get('canTrade'),
         'can_withdraw': data.get('canWithdraw'),
     }
+
+
+def get_symbol_price(symbol: str) -> dict:
+    """Public (unauthenticated) last-price lookup — GET /api/v3/ticker/price,
+    confirmed live against api.mexc.com. Used by the client portfolio
+    dashboard to value open positions; never touches API-key/secret, so it
+    carries none of get_account_balance()'s signing or rate-limit-budget
+    concerns."""
+    try:
+        resp = requests.get(f"{BASE_URL}/api/v3/ticker/price", params={'symbol': symbol}, timeout=TIMEOUT_S)
+    except requests.RequestException:
+        return {'ok': False, 'error': 'Could not reach MEXC — network error or timeout.'}
+    try:
+        data = resp.json()
+    except ValueError:
+        return {'ok': False, 'error': f'MEXC returned an unreadable response (HTTP {resp.status_code}).'}
+    if resp.status_code != 200 or not isinstance(data, dict) or 'price' not in data:
+        msg = data.get('msg') if isinstance(data, dict) else None
+        return {'ok': False, 'error': msg or f'MEXC price lookup failed (HTTP {resp.status_code}).'}
+    try:
+        return {'ok': True, 'price': float(data['price'])}
+    except (TypeError, ValueError):
+        return {'ok': False, 'error': 'MEXC returned an unparseable price.'}

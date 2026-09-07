@@ -45,6 +45,29 @@
 #  *our request*, e.g. "Invalid API-key, IP, or permissions", never echoes
 #  the credential values back).
 #
+#  PHASE 2 (per-user live execution — ~/research/crypto_mm_weex_live/src/
+#  user_trade_engine.py) extends this invariant, not relaxes it:
+#  decrypt_row_credentials() below is the ONLY function anywhere (across
+#  both repos) that returns plaintext credential values to a caller. It
+#  exists so all Fernet decryption stays physically in this one file
+#  (one place to audit) even though the code that actually USES the
+#  decrypted values to trade lives in the other repo. The caller contract
+#  (documented on the function itself) is: use the returned tuple for
+#  exactly one BrokerClient construction + one execution cycle, then let
+#  it go out of scope — never store it, log it, or pass it anywhere else.
+#
+#  STATUS VALUES — extended in Phase 2:
+#    'insufficient_balance' — not a credential problem; the account is
+#       genuinely too low on funds for even a minimal trade. Set by the
+#       execution engine, cleared automatically the next cycle if balance
+#       recovers (never sticky — see user_trade_engine.py).
+#    'paused_error' — the execution engine hit N consecutive non-auth
+#       failures (network/broker errors) on this credential and stopped
+#       retrying it automatically; needs operator attention, does not
+#       auto-clear. This is distinct from the operator kill-switch
+#       (app/live_execution.py's execution_kill_switch table), which is a
+#       separate, orthogonal "halt this on purpose" axis not stored here.
+#
 #  ENCRYPTION KEY ROTATION — not implemented in Phase 1. Rotating
 #  ENCRYPTION_KEY would silently break decryption of every row already
 #  stored here (Fernet.decrypt fails for ciphertext produced under a
@@ -77,7 +100,19 @@ BROKER_PAIRS = {
 }
 
 VALID_BROKERS = set(BROKER_PAIRS.keys())
-VALID_STATUSES = {'active', 'needs_reconnection', 'revoked'}
+VALID_STATUSES = {
+    'active', 'needs_reconnection', 'revoked',
+    # Phase 2 additions — see module docstring:
+    'insufficient_balance', 'paused_error',
+}
+
+# Pairs excluded from real-money execution regardless of user, broker, or
+# status — mirrors crypto_mm_weex_live/src/live_trade.py's ALLOWED_SYMBOLS
+# guard (kept here too, not just there, so this module's own callers, e.g.
+# a future admin UI, can check it without reaching into the other repo).
+# NODLUSDT: crypto_mm_weex/KILL_LOG.md (2026-08-26 depth-realistic slippage
+# diagnostic) found adjusted P&L of -22.76% vs CAPINFRAUSDT's -0.78%.
+EXECUTION_EXCLUDED_PAIRS = {'NODLUSDT'}
 
 RATE_LIMIT_MAX_ATTEMPTS = 5
 RATE_LIMIT_WINDOW_HOURS = 1
@@ -360,15 +395,162 @@ def mark_needs_reconnection(cred_id: int, user_id: int, reason: str = '', ip_add
     _audit(user_id, row['broker'], 'needs_reconnection', reason, ip_address)
 
 
+def get_execution_row(cred_id: int, user_id: int) -> dict | None:
+    """Non-secret row fields only (id, user_id, broker, selected_pair,
+    status, ...) — for the execution engine to check status/pair/broker
+    before deciding whether decryption is even warranted. Never includes
+    the encrypted_* columns."""
+    row = _get_row(cred_id, user_id)
+    if not row:
+        return None
+    return {k: v for k, v in row.items() if not k.startswith('encrypted_')}
+
+
+def list_all_active_credentials() -> list[dict]:
+    """Every user's every 'active' credential, across all users — the
+    execution engine's work queue for a run-all cycle. Non-secret fields
+    only (same shape as get_execution_row)."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(
+        '''SELECT id, user_id, broker, selected_pair, status, has_withdrawal_permission,
+                  created_at, last_verified_at, last_failed_at
+           FROM user_broker_credentials WHERE status = 'active'
+           ORDER BY id'''
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def decrypt_row_credentials(cred_id: int, user_id: int) -> dict:
+    """Phase 2 execution use ONLY (see module docstring's PHASE 2 note).
+    Decrypts and returns exactly one credential row's plaintext triple.
+
+    Caller contract — enforced by convention, not by the type system,
+    because Python cannot force a caller to forget a value: use the
+    returned api_key/secret_key/passphrase for one BrokerClient
+    construction covering one execution cycle, then `del` every local
+    holding them (including the BrokerClient's own .creds attribute)
+    before returning. Never assign the result to anything with a lifetime
+    beyond that single cycle — no module-level cache, no dict keyed by
+    user_id, no closure that outlives the call.
+
+    Returns {'ok': True, 'api_key':..., 'secret_key':..., 'passphrase':...,
+    'broker':..., 'selected_pair':...} or {'ok': False, 'error': ...}
+    (error string is always safe to log — see _safe_error)."""
+    row = _get_row(cred_id, user_id)
+    if not row:
+        return {'ok': False, 'error': 'Connection not found'}
+
+    fernet = _get_fernet()
+    if not fernet:
+        return {'ok': False, 'error': 'Server encryption is not configured (ENCRYPTION_KEY missing)'}
+
+    try:
+        api_key = fernet.decrypt(row['encrypted_api_key'].encode()).decode()
+        secret_key = fernet.decrypt(row['encrypted_secret_key'].encode()).decode()
+        passphrase = fernet.decrypt(row['encrypted_passphrase'].encode()).decode() if row['encrypted_passphrase'] else None
+    except Exception as e:
+        _audit(user_id, row['broker'], 'connect_failed', _safe_error('decryption failed (execution)', e), '')
+        return {'ok': False, 'error': 'Could not decrypt stored credential — please reconnect'}
+
+    return {
+        'ok': True,
+        'api_key': api_key, 'secret_key': secret_key, 'passphrase': passphrase,
+        'broker': row['broker'], 'selected_pair': row['selected_pair'],
+    }
+
+
+def _mark_status(cred_id: int, user_id: int, status: str, action: str, reason: str = '', ip_address: str = ''):
+    """Shared body for the needs_reconnection/insufficient_balance/
+    paused_error status transitions below — all follow the same shape
+    (Phase 1's mark_needs_reconnection, generalized in Phase 2)."""
+    row = _get_row(cred_id, user_id)
+    if not row:
+        return
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        "UPDATE user_broker_credentials SET status=?, last_failed_at=? WHERE id=?",
+        (status, datetime.utcnow().isoformat(' '), cred_id)
+    )
+    conn.commit()
+    conn.close()
+    _audit(user_id, row['broker'], action, reason, ip_address)
+
+
+def mark_insufficient_balance(cred_id: int, user_id: int, reason: str = '', ip_address: str = ''):
+    """Called by the execution engine when a real balance check shows the
+    account can't fund even a minimal-size trade. NOT an auth problem —
+    kept distinct from needs_reconnection so the UI can tell the user
+    'fund your account' rather than 'reconnect your API key'. Auto-clears
+    back to 'active' the next cycle if the balance recovers — see
+    clear_transient_status."""
+    _mark_status(cred_id, user_id, 'insufficient_balance', 'insufficient_balance', reason, ip_address)
+
+
+def mark_paused_error(cred_id: int, user_id: int, reason: str = '', ip_address: str = ''):
+    """Called by the execution engine after N consecutive non-auth
+    execution failures (see user_trade_engine.py's retry/backoff policy).
+    Does NOT auto-clear — an operator (or the user reconnecting) must
+    resolve it, since repeated unexplained failures deserve a human look
+    rather than silent indefinite retrying."""
+    _mark_status(cred_id, user_id, 'paused_error', 'paused_error', reason, ip_address)
+
+
+def clear_transient_status(cred_id: int, user_id: int, ip_address: str = ''):
+    """Restores status to 'active' after a transient condition resolves
+    (currently: insufficient_balance clearing once funds arrive). Refuses
+    to clear 'paused_error' or 'needs_reconnection' — those require
+    explicit operator/user action (reconnect, or an operator resuming a
+    paused credential), never an automatic clear from the execution loop
+    just because one cycle happened to succeed on a technicality."""
+    row = _get_row(cred_id, user_id)
+    if not row or row['status'] != 'insufficient_balance':
+        return
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("UPDATE user_broker_credentials SET status='active' WHERE id=?", (cred_id,))
+    conn.commit()
+    conn.close()
+    _audit(user_id, row['broker'], 'connect_success', 'balance recovered — resumed', ip_address)
+
+
+def has_open_execution_position(cred_id: int) -> bool:
+    """Delegates to app.live_execution's per-credential state — kept as a
+    thin wrapper here (rather than importing live_execution at module
+    load time) purely to avoid a hard import cycle risk if live_execution
+    ever needs broker_credentials for anything; imported lazily instead."""
+    from app.live_execution import has_open_position
+    return has_open_position(cred_id)
+
+
 def disconnect(cred_id: int, user_id: int, password: str, totp_code: str | None, ip_address: str = '') -> dict:
     """Password (+ TOTP if the account has 2FA enabled) re-confirmation,
-    then a hard DELETE of the row — never a soft-delete/status flip."""
+    then a hard DELETE of the row — never a soft-delete/status flip.
+
+    Phase 2 guard: refuses to delete a row that the execution engine
+    reports as having an open order or open position. Deleting credentials
+    out from under a live position would strand it with no way to check
+    fills or force-close it later — the user must let it close (or wait
+    for the engine's own 3h forced-close) before disconnecting. This is a
+    deliberate block, not an auto-force-close-then-disconnect, matching
+    this codebase's existing bias toward never taking an unrequested
+    trading action as a side effect of something else."""
     from app.auth import get_user
     from werkzeug.security import check_password_hash
 
     row = _get_row(cred_id, user_id)
     if not row:
         return {'ok': False, 'error': 'Connection not found'}
+
+    if has_open_execution_position(cred_id):
+        return {
+            'ok': False,
+            'error': ('This connection has an open trading position or resting order. '
+                      'Wait for it to close — the engine force-closes any position within '
+                      '3 hours of its fill — then disconnect. Contact support if you need '
+                      'it closed sooner.'),
+            'blocked_open_position': True,
+        }
 
     user = get_user(user_id)
     if not user or not check_password_hash(user['password_hash'], password or ''):

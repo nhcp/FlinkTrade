@@ -60,6 +60,21 @@
           <input id="address" type="text" placeholder="{{ t.ph_address }}" class="input-field w-full" autocomplete="street-address"/>
         </div>
 
+        <!-- Country -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_country }}</label>
+          <input id="country" type="text" placeholder="{{ t.ph_country }}" class="input-field w-full" autocomplete="country-name"/>
+        </div>
+
+        <!-- Preferred language (defaults to the language they're viewing this page in) -->
+        <div>
+          <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_preferred_language }}</label>
+          <select id="preferred_language" class="input-field w-full">
+            <option value="en" {{ 'selected' if lang == 'en' else '' }}>{{ t.lang_option_en }}</option>
+            <option value="de" {{ 'selected' if lang == 'de' else '' }}>{{ t.lang_option_de }}</option>
+          </select>
+        </div>
+
         <!-- Password -->
         <div>
           <label class="block text-xs text-gray-400 mb-1.5">{{ t.label_password }} <span class="text-red-400">*</span></label>
@@ -122,6 +137,8 @@
     const email     = document.getElementById('email').value.trim();
     const phone     = document.getElementById('phone').value.trim();
     const address   = document.getElementById('address').value.trim();
+    const country   = document.getElementById('country').value.trim();
+    const preferred_language = document.getElementById('preferred_language').value;
     const password  = document.getElementById('password').value;
     const btn       = document.getElementById('signup-btn');
 
@@ -139,7 +156,7 @@
       const r = await fetch('/api/auth/signup', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ full_name, username, email, phone, address, password }),
+        body:    JSON.stringify({ full_name, username, email, phone, address, country, preferred_language, password }),
       }).then(r => r.json());
 
       if (r.ok && r.verify) {

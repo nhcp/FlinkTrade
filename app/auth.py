@@ -38,6 +38,8 @@ def init_db():
         ('full_name',          'TEXT'),
         ('phone',              'TEXT'),
         ('address',            'TEXT'),
+        ('country',            'TEXT'),
+        ('preferred_language', "TEXT DEFAULT 'en'"),
     ]:
         try:
             conn.execute(f'ALTER TABLE users ADD COLUMN {col} {defn}')
@@ -70,26 +72,32 @@ def _token_expiry():
     return datetime.utcnow() + timedelta(hours=24)
 
 
-def create_user(username, email, password, full_name='', phone='', address=''):
+def create_user(username, email, password, full_name='', phone='', address='',
+                 country='', preferred_language='en'):
     import config
     token      = _new_token()
     expires    = _token_expiry()
     auto_verify = 0 if config.EMAIL_VERIFICATION_REQUIRED else 1
+    if preferred_language not in ('en', 'de'):
+        preferred_language = 'en'
     conn = sqlite3.connect(DB_PATH)
     try:
         conn.execute(
             '''INSERT INTO users
                (username, email, password_hash, email_verified, verification_token, token_expires_at,
-                full_name, phone, address)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                full_name, phone, address, country, preferred_language)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
             (username.strip(), email.strip().lower(),
              generate_password_hash(password), auto_verify, token, expires,
              full_name.strip() if full_name else '',
              phone.strip() if phone else '',
-             address.strip() if address else '')
+             address.strip() if address else '',
+             country.strip() if country else '',
+             preferred_language)
         )
         conn.commit()
-        return {'ok': True, 'token': token, 'email': email.strip().lower()}
+        return {'ok': True, 'token': token, 'email': email.strip().lower(),
+                'preferred_language': preferred_language}
     except sqlite3.IntegrityError as e:
         msg = str(e)
         if 'email' in msg:

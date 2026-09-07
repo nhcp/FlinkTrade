@@ -93,3 +93,35 @@ def get_account_balance(api_key: str, secret_key: str, passphrase: str | None = 
         'can_trade': data.get('canTrade'),
         'can_withdraw': data.get('canWithdraw'),
     }
+
+
+def get_symbol_price(symbol: str) -> dict:
+    """Public (unauthenticated) 24hr-ticker lookup — GET
+    /api/v3/market/ticker/24hr, confirmed live against api-spot.weex.com
+    (WEEX has no bare /api/v3/ticker/price like MEXC's). Mid of
+    bidPrice/askPrice, same definition
+    ~/research/crypto_mm_weex_live/src/brokers/weex.py's get_mid_price()
+    uses. Used by the client portfolio dashboard to value open positions;
+    no API-key/secret involved, so it carries none of
+    get_account_balance()'s signing or rate-limit-budget concerns."""
+    try:
+        resp = requests.get(f"{BASE_URL}/api/v3/market/ticker/24hr", params={'symbol': symbol},
+                             timeout=TIMEOUT_S, verify=VERIFY_SSL)
+    except requests.RequestException:
+        return {'ok': False, 'error': 'Could not reach WEEX — network error or timeout.'}
+    try:
+        data = resp.json()
+        if isinstance(data, list):
+            data = data[0] if data else {}
+    except (ValueError, IndexError):
+        return {'ok': False, 'error': f'WEEX returned an unreadable response (HTTP {resp.status_code}).'}
+    if resp.status_code != 200 or not isinstance(data, dict) or 'bidPrice' not in data or 'askPrice' not in data:
+        msg = data.get('msg') if isinstance(data, dict) else None
+        return {'ok': False, 'error': msg or f'WEEX price lookup failed (HTTP {resp.status_code}).'}
+    try:
+        bid, ask = float(data['bidPrice']), float(data['askPrice'])
+        if bid <= 0 or ask <= 0:
+            return {'ok': False, 'error': f'WEEX returned an implausible ticker for {symbol}.'}
+        return {'ok': True, 'price': (bid + ask) / 2.0}
+    except (TypeError, ValueError):
+        return {'ok': False, 'error': 'WEEX returned an unparseable price.'}

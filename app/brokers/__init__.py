@@ -1,12 +1,15 @@
-# Broker API clients for the credential-verification flow (Phase 1).
+# Broker API clients for the credential-verification flow (Phase 1) and the
+# client portfolio dashboard (Phase 3).
 #
-# Each client module exposes one function:
+# Each client module exposes two functions:
 #     get_account_balance(api_key, secret_key, passphrase=None) -> dict
-#
-# Return shape on success:
-#     {'ok': True, 'balances': {asset: {'free': float, 'locked': float}, ...},
-#      'can_trade': bool | None, 'can_withdraw': bool | None}
-# Return shape on failure:
+#         Authenticated, credential-scoped.
+#         Success: {'ok': True, 'balances': {asset: {'free': float, 'locked': float}, ...},
+#                    'can_trade': bool | None, 'can_withdraw': bool | None}
+#     get_symbol_price(symbol) -> dict
+#         Public, unauthenticated (no credentials involved at all).
+#         Success: {'ok': True, 'price': float}
+# Both share the same failure shape:
 #     {'ok': False, 'error': '<broker-provided message, safe to show the user>'}
 #
 # These functions must NEVER raise on a bad-credential/network response —
@@ -14,6 +17,6 @@
 # specific message without needing broker-specific exception handling.
 # They must NEVER include api_key/secret_key/passphrase values in any
 # returned string (error messages come from the broker's own JSON body).
-from .dispatch import get_account_balance, BrokerNotSupported
+from .dispatch import get_account_balance, get_symbol_price, BrokerNotSupported
 
-__all__ = ["get_account_balance", "BrokerNotSupported"]
+__all__ = ["get_account_balance", "get_symbol_price", "BrokerNotSupported"]

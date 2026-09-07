@@ -103,24 +103,29 @@ def signup_page():
 
 @bp.route('/api/auth/signup', methods=['POST'])
 def api_signup():
-    data      = request.json
-    username  = (data.get('username')  or '').strip()
-    email     = (data.get('email')     or '').strip()
-    password  = (data.get('password')  or '')
-    full_name = (data.get('full_name') or '').strip()
-    phone     = (data.get('phone')     or '').strip()
-    address   = (data.get('address')   or '').strip()
+    import app.i18n as i18n
+    data       = request.json
+    username   = (data.get('username')  or '').strip()
+    email      = (data.get('email')     or '').strip()
+    password   = (data.get('password')  or '')
+    full_name  = (data.get('full_name') or '').strip()
+    phone      = (data.get('phone')     or '').strip()
+    address    = (data.get('address')   or '').strip()
+    country    = (data.get('country')   or '').strip()
+    preferred_language = data.get('preferred_language') or i18n.resolve_lang(request.path)
 
     if not all([username, email, password]):
         return jsonify({'ok': False, 'error': 'Username, email and password are required'})
     if len(password) < 6:
         return jsonify({'ok': False, 'error': 'Password must be at least 6 characters'})
 
-    result = create_user(username, email, password, full_name, phone, address)
+    result = create_user(username, email, password, full_name, phone, address,
+                          country, preferred_language)
     if result['ok']:
         import config as _cfg
         if _cfg.EMAIL_VERIFICATION_REQUIRED:
-            send_verification_email(result['email'], result['token'], username)
+            send_verification_email(result['email'], result['token'], username,
+                                     lang=result['preferred_language'])
             return jsonify({'ok': True, 'verify': True, 'email': result['email']})
         return jsonify({'ok': True, 'redirect': '/login'})
     return jsonify(result)
@@ -141,7 +146,8 @@ def verify_email(token):
     if not result:
         return render_template('verify_email.html', status='invalid', lang=lang, t=t, urls=urls, lang_urls=lang_urls)
     try:
-        send_welcome_email(result['email'], result.get('username', ''))
+        send_welcome_email(result['email'], result.get('username', ''),
+                            lang=result.get('preferred_language') or 'en')
     except Exception:
         pass
     return render_template('verify_email.html', status='success', username=result.get('username', ''),
@@ -157,7 +163,8 @@ def api_resend_verification():
     if token:
         u     = get_user_by_email(email)
         uname = u['username'] if u else email
-        send_verification_email(email, token, uname)
+        ulang = (u.get('preferred_language') if u else None) or 'en'
+        send_verification_email(email, token, uname, lang=ulang)
     return jsonify({'ok': True, 'message': 'If that email exists and is unverified, a new link has been sent.'})
 
 @bp.route('/api/auth/login', methods=['POST'])
@@ -343,6 +350,41 @@ def api_broker_disconnect():
     return jsonify(result), (200 if result.get('ok') else 401)
 
 
+# ── Client portfolio dashboard (Phase 3) ───────
+# Every function below operates on current_user_id() (the session's own
+# user) only — app.portfolio_view's own queries are WHERE user_id=?
+# throughout, same discipline as broker_credentials.py, so there is no
+# credential-id or user-id parameter anywhere here a caller could
+# manipulate to reach another user's data (the IDOR case Phase 1 was
+# already checked against).
+@bp.route('/live-portfolio')
+@bp.route('/en/live-portfolio')
+@bp.route('/de/live-portfolio')
+@login_required
+def live_portfolio_page():
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['live_portfolio'], i18n.page_urls('de')['live_portfolio'])
+    return render_template('live_portfolio.html', lang=lang, t=i18n.t('live_portfolio', lang), lang_urls=lang_urls)
+
+@bp.route('/api/live-portfolio/overview')
+@login_required
+def api_live_portfolio_overview():
+    from app.portfolio_view import get_portfolio_overview
+    return jsonify({'ok': True, 'connections': get_portfolio_overview(current_user_id())})
+
+@bp.route('/api/live-portfolio/history')
+@login_required
+def api_live_portfolio_history():
+    from app.portfolio_view import get_closed_trades, get_user_summary
+    limit = min(max(request.args.get('limit', 100, type=int) or 100, 1), 500)
+    return jsonify({
+        'ok': True,
+        'trades': get_closed_trades(current_user_id(), limit=limit),
+        'summary': get_user_summary(current_user_id()),
+    })
+
+
 # ── Profile ───────────────────────────────────
 @bp.route('/api/user/profile')
 @login_required
@@ -388,13 +430,20 @@ def api_change_password():
 
 # ── Onboarding ────────────────────────────────
 @bp.route('/onboarding')
+@bp.route('/en/onboarding')
+@bp.route('/de/onboarding')
 @login_required
 def onboarding_page():
     from app.auth import get_user
+    import app.i18n as i18n
+    lang = i18n.resolve_lang(request.path)
     user = get_user(current_user_id())
     if user and user.get('onboarding_done'):
-        return redirect('/')
-    return render_template('onboarding.html')
+        return redirect(i18n.page_urls(lang)['home'])
+    lang_urls = i18n.toggle_urls(i18n.page_urls('en')['onboarding'], i18n.page_urls('de')['onboarding'])
+    return render_template('onboarding.html', lang=lang, t=i18n.t('onboarding', lang),
+                           urls=i18n.page_urls(lang), lang_urls=lang_urls,
+                           legal_placeholder_disclosure=i18n.LEGAL_PLACEHOLDER_DISCLOSURE)
 
 @bp.route('/api/onboarding/complete', methods=['POST'])
 @login_required

@@ -77,7 +77,7 @@ async function verifyCode() {
   }).then(r => r.json());
 
   if (res.ok && res.needs_onboarding) {
-    window.location.href = '/onboarding';
+    window.location.href = '{{ urls.onboarding }}';
   } else if (res.ok) {
     window.location.href = '{{ urls.home }}';
   } else {
