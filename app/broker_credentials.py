@@ -381,15 +381,30 @@ def reverify(cred_id: int, user_id: int, ip_address: str = '') -> dict:
     conn.commit()
     conn.close()
     _audit(user_id, row['broker'], 'needs_reconnection' if is_auth_error else 'connect_failed', error_msg, ip_address)
+    if is_auth_error:
+        _notify_needs_reconnection(user_id, row['broker'], row['selected_pair'])
     return {'ok': False, 'error': error_msg, 'status': new_status}
 
 
+def _notify_needs_reconnection(user_id: int, broker: str, selected_pair: str) -> None:
+    from app.notifications import push_bilingual
+    push_bilingual(
+        user_id,
+        en={'title': f'{broker} connection needs reconnecting',
+            'body': f'Your {selected_pair} API key stopped working — reconnect it to resume live trading.'},
+        de={'title': f'{broker}-Verbindung muss erneut verbunden werden',
+            'body': f'Ihr {selected_pair}-API-Schlüssel funktioniert nicht mehr – verbinden Sie ihn erneut, um den Live-Handel fortzusetzen.'},
+        type_='warning',
+        link='/broker-keys',
+    )
+
+
 def mark_needs_reconnection(cred_id: int, user_id: int, reason: str = '', ip_address: str = ''):
-    """Called from a live trading/verification path (future phase) when an
+    """Called from a live trading/verification path (Phase 2 — see
+    user_trade_engine.py's decrypt-failed and AuthError handling) when an
     authenticated call against a stored credential fails with a broker auth
     error, indicating the key was likely revoked directly on the broker's
-    side. Not called anywhere in Phase 1 — no trading logic exists yet —
-    but kept here so that future phase has one correct place to call."""
+    side."""
     row = _get_row(cred_id, user_id)
     if not row:
         return
@@ -401,6 +416,7 @@ def mark_needs_reconnection(cred_id: int, user_id: int, reason: str = '', ip_add
     conn.commit()
     conn.close()
     _audit(user_id, row['broker'], 'needs_reconnection', reason, ip_address)
+    _notify_needs_reconnection(user_id, row['broker'], row['selected_pair'])
 
 
 def get_execution_row(cred_id: int, user_id: int) -> dict | None:
@@ -502,7 +518,19 @@ def mark_paused_error(cred_id: int, user_id: int, reason: str = '', ip_address: 
     Does NOT auto-clear — an operator (or the user reconnecting) must
     resolve it, since repeated unexplained failures deserve a human look
     rather than silent indefinite retrying."""
+    row = _get_row(cred_id, user_id)
     _mark_status(cred_id, user_id, 'paused_error', 'paused_error', reason, ip_address)
+    if row:
+        from app.notifications import push_bilingual
+        push_bilingual(
+            user_id,
+            en={'title': f"{row['broker']} live trading paused — repeated errors",
+                'body': 'Five consecutive execution failures. Reconnect or contact support to resume.'},
+            de={'title': f"{row['broker']}-Live-Handel pausiert — wiederholte Fehler",
+                'body': 'Fünf aufeinanderfolgende Ausführungsfehler. Verbinden Sie sich erneut oder kontaktieren Sie den Support, um fortzufahren.'},
+            type_='warning',
+            link='/broker-keys',
+        )
 
 
 def clear_transient_status(cred_id: int, user_id: int, ip_address: str = ''):

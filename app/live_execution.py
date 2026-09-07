@@ -550,12 +550,54 @@ def is_execution_halted(credential_id: int) -> tuple[bool, str]:
     return False, ''
 
 
+def _affected_user_ids(scope: str) -> list[int]:
+    """user_id(s) whose real trading is affected by a kill-switch flip at
+    this scope — queried directly against user_broker_credentials (same
+    DB file, same as broker_credentials.py's own tables) rather than
+    importing app.broker_credentials, mirroring that module's own lazy-
+    import discipline for avoiding a hard import cycle risk (see its
+    has_open_execution_position)."""
+    conn = _conn()
+    if scope == 'global':
+        rows = conn.execute(
+            "SELECT DISTINCT user_id FROM user_broker_credentials WHERE status='active'"
+        ).fetchall()
+    else:
+        cred_id = scope.split(':', 1)[1] if scope.startswith('credential:') else None
+        if not cred_id or not cred_id.isdigit():
+            conn.close()
+            return []
+        rows = conn.execute(
+            'SELECT user_id FROM user_broker_credentials WHERE id=?', (int(cred_id),)
+        ).fetchall()
+    conn.close()
+    return [r['user_id'] for r in rows]
+
+
+def _notify_kill_switch_fired(scope: str, reason: str) -> None:
+    try:
+        from app.notifications import push_bilingual
+        for uid in _affected_user_ids(scope):
+            push_bilingual(
+                uid,
+                en={'title': 'Live trading paused',
+                    'body': f'An operator has halted your live trading.{f" Reason: {reason}" if reason else ""}'},
+                de={'title': 'Live-Handel pausiert',
+                    'body': f'Ein Betreiber hat Ihren Live-Handel angehalten.{f" Grund: {reason}" if reason else ""}'},
+                type_='warning',
+                link='/broker-keys',
+            )
+    except Exception:
+        pass
+
+
 def set_kill_switch(scope: str, halted: bool, reason: str = '', set_by: str = 'operator') -> None:
     """scope: 'global' or f'credential:{credential_id}'. No auth check
     here by design — this module has no concept of an operator session;
     whatever calls this (an admin CLI/route) is responsible for making
     sure only an operator can reach it. Settable/checkable without a code
     deploy, per the requirement this exists for."""
+    was_halted, _ = is_halted(scope)
     conn = _conn()
     conn.execute(
         '''INSERT INTO execution_kill_switch (scope, halted, reason, set_at, set_by)
@@ -566,6 +608,8 @@ def set_kill_switch(scope: str, halted: bool, reason: str = '', set_by: str = 'o
     )
     conn.commit()
     conn.close()
+    if halted and not was_halted:
+        _notify_kill_switch_fired(scope, reason)
 
 
 def list_kill_switches() -> list[dict]:

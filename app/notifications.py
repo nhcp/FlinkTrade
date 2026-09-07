@@ -36,6 +36,26 @@ def push(title: str, body: str = '', type_: str = 'info', link: str = None, user
         pass
 
 
+def push_bilingual(user_id: int, en: dict, de: dict, type_: str = 'info', link: str = None) -> None:
+    """Push a per-user notification worded in the user's stored ACCOUNT
+    language (users.preferred_language) — same precedent as
+    app.report_pdf's PDF language and app.routes' verification-email
+    language: an account-level preference, not the current page's lang
+    toggle/session. en/de are {'title': str, 'body': str}. Never raises
+    (matches push()'s own swallow-everything contract) — a lookup failure
+    just falls back to English."""
+    lang = 'en'
+    try:
+        from app.auth import get_user
+        u = get_user(user_id)
+        if u and u.get('preferred_language') == 'de':
+            lang = 'de'
+    except Exception:
+        pass
+    text = de if lang == 'de' else en
+    push(title=text.get('title', ''), body=text.get('body', ''), type_=type_, link=link, user_id=user_id)
+
+
 def get_recent(user_id: int, limit: int = 20) -> list[dict]:
     try:
         conn = sqlite3.connect(DB_PATH)

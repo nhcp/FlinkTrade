@@ -89,21 +89,6 @@
       </div>
     </div>
     {% endif %}
-
-    <!-- Bot status + controls -->
-    <div class="px-4 py-3 border-t border-gray-800 space-y-2">
-      <div class="flex items-center justify-between bg-gray-800 rounded-lg px-3 py-2">
-        <span class="text-xs text-gray-400">Bot Status</span>
-        <div class="flex items-center gap-2">
-          <div id="bot-status-dot" class="w-2 h-2 rounded-full bg-red-500"></div>
-          <span id="bot-status-text" class="text-xs font-medium text-red-400">Stopped</span>
-        </div>
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <button id="btn-start-bot" onclick="startBot()" class="py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-xs font-semibold transition">Start Bot</button>
-        <button id="btn-stop-bot"  onclick="stopBot()"  class="py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-semibold transition opacity-50 cursor-not-allowed" disabled>Stop Bot</button>
-      </div>
-    </div>
   </aside>
 
   <!-- ── Main content ───────────────────────── -->
@@ -114,11 +99,6 @@
       <button onclick="openSidebar()" class="lg:hidden mr-3 text-gray-400 hover:text-white">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
-      <div class="flex items-center gap-1 sm:gap-3 overflow-x-auto" id="coin-selector">
-        <button onclick="setCoin('PI_XBTUSD')" class="coin-btn active" data-coin="PI_XBTUSD">BTC</button>
-        <button onclick="setCoin('PI_ETHUSD')" class="coin-btn" data-coin="PI_ETHUSD">ETH</button>
-        <button onclick="setCoin('PF_SOLUSD')" class="coin-btn" data-coin="PF_SOLUSD">SOL</button>
-      </div>
       <div class="flex items-center gap-3 ml-auto">
         <!-- Notification bell -->
         {% if current_user %}
@@ -299,7 +279,7 @@
   </script>
   {% endif %}
 
-  <script src="/static/js/main.js?v=5"></script>
+  <script src="/static/js/main.js?v=6"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

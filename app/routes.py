@@ -1437,6 +1437,31 @@ def api_health():
     })
 
 
+@bp.route('/api/account/trading-mode')
+@login_required
+def api_trading_mode():
+    """Per-user PAPER/LIVE badge — whether the LOGGED-IN user has at least
+    one of their own broker connections with status='active', not the
+    server-wide config.TRADING_MODE env var (that var is unrelated to any
+    individual user's own real trading status and is only meaningful for
+    /api/health's ops/uptime purpose)."""
+    from app.broker_credentials import list_connections
+    is_live = any(c['status'] == 'active' for c in list_connections(current_user_id()))
+    lang = session.get('lang', 'en')
+    labels = {
+        'en': {
+            'live':  {'text': 'LIVE',  'title': 'Live trading — a real broker connection is active on your account.'},
+            'paper': {'text': 'PAPER', 'title': 'Paper Trading mode — simulated trades using real market prices, no real money involved.'},
+        },
+        'de': {
+            'live':  {'text': 'LIVE',   'title': 'Live-Handel — eine echte Broker-Verbindung ist auf Ihrem Konto aktiv.'},
+            'paper': {'text': 'PAPIER', 'title': 'Papierhandel-Modus — simulierte Trades mit echten Marktpreisen, ohne echtes Geld.'},
+        },
+    }
+    chosen = labels.get(lang, labels['en'])['live' if is_live else 'paper']
+    return jsonify({'ok': True, 'live': is_live, 'text': chosen['text'], 'title': chosen['title']})
+
+
 @bp.route('/api/bot/status')
 def api_bot_status():
     pid_file = _pid_file()
