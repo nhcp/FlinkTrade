@@ -288,6 +288,31 @@ def _position_view(state_json: dict | None, price: float | None) -> dict | None:
     return None
 
 
+def _pending_order_view(state_json: dict | None) -> dict | None:
+    """One resting/unfilled leg for the dashboard, or None if nothing is
+    resting. Mirrors _position_view's shape and bid/ask-side convention,
+    but reads state_json['open_orders'] instead of ['positions'] — the
+    execution engine writes an open_orders entry the moment an order is
+    placed, before any fill is confirmed (see user_trade_engine.py), so
+    this can be non-None while _position_view for the same state_json is
+    still None. Purely additive: does not change what _position_view
+    reads or returns."""
+    if not state_json:
+        return None
+    orders = state_json.get('open_orders', {})
+    for side in ('bid', 'ask'):
+        order = orders.get(side)
+        if order is None:
+            continue
+        return {
+            'side': 'BUY' if side == 'bid' else 'SELL',
+            'price': order.get('price'),
+            'quantity': order.get('quantity'),
+            'placed_at': order.get('placed_utc'),
+        }
+    return None
+
+
 def get_portfolio_overview(user_id: int, force: bool = False) -> list[dict]:
     """Every one of this user's connections, each with a live (or cached,
     rate-limited) balance/price snapshot and its current open position, if
@@ -309,6 +334,7 @@ def get_portfolio_overview(user_id: int, force: bool = False) -> list[dict]:
             'last_verified_at': c['last_verified_at'],
             'live': snap,
             'position': _position_view(state_json, snap.get('price')),
+            'pending_order': _pending_order_view(state_json),
         })
     return out
 
