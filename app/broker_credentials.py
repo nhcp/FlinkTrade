@@ -259,9 +259,19 @@ def connect_or_reconnect(user_id: int, broker: str, pair: str,
     # Read/Trade permissions (no Withdrawal option exists), and WEEX's Spot v3
     # API has no withdrawal endpoint at all. So canWithdraw=True there is a
     # false positive, not a real risk signal, and was blocking safe keys.
-    # Other brokers (e.g. MEXC) have not been verified the same way — keep
-    # blocking them until checked.
-    if can_withdraw and broker != 'WEEX':
+    # MEXC is exempt for the same reason, verified 2026-09-09: a live call to
+    # GET /api/v3/capital/config/getall — MEXC's currency config endpoint,
+    # documented to require the SPOT_WITHDRAW_READ key scope — succeeded and
+    # returned real withdrawEnable data using keys that hold only View+Trade
+    # scope (no Withdrawal permission granted at all). MEXC is not actually
+    # enforcing key-level withdraw scope on that endpoint, so canWithdraw=True
+    # on /api/v3/account reflects account-level withdrawal eligibility
+    # (KYC/verification status), not anything granted to the specific API key
+    # being verified here — same false-positive pattern as WEEX, not a real
+    # risk signal.
+    # Other brokers have not been verified the same way — keep blocking them
+    # until checked.
+    if can_withdraw and broker not in ('WEEX', 'MEXC'):
         _audit(user_id, broker, 'withdrawal_permission_blocked',
                'Key has withdrawal permission enabled — rejected', ip_address)
         return {
