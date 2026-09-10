@@ -43,10 +43,8 @@ jobs:
           from app.signals import get_combined_signal
           from app.trader import get_portfolio, get_version_stats
           from app.risk_manager import can_trade, get_risk_status
-          from app.kraken_trader import btc_qty_to_contracts
           from app.billing import get_user_plan, PLANS
           from app.telegram import send
-          from app.backtester import run_backtest
           import bot
           print('All imports OK')
           "

@@ -22,26 +22,26 @@ CANDLE_LIMIT = 200    # how many candles to fetch
 
 # ── Risk Management ───────────────────────────
 STARTING_BALANCE    = 1000
-RISK_PER_TRADE      = float(os.getenv("RISK_PER_TRADE", "0.01"))   # 1% per trade
-MAX_DAILY_LOSS      = float(os.getenv("MAX_DAILY_LOSS", "0.03"))    # 3% daily max loss
-MAX_WEEKLY_LOSS     = float(os.getenv("MAX_WEEKLY_LOSS", "0.08"))   # 8% weekly max loss
-MAX_OPEN_POSITIONS  = int(os.getenv("MAX_OPEN_POSITIONS", "3"))     # max concurrent trades
+RISK_PER_TRADE      = float(os.getenv("RISK_PER_TRADE") or "0.01")   # 1% per trade
+MAX_DAILY_LOSS      = float(os.getenv("MAX_DAILY_LOSS") or "0.03")    # 3% daily max loss
+MAX_WEEKLY_LOSS     = float(os.getenv("MAX_WEEKLY_LOSS") or "0.08")   # 8% weekly max loss
+MAX_OPEN_POSITIONS  = int(os.getenv("MAX_OPEN_POSITIONS") or "3")     # max concurrent trades
 STOP_LOSS_PCT       = 0.015   # fallback only — used when ATR unavailable
 TAKE_PROFIT_PCT     = 0.03    # fallback only — used when ATR unavailable
 
 # ── ATR-based SL/TP + Trailing Stop ───────────
-ATR_PERIOD              = int(os.getenv("ATR_PERIOD", "14"))
-ATR_SL_MULT             = float(os.getenv("ATR_SL_MULT", "2.0"))             # SL = entry ± 2×ATR
-ATR_TP_MULT             = float(os.getenv("ATR_TP_MULT", "4.0"))             # TP = entry ± 4×ATR  (1:2 RR)
-TRAILING_BREAKEVEN_MULT = float(os.getenv("TRAILING_BREAKEVEN_MULT", "2.0")) # move SL to entry after 2×ATR profit
-TRAILING_START_MULT     = float(os.getenv("TRAILING_START_MULT", "3.0"))     # start trailing after 3×ATR profit
-TRAILING_SL_MULT        = float(os.getenv("TRAILING_SL_MULT", "1.0"))        # trail at 1×ATR behind current price
+ATR_PERIOD              = int(os.getenv("ATR_PERIOD") or "14")
+ATR_SL_MULT             = float(os.getenv("ATR_SL_MULT") or "2.0")             # SL = entry ± 2×ATR
+ATR_TP_MULT             = float(os.getenv("ATR_TP_MULT") or "4.0")             # TP = entry ± 4×ATR  (1:2 RR)
+TRAILING_BREAKEVEN_MULT = float(os.getenv("TRAILING_BREAKEVEN_MULT") or "2.0") # move SL to entry after 2×ATR profit
+TRAILING_START_MULT     = float(os.getenv("TRAILING_START_MULT") or "3.0")     # start trailing after 3×ATR profit
+TRAILING_SL_MULT        = float(os.getenv("TRAILING_SL_MULT") or "1.0")        # trail at 1×ATR behind current price
 
 # ── Trading Hours (UTC) ───────────────────────
-TRADING_START_HOUR  = int(os.getenv("TRADING_START_HOUR", "8"))
-TRADING_END_HOUR    = int(os.getenv("TRADING_END_HOUR", "22"))
-MAX_TRADE_HOURS     = int(os.getenv("MAX_TRADE_HOURS", "6"))
-CHECK_TRADE_HOURS   = int(os.getenv("CHECK_TRADE_HOURS", "4"))
+TRADING_START_HOUR  = int(os.getenv("TRADING_START_HOUR") or "8")
+TRADING_END_HOUR    = int(os.getenv("TRADING_END_HOUR") or "22")
+MAX_TRADE_HOURS     = int(os.getenv("MAX_TRADE_HOURS") or "6")
+CHECK_TRADE_HOURS   = int(os.getenv("CHECK_TRADE_HOURS") or "4")
 
 # ── Price Action Settings ─────────────────────
 SR_LOOKBACK       = 50
@@ -55,11 +55,11 @@ RSI_OVERBOUGHT = 60
 
 # ── Volume Confirmation ───────────────────────
 VOLUME_MA_PERIOD  = 20
-VOLUME_SPIKE_MULT = float(os.getenv("VOLUME_SPIKE_MULT", "1.5"))
+VOLUME_SPIKE_MULT = float(os.getenv("VOLUME_SPIKE_MULT") or "1.5")
 
 # ── ML Settings ───────────────────────────────
-ML_CONFIDENCE_THRESHOLD = float(os.getenv("ML_CONFIDENCE_THRESHOLD", "0.65"))
-ML_CONFIRM_THRESHOLD    = float(os.getenv("ML_CONFIRM_THRESHOLD", "0.55"))
+ML_CONFIDENCE_THRESHOLD = float(os.getenv("ML_CONFIDENCE_THRESHOLD") or "0.65")
+ML_CONFIRM_THRESHOLD    = float(os.getenv("ML_CONFIRM_THRESHOLD") or "0.55")
 
 # ── Telegram Alerts ───────────────────────────
 TELEGRAM_ENABLED   = os.getenv("TELEGRAM_ENABLED", "false").lower() == "true"
