@@ -1,5 +1,6 @@
 .env
 HALT
+TEST_HALT*
 state*.json
 logs/
 __pycache__/

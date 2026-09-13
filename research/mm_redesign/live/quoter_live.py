@@ -57,11 +57,15 @@ from dynamic_spread import SpreadInputs, compute_quote, round_to_tick
 
 WS_URL = "wss://wbs-api.mexc.com/ws"
 A_SYM, B_SYM, BR_SYM = "DOGEUSD1", "DOGEUSDT", "USD1USDT"
-QUOTE_USD = 25.0            # within the $20-50 guidance; MEXC's confirmed minimum is $1 (quoteAmountPrecision)
+QUOTE_USD = 2.0             # first live test size, per explicit confirmation; MEXC's confirmed minimum is $1
 REPRICE_BAND_BPS = 2.0      # reused unchanged from shadow_quoter_v2.py, per the brief
 VOL_WINDOW_S = 60.0
 DEFAULT_LATENCY_MS = 300.0  # placeholder until real order-ack round trips are measured live
 POLL_ORDERS_EVERY_S = 2.0
+BALANCE_REFRESH_EVERY_S = 15.0   # cached, not fetched per-attempt - see LiveQuoter.refresh_balances
+BALANCE_ASSET = {"bid": "USD1", "ask": "DOGE"}  # what each side needs to actually back it
+BALANCE_BUFFER = 1.001          # require 0.1% headroom over the exact notional, for price drift between check and order
+MAX_CONSECUTIVE_REJECTIONS = 3  # any rejection reason, not just insufficient balance - see record_rejection()
 
 
 def load_symbol_meta():
@@ -113,6 +117,57 @@ class LiveQuoter:
         self.ask = None
         self.fair_mid_history = collections.deque()  # (ts, fair_mid)
         self.trade_ts_history = collections.deque()  # ts of recent DOGEUSD1 trades
+        self.balances = {}            # asset -> free float, cached (see refresh_balances)
+        self.balances_fetched_at = 0.0
+        self.consecutive_rejections = {"bid": 0, "ask": 0}
+        self.side_disabled = {"bid": False, "ask": False}  # see record_rejection: insufficient-balance outcome
+
+    def refresh_balances(self, now, force=False):
+        """Cached with a TTL, not fetched at decision time - open_side() gets
+        called on every tick while a side has nothing resting, and hitting
+        GET /api/v3/account on every one of those would just move the same
+        retry-storm problem from order placement to the balance endpoint."""
+        if not self.live:
+            return
+        if not force and now - self.balances_fetched_at < BALANCE_REFRESH_EVERY_S:
+            return
+        try:
+            acct = self.client.account()
+            self.balances = {b["asset"]: float(b["free"]) for b in acct["balances"]}
+            self.balances_fetched_at = now
+        except MexcRestError as e:
+            log_event("error", where="balance_refresh", error=str(e))
+
+    def has_capacity(self, side, qty, price):
+        asset = BALANCE_ASSET[side]
+        needed = qty * price * BALANCE_BUFFER if side == "bid" else qty * BALANCE_BUFFER
+        available = self.balances.get(asset, 0.0)
+        return available >= needed, needed, available
+
+    def record_rejection(self, side, reason):
+        self.consecutive_rejections[side] += 1
+        n = self.consecutive_rejections[side]
+        log_event("rejection_streak", side=side, count=n, reason=reason)
+        if n < MAX_CONSECUTIVE_REJECTIONS:
+            return
+        if reason == "insufficient_balance":
+            # known, deliberate, permanent until externally funded (e.g. a
+            # bid-only test) - not an alarming/unexpected event. Disable just
+            # this side; the other side and the process both continue.
+            self.side_disabled[side] = True
+            log_event("side_disabled", side=side, count=n,
+                       NOTE=f"{n} consecutive insufficient-balance skips on {side} - disabling this side only. "
+                            f"Fund {BALANCE_ASSET[side]} and restart to re-enable; not halting the process.")
+            return
+        # any OTHER repeated rejection reason is unexpected - full safety stop
+        log_event("circuit_breaker_tripped", side=side, count=n,
+                   NOTE=f"{n} consecutive non-balance rejections on {side} ({reason}) - halting and exiting")
+        result = kill_switch.kill(self.client, reason=f"circuit breaker: {n} consecutive rejections on {side} ({reason})")
+        log_event("kill_switch", trigger="circuit_breaker", result=result)
+        sys.exit(1)
+
+    def record_success(self, side):
+        self.consecutive_rejections[side] = 0
 
     def recent_vol_bps(self, now):
         while self.fair_mid_history and now - self.fair_mid_history[0][0] > VOL_WINDOW_S:
@@ -149,10 +204,11 @@ class LiveQuoter:
     def open_side(self, side, price, now):
         qty_raw = QUOTE_USD / price
         qty = round_to_tick(qty_raw, self.meta[A_SYM]["qty_precision"], "up")  # round up so notional clears the $1 min
-        client_order_id = f"b1v3-{side}-{int(now*1000)}"
-        log_event("quote_open", side=side, price=price, qty=qty, notional_usd=round(qty * price, 4),
-                   live=self.live)
+
         if not self.live:
+            client_order_id = f"b1v3-{side}-{int(now*1000)}"
+            log_event("quote_open", side=side, price=price, qty=qty, notional_usd=round(qty * price, 4),
+                       live=self.live)
             fake = RestingOrder(side, price, qty, order_id=f"dryrun-{client_order_id}",
                                  client_order_id=client_order_id, opened_ts=now)
             if side == "bid":
@@ -160,6 +216,22 @@ class LiveQuoter:
             else:
                 self.ask = fake
             return
+
+        # balance-aware: check against actual holdings BEFORE attempting the
+        # order, using the cached balance (see refresh_balances) - don't rely
+        # on the exchange to reject it. This is the fix for the 2026-09-13
+        # incident: an unfunded ask side retried every tick, 95 rejections in
+        # ~40s, before the kill switch was triggered manually.
+        ok, needed, available = self.has_capacity(side, qty, price)
+        if not ok:
+            log_event("order_skipped_insufficient_balance", side=side, asset=BALANCE_ASSET[side],
+                       needed=round(needed, 6), available=round(available, 6))
+            self.record_rejection(side, "insufficient_balance")
+            return
+
+        client_order_id = f"b1v3-{side}-{int(now*1000)}"
+        log_event("quote_open", side=side, price=price, qty=qty, notional_usd=round(qty * price, 4),
+                   live=self.live)
         mexc_side = "BUY" if side == "bid" else "SELL"
         try:
             resp = self.client.place_limit_order(
@@ -167,9 +239,11 @@ class LiveQuoter:
                 client_order_id=client_order_id, order_type="LIMIT_MAKER")
         except MexcRestError as e:
             log_event("order_rejected", side=side, price=price, qty=qty, error=str(e))
+            self.record_rejection(side, str(e))
             return
         order_id = resp.get("orderId")
         log_event("order_placed", side=side, price=price, qty=qty, order_id=order_id, response=resp)
+        self.record_success(side)
         ro = RestingOrder(side, price, qty, order_id=order_id, client_order_id=client_order_id, opened_ts=now)
         if side == "bid":
             self.bid = ro
@@ -239,9 +313,9 @@ class LiveQuoter:
         if halted:
             return
 
-        if self.bid is None and q.should_quote_bid:
+        if self.bid is None and q.should_quote_bid and not self.side_disabled["bid"]:
             self.open_side("bid", q.bid, now)
-        if self.ask is None and q.should_quote_ask:
+        if self.ask is None and q.should_quote_ask and not self.side_disabled["ask"]:
             self.open_side("ask", q.ask, now)
 
 
@@ -274,6 +348,9 @@ def main():
     meta = load_symbol_meta()
     fees = load_fees([A_SYM, B_SYM, BR_SYM])
     quoter = LiveQuoter(client, meta, fees, live)
+    quoter.refresh_balances(time.time(), force=True)
+    if live:
+        log_event("connectivity_check", stage="startup_balances", balances=quoter.balances)
 
     if kill_switch.is_halted():
         print(f"HALT file present ({kill_switch.HALT_FILE}) - starting halted. "
@@ -297,6 +374,7 @@ def main():
             last_ping = now
         if live and now - last_poll > POLL_ORDERS_EVERY_S:
             quoter.check_fills(now)
+            quoter.refresh_balances(now)  # cached/TTL'd internally - cheap to call here
             last_poll = now
         try:
             op, data = ws.recv_data()
