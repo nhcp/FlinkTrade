@@ -1,0 +1,123 @@
+--- /tmp/claude-0/-srv-flinktrade-staging/1c5919e6-1f6d-4983-89eb-a16e37978813/scratchpad/prod_engine/user_trade_engine.py	2026-09-13 22:14:59.754527180 +0000
++++ /tmp/claude-0/-srv-flinktrade-staging/1c5919e6-1f6d-4983-89eb-a16e37978813/scratchpad/prod_engine/user_trade_engine.py.proposed	2026-09-13 22:35:13.933832580 +0000
+@@ -498,16 +498,52 @@
+ 
+ 
+ def _maybe_forced_close(state: dict, broker, cred_id: int, user_id: int, side: str,
+-                         order_dry_run: bool, max_hold_hours: float = MAX_HOLD_HOURS) -> None:
++                         order_dry_run: bool, max_hold_hours: float = MAX_HOLD_HOURS,
++                         adverse_exit_threshold_pct: float | None = None) -> None:
+     pos = state["positions"][side]
+     if pos is None:
+         return
+     fill_time = datetime.fromisoformat(pos["fill_time_utc"].replace("Z", "+00:00"))
+     hours_held = (datetime.now(timezone.utc) - fill_time).total_seconds() / 3600
+-    if hours_held < max_hold_hours:
++    symbol = state["symbol"]
++
++    time_trigger = hours_held >= max_hold_hours
++
++    # Bot 3 -- active flatten-or-pull, opt-in (see automation_config.
++    # ADVERSE_EXIT_ENABLED_FOR's docstring). adverse_exit_threshold_pct is
++    # None for every credential not explicitly enabled -- this whole
++    # branch, INCLUDING the extra get_mid_price call below, is skipped
++    # entirely for them: identical cost and behavior to before this
++    # feature existed (verified in research/bot3_active_flatten_pull/
++    # test_decision_rule_offline.py's disabled-threshold-equivalence
++    # check). Fetched here, before the time_trigger-only return below,
++    # because -- unlike mid_at_exit_decision further down, which only
++    # needs a fresh price once we've already decided to close -- deciding
++    # whether an EARLY exit is warranted needs a price even when the
++    # timer hasn't expired yet.
++    adverse_trigger = False
++    unrealized_pct_at_check = None
++    if not time_trigger and adverse_exit_threshold_pct is not None:
++        mid_for_decision = _call(broker.name, broker.get_mid_price, symbol)
++        entry_price_for_check = pos["fill_price"]
++        if side == "bid":
++            unrealized_pct_at_check = (mid_for_decision - entry_price_for_check) / entry_price_for_check * 100
++        else:
++            unrealized_pct_at_check = (entry_price_for_check - mid_for_decision) / entry_price_for_check * 100
++        adverse_trigger = unrealized_pct_at_check <= -adverse_exit_threshold_pct
++
++    if not (time_trigger or adverse_trigger):
+         return
+ 
+-    symbol = state["symbol"]
++    close_trigger = ("max_hold_hours+adverse_move" if time_trigger and adverse_trigger
++                      else "adverse_move" if adverse_trigger else "max_hold_hours")
++    if adverse_trigger:
++        ex.record_execution_audit(
++            cred_id, user_id, broker.name, 'forced_close_adverse_move_triggered',
++            f"{side}: unrealized_pct={unrealized_pct_at_check:.5f} "
++            f"threshold=-{adverse_exit_threshold_pct} hours_held={round(hours_held, 3)} "
++            f"time_trigger={time_trigger}", ex.current_cycle_key())
++
+     entry_order_side = "BUY" if side == "bid" else "SELL"
+     exit_order_side = "SELL" if side == "bid" else "BUY"
+     client_order_id = f"u{user_id}-c{cred_id}-fc-{_short_cycle_tag(str(now_ms()))}-{side}"
+@@ -575,7 +611,9 @@
+         "fee_rate_source": f"entry:{entry_fee.fee_rate_source}|exit:{exit_fee.fee_rate_source}",
+         "slippage_pct": slippage_pct, "net_pct": net_pct, "hold_hours": round(hours_held, 3),
+         "dry_run": int(order_dry_run),
+-        "notes": f"forced close market order, entry_order={pos['order_id']}" + (
++        "notes": f"forced close market order, entry_order={pos['order_id']}, trigger={close_trigger}" + (
++            f", unrealized_pct_at_check={unrealized_pct_at_check:.5f}" if unrealized_pct_at_check is not None else ""
++        ) + (
+             "" if exit_price_source == "confirmed"
+             else f" | UNCONFIRMED: exit_price source={exit_price_source} "
+                  "(get_order_status did not report avg_price)"),
+@@ -584,12 +622,27 @@
+     net_usd = round(net_pct / 100.0 * notional, 2)
+     sym = _fmt_symbol(symbol)
+     win = net_usd >= 0
++    # reason_phrase deliberately keeps the ORIGINAL "max hold reached"
++    # wording for the max_hold_hours-only case -- the only case any
++    # un-opted-in credential can ever reach -- so this notification's text
++    # is byte-for-byte unchanged for every credential not in
++    # automation_config.ADVERSE_EXIT_ENABLED_FOR.
++    reason_phrase = {
++        "max_hold_hours": "max hold reached",
++        "adverse_move": "adverse move threshold reached",
++        "max_hold_hours+adverse_move": "max hold reached, adverse move also crossed",
++    }[close_trigger]
++    reason_phrase_de = {
++        "max_hold_hours": "max. Haltezeit erreicht",
++        "adverse_move": "Verlustschwelle erreicht",
++        "max_hold_hours+adverse_move": "max. Haltezeit erreicht, Verlustschwelle ebenfalls überschritten",
++    }[close_trigger]
+     notif.push_bilingual(
+         user_id,
+         en={"title": f"{'+' if win else '-'}${abs(net_usd):.2f} — {sym} force-closed",
+-            "body": f"Forced close after {hours_held:.1f}h (max hold reached), net {net_pct:+.3f}%"},
++            "body": f"Forced close after {hours_held:.1f}h ({reason_phrase}), net {net_pct:+.3f}%"},
+         de={"title": f"{'+' if win else '-'}${abs(net_usd):.2f} — {sym} zwangsweise geschlossen",
+-            "body": f"Zwangsschließung nach {hours_held:.1f}h (max. Haltezeit erreicht), netto {net_pct:+.3f}%"},
++            "body": f"Zwangsschließung nach {hours_held:.1f}h ({reason_phrase_de}), netto {net_pct:+.3f}%"},
+         type_="trade_win" if win else "trade_loss",
+         link="/live-portfolio",
+     )
+@@ -693,8 +746,22 @@
+     for side in ("bid", "ask"):
+         _handle_fill_check(state, broker, cred_id, user_id, side, order_dry_run)
+     _maybe_complete_rt(state, broker, cred_id, user_id, order_dry_run)
++
++    # Bot 3 -- active flatten-or-pull, opt-in (see automation_config.
++    # ADVERSE_EXIT_ENABLED_FOR's docstring). None for every credential not
++    # explicitly enabled; _maybe_forced_close treats None as "behave
++    # exactly as it did before this feature existed." Only the FLATTEN
++    # half of "flatten-or-pull" is implemented here -- _maybe_cancel_
++    # stale_order (the PULL half, for a still-resting unfilled leg) is
++    # unchanged; that half was never separately designed/threshold-
++    # approved and is out of scope for this rollout.
++    adverse_exit_threshold_pct = (
++        automation_config.ADVERSE_EXIT_THRESHOLD_PCT_DEFAULT
++        if (user_id, symbol) in automation_config.ADVERSE_EXIT_ENABLED_FOR else None
++    )
+     for side in ("bid", "ask"):
+-        _maybe_forced_close(state, broker, cred_id, user_id, side, order_dry_run, max_hold_hours)
++        _maybe_forced_close(state, broker, cred_id, user_id, side, order_dry_run, max_hold_hours,
++                             adverse_exit_threshold_pct)
+     for side in ("bid", "ask"):
+         _maybe_cancel_stale_order(state, broker, cred_id, user_id, side, order_dry_run, max_hold_hours)
+ 

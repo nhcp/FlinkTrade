@@ -1,0 +1,56 @@
+--- /tmp/claude-0/-srv-flinktrade-staging/1c5919e6-1f6d-4983-89eb-a16e37978813/scratchpad/prod_engine/automation_config.py.orig	2026-09-13 22:33:37.608811156 +0000
++++ /tmp/claude-0/-srv-flinktrade-staging/1c5919e6-1f6d-4983-89eb-a16e37978813/scratchpad/prod_engine/automation_config.py.proposed	2026-09-13 22:34:00.037816144 +0000
+@@ -143,3 +143,53 @@
+ # — this override only changes how long a position is held before that
+ # mechanism fires).
+ MAX_HOLD_HOURS_OVERRIDES: dict[tuple[int, str], float] = {(33, "XYOUSDT"): 6.0}
++
++# ── Adverse-move early exit (Bot 3 — active flatten-or-pull, opt-in) ────
++#
++# INDEPENDENT of every allowlist/override above. user_trade_engine.
++# _maybe_forced_close() currently closes a filled leg on ONE condition:
++# hours_held >= max_hold_hours (a pure timer, no price awareness at all).
++# When a credential's (user_id, symbol) is in ADVERSE_EXIT_ENABLED_FOR
++# below, that check becomes an OR: also close early if the leg's
++# unrealized loss (vs. its own fill price, same sign convention as
++# app/portfolio_view.py's _position_view — bid=long, ask=short) crosses
++# -ADVERSE_EXIT_THRESHOLD_PCT_DEFAULT, evaluated at the same hourly cron
++# cadence this engine already runs at (no new polling loop, no new
++# cadence — see the design doc below for why a same-cadence check is
++# still worth doing despite that ceiling).
++#
++# ADVERSE_EXIT_ENABLED_FOR starts EMPTY: this pair of edits, by itself,
++# changes behavior for NO credential. Verified in
++# research/bot3_active_flatten_pull/test_decision_rule_offline.py
++# (staging repo) that the new OR-condition, evaluated with the adverse
++# branch disabled, reproduces today's time-only decision exactly on every
++# tested scenario — that equivalence is what makes "not in this set" a
++# provable no-op rather than an assumed one.
++#
++# Threshold derivation (full reasoning in the design doc referenced
++# above, approved 2026-09-13): 0.35% sits below the one real severity
++# number on file — XYOUSDT's documented mean forced-close severity of
++# -0.37% at a 6h hold (see MAX_HOLD_HOURS_OVERRIDES's own comment above)
++# — so this catches a position trending toward that outcome before it
++# fully matures into one, while sitting comfortably outside the ~50bps
++# cushion every fill starts with (each leg is quoted at
++# mid_at_place * (1 +/- half_spread) — see live_trade.py's SPREAD_PCT)
++# and clear of round-trip fee cost on either venue.
++#
++# Single shared default for now, not a per-(user, symbol) dict like
++# MAX_HOLD_HOURS_OVERRIDES above — no evidence yet that CAPINFRAUSDT and
++# XYOUSDT need different numbers. Revisit only if real forced-close data
++# on a specific pair says otherwise.
++#
++# ── HOW TO ENABLE FOR A CREDENTIAL (same discipline as every allowlist
++#    above — a deliberate, reviewable, one-line, git-blamable act) ──────
++# 1. Confirm via execution_audit_log / the dry-run verification plan
++#    (research/bot3_active_flatten_pull/FINDINGS_design.md) that this has
++#    been exercised against a synthetic row first, with zero real orders.
++# 2. Add exactly ONE (user_id, symbol) tuple below. Never enable a second
++#    credential until the first has been watched through at least one
++#    full max_hold_hours window's worth of real cycles.
++# 3. Commit with a message naming the credential/reason — same as every
++#    other rollout gate in this file.
++ADVERSE_EXIT_THRESHOLD_PCT_DEFAULT = 0.35
++ADVERSE_EXIT_ENABLED_FOR: set[tuple[int, str]] = set()
