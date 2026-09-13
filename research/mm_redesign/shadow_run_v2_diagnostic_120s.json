@@ -1,0 +1,102 @@
+{
+ "run_seconds": 120.23477816581726,
+ "n_ticks": 9581,
+ "n_deals": 592,
+ "n_depth_snapshots": 718,
+ "notional_usd": 1000.0,
+ "reprice_latency_ms": 300,
+ "offset_bps": 6.0,
+ "reprice_band_bps": 2.0,
+ "depth_levels": 20,
+ "adverse_window_s": 3.0,
+ "summary": {
+  "BTC": {
+   "episodes": 5,
+   "any_fill_episodes": 0,
+   "full_fill_episodes": 0,
+   "partial_fill_episodes": 0,
+   "raw_fills": 0,
+   "any_fill_episodes_per_day_est": 0.0,
+   "fills_per_day_est": 0.0,
+   "adverse_fraction": null,
+   "close_reasons": {
+    "repriced": 3,
+    "run_ended": 2
+   },
+   "diag": {
+    "episodes_ever_live": 4,
+    "episodes_never_live": 1,
+    "mean_live_ms": 59587.58842945099,
+    "mean_total_ms": 47928.14359664917,
+    "zone_deals_total": 0,
+    "zone_deals_while_live": 0,
+    "zone_deal_qty_while_live": 0.0,
+    "depth_insufficient_at_open": 5,
+    "ahead_of_us_p10_p50_p90": [
+     0.12759,
+     0.12759,
+     0.5616600000000002
+    ]
+   }
+  },
+  "DOGE": {
+   "episodes": 12,
+   "any_fill_episodes": 0,
+   "full_fill_episodes": 0,
+   "partial_fill_episodes": 0,
+   "raw_fills": 0,
+   "any_fill_episodes_per_day_est": 0.0,
+   "fills_per_day_est": 0.0,
+   "adverse_fraction": null,
+   "close_reasons": {
+    "repriced": 10,
+    "run_ended": 2
+   },
+   "diag": {
+    "episodes_ever_live": 12,
+    "episodes_never_live": 0,
+    "mean_live_ms": 19624.70289071401,
+    "mean_total_ms": 19924.702843030293,
+    "zone_deals_total": 0,
+    "zone_deals_while_live": 0,
+    "zone_deal_qty_while_live": 0.0,
+    "depth_insufficient_at_open": 0,
+    "ahead_of_us_p10_p50_p90": [
+     89.23,
+     14279.9,
+     35835.340000000004
+    ]
+   }
+  },
+  "BNB": {
+   "episodes": 7,
+   "any_fill_episodes": 0,
+   "full_fill_episodes": 0,
+   "partial_fill_episodes": 0,
+   "raw_fills": 0,
+   "any_fill_episodes_per_day_est": 0.0,
+   "fills_per_day_est": 0.0,
+   "adverse_fraction": null,
+   "close_reasons": {
+    "repriced": 5,
+    "run_ended": 2
+   },
+   "diag": {
+    "episodes_ever_live": 7,
+    "episodes_never_live": 0,
+    "mean_live_ms": 33849.17548724583,
+    "mean_total_ms": 34149.17543956212,
+    "zone_deals_total": 0,
+    "zone_deals_while_live": 0,
+    "zone_deal_qty_while_live": 0.0,
+    "depth_insufficient_at_open": 2,
+    "ahead_of_us_p10_p50_p90": [
+     9.59,
+     101.69,
+     106.81000000000003
+    ]
+   }
+  }
+ },
+ "fills": []
+}

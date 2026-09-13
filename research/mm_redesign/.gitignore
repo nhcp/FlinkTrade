@@ -1,2 +1,4 @@
 *_samples.json
 pb/
+.venv/
+*.nohup.log
