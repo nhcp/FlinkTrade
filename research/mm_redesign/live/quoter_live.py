@@ -223,8 +223,11 @@ class LiveQuoter:
 
         halted = self.halted()
 
-        for side, ro, target_price in (("bid", self.bid, q.bid if q.should_quote else None),
-                                        ("ask", self.ask, q.ask if q.should_quote else None)):
+        # each side gated independently - one can be quotable while the other
+        # isn't (see dynamic_spread.py's module docstring for why this is not
+        # a shared precondition)
+        for side, ro, target_price in (("bid", self.bid, q.bid if q.should_quote_bid else None),
+                                        ("ask", self.ask, q.ask if q.should_quote_ask else None)):
             if ro is not None:
                 if target_price is None:
                     self.cancel_side(side, "edge_vanished")
@@ -236,9 +239,9 @@ class LiveQuoter:
         if halted:
             return
 
-        if self.bid is None and q.should_quote:
+        if self.bid is None and q.should_quote_bid:
             self.open_side("bid", q.bid, now)
-        if self.ask is None and q.should_quote:
+        if self.ask is None and q.should_quote_ask:
             self.open_side("ask", q.ask, now)
 
 

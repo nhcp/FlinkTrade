@@ -104,6 +104,19 @@ class MexcRest:
             params["newClientOrderId"] = client_order_id
         return self._signed("POST", "/api/v3/order", params)
 
+    def place_market_order_by_quote(self, symbol, side, quote_order_qty, client_order_id=None):
+        """MARKET order sized by quote-asset spend (quoteOrderQty), not base
+        quantity - exact spend amount, no price/slippage guessing needed.
+        Verified against MEXC's docs before use: 'quoteOrderQty specifies
+        the amount the user wants to spend (when buying) the quote asset;
+        the correct quantity will be determined based on market liquidity.'
+        Used here for one-off USDT->USD1 funding conversions, not part of
+        the DOGEUSD1 quoting loop."""
+        params = {"symbol": symbol, "side": side, "type": "MARKET", "quoteOrderQty": quote_order_qty}
+        if client_order_id:
+            params["newClientOrderId"] = client_order_id
+        return self._signed("POST", "/api/v3/order", params)
+
     def cancel_order(self, symbol, order_id=None, client_order_id=None):
         params = {"symbol": symbol}
         if order_id:
