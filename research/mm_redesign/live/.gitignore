@@ -1,0 +1,6 @@
+.env
+HALT
+state*.json
+logs/
+__pycache__/
+*.pyc
