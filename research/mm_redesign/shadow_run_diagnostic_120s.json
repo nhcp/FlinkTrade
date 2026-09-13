@@ -1,0 +1,95 @@
+{
+ "run_seconds": 120.25810074806213,
+ "n_ticks": 9583,
+ "n_deals": 1246,
+ "notional_usd": 1000.0,
+ "reprice_latency_ms": 300,
+ "adverse_window_s": 3.0,
+ "summary": {
+  "BTC": {
+   "episodes": 791,
+   "any_fill_episodes": 0,
+   "full_fill_episodes": 0,
+   "partial_fill_episodes": 0,
+   "raw_fills": 0,
+   "any_fill_episodes_per_day_est": 0.0,
+   "fills_per_day_est": 0.0,
+   "adverse_fraction": null,
+   "close_reasons": {
+    "repriced": 789,
+    "run_ended": 2
+   },
+   "diag": {
+    "episodes_ever_live": 188,
+    "episodes_never_live": 603,
+    "mean_live_ms": 536.7882518058128,
+    "mean_total_ms": 303.36556211584895,
+    "matching_price_deals_total": 0,
+    "matching_price_deals_while_live": 0,
+    "matching_deal_qty_while_live": 0.0,
+    "ahead_of_us_p10_p50_p90": [
+     0.0002,
+     0.00512,
+     0.17182
+    ]
+   }
+  },
+  "DOGE": {
+   "episodes": 36,
+   "any_fill_episodes": 0,
+   "full_fill_episodes": 0,
+   "partial_fill_episodes": 0,
+   "raw_fills": 0,
+   "any_fill_episodes_per_day_est": 0.0,
+   "fills_per_day_est": 0.0,
+   "adverse_fraction": null,
+   "close_reasons": {
+    "repriced": 34,
+    "run_ended": 2
+   },
+   "diag": {
+    "episodes_ever_live": 29,
+    "episodes_never_live": 7,
+    "mean_live_ms": 7932.0841986557525,
+    "mean_total_ms": 6661.551700698004,
+    "matching_price_deals_total": 0,
+    "matching_price_deals_while_live": 0,
+    "matching_deal_qty_while_live": 0.0,
+    "ahead_of_us_p10_p50_p90": [
+     14.35,
+     551.58,
+     60247.79
+    ]
+   }
+  },
+  "BNB": {
+   "episodes": 117,
+   "any_fill_episodes": 0,
+   "full_fill_episodes": 0,
+   "partial_fill_episodes": 0,
+   "raw_fills": 0,
+   "any_fill_episodes_per_day_est": 0.0,
+   "fills_per_day_est": 0.0,
+   "adverse_fraction": null,
+   "close_reasons": {
+    "repriced": 115,
+    "run_ended": 2
+   },
+   "diag": {
+    "episodes_ever_live": 87,
+    "episodes_never_live": 30,
+    "mean_live_ms": 2415.087006557947,
+    "mean_total_ms": 2049.2127165835127,
+    "matching_price_deals_total": 0,
+    "matching_price_deals_while_live": 0,
+    "matching_deal_qty_while_live": 0.0,
+    "ahead_of_us_p10_p50_p90": [
+     0.74,
+     11.48,
+     28.8
+    ]
+   }
+  }
+ },
+ "fills": []
+}
