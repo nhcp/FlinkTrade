@@ -1,5 +1,17 @@
 # Bot 1 — Step 1 infrastructure investigation (MEXC vs WEEX)
 
+> **CORRECTION added 2026-09-13, after Step 2/3 (see FINDINGS_step2_shadow_quoter.md):**
+> every edge/breakeven number in section 5 below ("Is there actually edge?") is computed
+> from MEXC's `bookTicker` bid/ask on the quoting leg — the same thin-leg top-of-book
+> later shown, via `trade_vs_top_probe.py`, to be flickering quote noise that real trades
+> essentially never touch (0% of BTCUSD1/DOGEUSD1 trades landed exactly at that price).
+> Read the "4–10bps of edge" claims below as **not established as real, tradeable edge** —
+> they're likely the same measurement artifact that separately fooled the Bot 2
+> cross-exchange investigation (see memory: `mexc-bookticker-unreliable-reference`). This
+> does NOT change Bot 1's final "don't build" verdict — that verdict was reached
+> independently in Step 2/3 using real trade prints as the fill criterion, not these
+> numbers. Left below unedited for the historical record; treat section 5 as superseded.
+
 Date: 13 September 2026
 Environment: flinktrade-staging. Public, unauthenticated market data only — no API keys,
 no production DB, no trading engine, no orders placed. `.env` here carries no broker
