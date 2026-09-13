@@ -117,6 +117,17 @@ class MexcRest:
             params["newClientOrderId"] = client_order_id
         return self._signed("POST", "/api/v3/order", params)
 
+    def place_market_order_by_qty(self, symbol, side, quantity, client_order_id=None):
+        """MARKET order sized by BASE-asset quantity. quoteOrderQty (above)
+        only sizes a spend amount for BUY orders; a SELL needs to specify
+        exactly how much of what you hold you're selling, which is this.
+        Used by hedge_execution.py's leg 1 (selling the exact DOGE qty a
+        DOGEUSD1 fill just handed us)."""
+        params = {"symbol": symbol, "side": side, "type": "MARKET", "quantity": quantity}
+        if client_order_id:
+            params["newClientOrderId"] = client_order_id
+        return self._signed("POST", "/api/v3/order", params)
+
     def cancel_order(self, symbol, order_id=None, client_order_id=None):
         params = {"symbol": symbol}
         if order_id:
