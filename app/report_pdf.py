@@ -340,6 +340,11 @@ def _styles():
         'th_r':         ParagraphStyle('th_r', fontName='Helvetica-Bold', fontSize=7.5, textColor=colors.white, alignment=TA_RIGHT),
         'td':           ParagraphStyle('td', fontName='Helvetica', fontSize=8, textColor=DARK, alignment=TA_LEFT),
         'td_r':         ParagraphStyle('td_r', fontName='Helvetica', fontSize=8, textColor=DARK, alignment=TA_RIGHT),
+        # Slippage column only: visually detached from the Gross/Fee/Net
+        # waterfall (muted + italic, like live_portfolio.html's treatment)
+        # so it doesn't read as a P&L component that sums with the rest.
+        'td_r_muted':   ParagraphStyle('td_r_muted', fontName='Helvetica-Oblique', fontSize=8, textColor=GRAY, alignment=TA_RIGHT),
+        'th_r_muted':   ParagraphStyle('th_r_muted', fontName='Helvetica-BoldOblique', fontSize=7.5, textColor=colors.white, alignment=TA_RIGHT),
     }
 
 
@@ -494,8 +499,8 @@ def generate_portfolio_report_pdf(user_id: int, period: str, lang: str) -> tuple
             Paragraph(_t(t, 'th_side'), S['th']),
             Paragraph(_t(t, 'th_gross'), S['th_r']),
             Paragraph(_t(t, 'th_fee'), S['th_r']),
-            Paragraph(_t(t, 'th_slippage'), S['th_r']),
             Paragraph(_t(t, 'th_net'), S['th_r']),
+            Paragraph(_t(t, 'th_slippage'), S['th_r_muted']),
         ]
         rows = [header]
         for tr in closed_trades:
@@ -512,16 +517,26 @@ def generate_portfolio_report_pdf(user_id: int, period: str, lang: str) -> tuple
             gross = tr.get('gross_pct')
             gross_style = ParagraphStyle('gross_cell', parent=S['td_r'],
                                           textColor=(GREEN if (gross or 0) >= 0 else RED))
+            slippage = tr.get('slippage_pct')
             rows.append([
                 Paragraph(ts_str, S['td']),
                 Paragraph(f"{tr.get('broker', '')} · {tr.get('symbol', '')}", S['td']),
                 Paragraph(side_labels.get(tr.get('side'), tr.get('side') or '—'), S['td']),
                 Paragraph(fmt_pct(gross, lang), gross_style),
                 Paragraph(fmt_cost_pct(tr.get('fee_pct'), lang), S['td_r']),
-                Paragraph(fmt_cost_pct(tr.get('slippage_pct'), lang), S['td_r']),
                 Paragraph(fmt_pct(net, lang), net_style),
+                # Real sign, not fmt_cost_pct's forced '-' -- slippage can
+                # now be genuinely favorable (positive) since it's measured
+                # against a contemporaneous mid, not a stale one. Forcing a
+                # '-' here would misrepresent a favorable fill as a cost.
+                # `slippage or None` folds the literal 0.0 that COMPLETE_RT
+                # rows always carry into fmt_pct's own None->'—' case,
+                # matching live_portfolio.html's JS truthy check (0 is
+                # falsy there too) -- a round trip has no slippage concept
+                # to show, not a genuinely-zero one.
+                Paragraph(fmt_pct(slippage or None, lang), S['td_r_muted']),
             ])
-        col_widths = [34 * mm, 32 * mm, 30 * mm, 20 * mm, 19 * mm, 20 * mm, 19 * mm]
+        col_widths = [34 * mm, 32 * mm, 30 * mm, 20 * mm, 19 * mm, 19 * mm, 20 * mm]
         trade_table = Table(rows, colWidths=col_widths, repeatRows=1)
         style = [
             ('BACKGROUND', (0, 0), (-1, 0), DARK),
@@ -531,12 +546,19 @@ def generate_portfolio_report_pdf(user_id: int, period: str, lang: str) -> tuple
             ('LEFTPADDING', (0, 0), (-1, -1), 5),
             ('RIGHTPADDING', (0, 0), (-1, -1), 5),
             ('LINEBELOW', (0, 1), (-1, -1), 0.4, BORDER),
+            # Vertical rule before the Slippage column, detaching it from
+            # the Gross/Fee/Net waterfall -- same intent as the web page's
+            # border-l treatment, see slippage_note below for the caption
+            # equivalent of the web page's hover tooltip.
+            ('LINEBEFORE', (6, 0), (6, -1), 0.5, BORDER),
         ]
         for i in range(1, len(rows)):
             if i % 2 == 0:
                 style.append(('BACKGROUND', (0, i), (-1, i), LIGHT_GRAY))
         trade_table.setStyle(TableStyle(style))
         story.append(trade_table)
+        story.append(Spacer(1, 4))
+        story.append(Paragraph(_t(t, 'slippage_note'), S['subtitle']))
     else:
         story.append(Paragraph(_t(t, 'table_no_data'), S['body']))
     story.append(Spacer(1, 18))

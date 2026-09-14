@@ -252,7 +252,15 @@ async function loadOverview() {
   }
 }
 
-// ── Closed trade history — same Gross/Fee/Slippage/Net columns as
+// ── Closed trade history. Gross/Fee/Net is the actual P&L waterfall
+//    (Net = Gross − Fee; Gross is computed from real fill prices, so it
+//    already reflects any execution slippage — see user_trade_engine.py's
+//    _maybe_forced_close). Slippage is a SEPARATE execution-quality
+//    diagnostic (forced-close exit orders only, measuring fill price vs.
+//    market mid at the moment the exit was sent) — it is deliberately NOT
+//    part of the waterfall and is rendered detached (own bordered column,
+//    after Net, with a hover explanation) so the layout doesn't imply
+//    Gross-Fee-Slippage=Net, which was never true. Columns otherwise match
 //    /performance's per-bot detail page (app/performance_data.py /
 //    templates/performance_detail.html), filtered to this user's own
 //    real_trades rows only (see app.portfolio_view.get_closed_trades). ──
@@ -271,8 +279,8 @@ function renderHistory(trades) {
       <td class="px-4 py-2.5 text-xs text-white whitespace-nowrap">${t.broker} · ${t.symbol}</td>
       <td class="px-4 py-2.5 text-right text-xs ${gc}">${pct(t.gross_pct)}</td>
       <td class="px-4 py-2.5 text-right text-orange-400/80 text-xs">${t.fee_pct ? '-' + t.fee_pct.toFixed(3) + '%' : '—'}</td>
-      <td class="px-4 py-2.5 text-right text-orange-400/80 text-xs">${t.slippage_pct ? '-' + Math.abs(t.slippage_pct).toFixed(3) + '%' : '—'}</td>
       <td class="px-4 py-2.5 text-right text-sm font-semibold ${nc}">${pct(t.net_pct)}</td>
+      <td class="px-4 py-2.5 text-right text-gray-500 text-xs italic border-l border-gray-800/50" title="${T.th_slippage_hint}">${t.slippage_pct ? (t.slippage_pct >= 0 ? '+' : '-') + Math.abs(t.slippage_pct).toFixed(3) + '%' : '—'}</td>
       <td class="px-4 py-2.5 text-right text-gray-500 text-xs">${t.hold_hours !== null && t.hold_hours !== undefined ? t.hold_hours.toFixed(1) + 'h' : '—'}</td>
     </tr>`;
   }).join('');
@@ -283,8 +291,8 @@ function renderHistory(trades) {
         <th class="text-left px-4 py-2">${T.th_bot}</th>
         <th class="text-right px-4 py-2">${T.th_gross}</th>
         <th class="text-right px-4 py-2">${T.th_fee}</th>
-        <th class="text-right px-4 py-2">${T.th_slippage}</th>
         <th class="text-right px-4 py-2">${T.th_net}</th>
+        <th class="text-right px-4 py-2 border-l border-gray-800/50 italic" title="${T.th_slippage_hint}">${T.th_slippage}</th>
         <th class="text-right px-4 py-2">${T.th_duration}</th>
       </tr>
     </thead>
