@@ -186,6 +186,28 @@ class LiveQuoter:
     def halted(self):
         return kill_switch.is_halted()
 
+    @staticmethod
+    def _executed_qty(status):
+        try:
+            return float(status.get("executedQty", 0) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _stop_on_fill(self, side, ro, status, note):
+        """Shared by cancel_side and check_fills: any order carrying a
+        nonzero executedQty is a real fill, no matter what its status
+        string says (FILLED, PARTIALLY_FILLED, PARTIALLY_CANCELED, or any
+        other terminal state MEXC uses to say "some of this executed") -
+        checking specific status strings is exactly what missed the
+        2026-09-14 incident (a PARTIALLY_CANCELED order that had already
+        filled 13.49 DOGE). Hedge execution doesn't exist yet (see module
+        docstring), so any confirmed fill is a stop condition."""
+        log_event("fill", side=side, price=ro.price, qty=ro.qty, status=status, NOTE=note)
+        result = kill_switch.kill(self.client, reason=f"real fill on {side}, no hedge logic yet")
+        log_event("kill_switch", trigger="fill_safety_stop", result=result)
+        self.bid = self.ask = None
+        sys.exit(1)
+
     def cancel_side(self, side, reason):
         ro = self.bid if side == "bid" else self.ask
         if ro is None:
@@ -196,6 +218,23 @@ class LiveQuoter:
                 self.client.cancel_order(A_SYM, order_id=ro.order_id)
             except MexcRestError as e:
                 log_event("error", where="cancel_order", side=side, error=str(e))
+            # The cancel call landing (or erroring) tells us nothing about
+            # whether the order had already executed before it arrived -
+            # this used to clear tracking unconditionally right here, which
+            # is exactly how the 2026-09-14 partial-fill-then-cancel went
+            # unseen: check_fills() never got a chance to look because
+            # tracking was already gone. order_status() is the only
+            # authoritative source of what actually happened to this order.
+            try:
+                status = self.client.order_status(A_SYM, order_id=ro.order_id)
+            except MexcRestError as e:
+                log_event("error", where="cancel_side_order_status", side=side, error=str(e))
+                status = None
+            if status is not None and self._executed_qty(status) > 0:
+                self._stop_on_fill(side, ro, status,
+                                    note="fill detected while cancelling for reprice - "
+                                         "hedge execution not implemented, triggering kill switch")
+                return  # unreachable (_stop_on_fill exits), kept for clarity
         if side == "bid":
             self.bid = None
         else:
@@ -270,13 +309,9 @@ class LiveQuoter:
             except MexcRestError as e:
                 log_event("error", where="order_status", side=side, error=str(e))
                 continue
-            if status.get("status") in ("FILLED", "PARTIALLY_FILLED"):
-                log_event("fill", side=side, price=ro.price, qty=ro.qty, status=status,
-                           NOTE="hedge execution not implemented - triggering kill switch")
-                result = kill_switch.kill(self.client, reason=f"real fill on {side}, no hedge logic yet")
-                log_event("kill_switch", trigger="fill_safety_stop", result=result)
-                self.bid = self.ask = None
-                sys.exit(1)
+            if self._executed_qty(status) > 0:
+                self._stop_on_fill(side, ro, status,
+                                    note="hedge execution not implemented - triggering kill switch")
             else:
                 # cancelled/expired some other way - just clear our tracking
                 if side == "bid":
@@ -408,11 +443,33 @@ def main():
             quoter.trade_ts_history.append(now)
 
     ws.close()
-    # unconditional safety net on exit, live mode only - never leave the process
-    # exiting (crash, duration elapsed, ctrl-c) with resting orders still open
-    if live:
+    exit_safety_net(client, live)
+
+
+def exit_safety_net(client, live):
+    """Unconditional safety net on exit, live mode only - never leave the
+    process exiting (crash, duration elapsed, ctrl-c) with resting orders
+    still open. Split out from main() so it's callable/testable without a
+    real websocket loop.
+
+    2026-09-14 overnight window: cancel_all() itself threw (MEXC connection
+    dropped) and that was uncaught, so the process died without setting HALT
+    and without ever confirming whether the cancel actually landed. The next
+    scheduled window's preflight got lucky (orders were in fact already
+    gone by then) but nothing here guaranteed that. Now: if cancel_all
+    can't even complete, we can no longer claim the book is clean, so set
+    HALT ourselves before re-raising - the next scheduled window's preflight
+    checks HALT and refuses to launch until a human has verified real state."""
+    if not live:
+        return
+    try:
         result = kill_switch.cancel_all(client)
         log_event("kill_switch", trigger="process_exit", result=result)
+    except Exception as e:
+        kill_switch.set_halt(reason=f"exit_safety_net: cancel_all failed, cancellation unconfirmed: "
+                                     f"{type(e).__name__}: {e}")
+        log_event("error", where="exit_safety_net_cancel_all", error=f"{type(e).__name__}: {e}")
+        raise
 
 
 if __name__ == "__main__":

@@ -77,6 +77,52 @@ class MexcRest:
     def open_orders(self, symbol):
         return self._signed("GET", "/api/v3/openOrders", {"symbol": symbol})
 
+    def all_orders(self, symbol, start_time=None, end_time=None, limit=500):
+        """GET /api/v3/allOrders - signed, full order history (any status)
+        for a symbol, not just currently-open ones. Confirmed in MEXC's
+        Spot v3 docs before use."""
+        params = {"symbol": symbol, "limit": limit}
+        if start_time is not None:
+            params["startTime"] = start_time
+        if end_time is not None:
+            params["endTime"] = end_time
+        return self._signed("GET", "/api/v3/allOrders", params)
+
+    def my_trades(self, symbol, start_time=None, end_time=None, limit=500):
+        """GET /api/v3/myTrades - signed, executed fills for a symbol.
+        Confirmed in MEXC's Spot v3 docs before use."""
+        params = {"symbol": symbol, "limit": limit}
+        if start_time is not None:
+            params["startTime"] = start_time
+        if end_time is not None:
+            params["endTime"] = end_time
+        return self._signed("GET", "/api/v3/myTrades", params)
+
+    def deposit_history(self, coin=None, start_time=None, end_time=None, limit=500):
+        """GET /api/v3/capital/deposit/hisrec - signed, deposit records.
+        Read-only; works with View permission, no Withdrawal scope needed.
+        Confirmed in MEXC's Spot v3 docs before use."""
+        params = {"limit": limit}
+        if coin is not None:
+            params["coin"] = coin
+        if start_time is not None:
+            params["startTime"] = start_time
+        if end_time is not None:
+            params["endTime"] = end_time
+        return self._signed("GET", "/api/v3/capital/deposit/hisrec", params)
+
+    def withdraw_history(self, coin=None, start_time=None, end_time=None, limit=500):
+        """GET /api/v3/capital/withdraw/history - signed, withdrawal records.
+        Read-only; queried here purely to rule withdrawals out, not to act."""
+        params = {"limit": limit}
+        if coin is not None:
+            params["coin"] = coin
+        if start_time is not None:
+            params["startTime"] = start_time
+        if end_time is not None:
+            params["endTime"] = end_time
+        return self._signed("GET", "/api/v3/capital/withdraw/history", params)
+
     def order_status(self, symbol, order_id=None, client_order_id=None):
         params = {"symbol": symbol}
         if order_id:
