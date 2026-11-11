@@ -375,6 +375,26 @@ def record_execution_audit(credential_id: int | None, user_id: int | None, broke
     conn.close()
 
 
+def list_execution_audit(credential_id: int, since: str | None = None, limit: int = 1000) -> list[dict]:
+    """Every execution_audit_log row for this credential, most recent
+    first, optionally scoped to created_at >= since ('YYYY-MM-DDTHH:MM:SS'
+    UTC) — read-only reporting helper, same connection-open/query/close
+    shape as list_user_trades below. Added for
+    crypto_mm_weex_live/src/live_credential_report.py's weekly summary;
+    does not change how audit rows are written."""
+    conn = _conn()
+    query = 'SELECT * FROM execution_audit_log WHERE credential_id=?'
+    params: list = [credential_id]
+    if since is not None:
+        query += ' AND created_at >= ?'
+        params.append(since)
+    query += ' ORDER BY created_at DESC, id DESC LIMIT ?'
+    params.append(limit)
+    rows = conn.execute(query, params).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
 # ── Ledger ────────────────────────────────────────────────────────────────
 
 LEDGER_COLUMNS = [
